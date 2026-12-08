@@ -1,0 +1,645 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  KeyRound,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  UserCog,
+  UserRound,
+  UserX,
+} from 'lucide-react';
+import { api, errorDetails, qs, useApi, useDebounced } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { cx, formatDateTime, statusLabel } from '../lib/format';
+import type { Paged, PermissionInfo, Role } from '../lib/types';
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  Select,
+  StatusBadge,
+  TableSkeleton,
+  Tabs,
+} from '../components/ui';
+
+interface UserRow {
+  id: number;
+  username: string;
+  fullName: string;
+  roleId: number;
+  role: string;
+  roleLabel: string;
+  active: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export default function UsersPage() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [tab, setTab] = useState<'users' | 'roles'>('users');
+  const [search, setSearch] = useState('');
+  const debounced = useDebounced(search, 300);
+  const [page, setPage] = useState(1);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<UserRow | null>(null);
+  const [resetting, setResetting] = useState<UserRow | null>(null);
+  const [deactivating, setDeactivating] = useState<UserRow | null>(null);
+  const [savingDeactivate, setSavingDeactivate] = useState(false);
+  const [editingRole, setEditingRole] = useState<Role | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debounced]);
+
+  const users = useApi<Paged<UserRow>>(`/users${qs({ search: debounced, page, pageSize: 20 })}`);
+  const roles = useApi<{ roles: Role[]; permissions: PermissionInfo[] }>('/roles');
+
+  const deactivate = async () => {
+    if (!deactivating) return;
+    setSavingDeactivate(true);
+    try {
+      await api(`/users/${deactivating.id}`, { method: 'DELETE', body: JSON.stringify({}) });
+      toast.success('User deactivated', `${deactivating.fullName} can no longer sign in.`);
+      setDeactivating(null);
+      users.refetch();
+    } catch (err) {
+      toast.error('Could not deactivate user', errorDetails(err));
+    } finally {
+      setSavingDeactivate(false);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Administration"
+        title="Users & roles"
+        subtitle="Manage who can sign in and exactly what they are allowed to do."
+        actions={
+          <Button
+            variant="primary"
+            icon={<Plus className="h-4 w-4" />}
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            Add user
+          </Button>
+        }
+      />
+
+      <div className="mb-5">
+        <Tabs
+          items={[
+            { key: 'users', label: 'Users', count: users.data?.total },
+            { key: 'roles', label: 'Roles & permissions', count: roles.data?.roles.length },
+          ]}
+          value={tab}
+          onChange={(value) => setTab(value as 'users' | 'roles')}
+        />
+      </div>
+
+      {tab === 'users' ? (
+        <>
+          <div className="card mb-4 p-3">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by username or full name…" />
+          </div>
+
+          <div className="card overflow-hidden">
+            {users.loading && !users.data ? (
+              <TableSkeleton rows={5} cols={6} />
+            ) : users.error && !users.data ? (
+              <div className="p-4">
+                <ErrorState message={users.error} onRetry={users.refetch} />
+              </div>
+            ) : !users.data || users.data.rows.length === 0 ? (
+              <EmptyState icon={UserRound} title="No users found" description="Add a user to give someone access." />
+            ) : (
+              <>
+                <div className="table-wrap">
+                  <table className="w-full">
+                    <thead className="thead">
+                      <tr>
+                        <th className="th">User</th>
+                        <th className="th">Role</th>
+                        <th className="th">Status</th>
+                        <th className="th hidden md:table-cell">Last sign-in</th>
+                        <th className="th hidden lg:table-cell">Created</th>
+                        <th className="th text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.data.rows.map((row) => (
+                        <tr key={row.id} className="tr">
+                          <td className="td">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar name={row.fullName} size="sm" />
+                              <div>
+                                <p className="font-medium text-slate-900">
+                                  {row.fullName}
+                                  {row.id === user?.id ? (
+                                    <Badge tone="indigo" className="ml-2">
+                                      You
+                                    </Badge>
+                                  ) : null}
+                                </p>
+                                <p className="text-[11px] text-slate-400">@{row.username}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="td">
+                            <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
+                              {row.roleLabel}
+                            </Badge>
+                          </td>
+                          <td className="td">
+                            <StatusBadge status={row.active ? 'active' : 'inactive'} label={row.active ? 'Active' : 'Inactive'} />
+                          </td>
+                          <td className="td hidden md:table-cell text-xs text-slate-500">
+                            {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
+                          </td>
+                          <td className="td hidden lg:table-cell text-xs text-slate-500">
+                            {formatDateTime(row.createdAt)}
+                          </td>
+                          <td className="td text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => { setEditing(row); setFormOpen(true); }} />
+                              <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
+                              {row.id !== user?.id && row.active ? (
+                                <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={users.data.page}
+                  totalPages={users.data.totalPages}
+                  total={users.data.total}
+                  pageSize={users.data.pageSize}
+                  onPageChange={setPage}
+                  label="users"
+                />
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <div>
+          {roles.loading && !roles.data ? (
+            <div className="card p-8 text-center text-sm text-slate-400">Loading roles…</div>
+          ) : roles.error && !roles.data ? (
+            <ErrorState message={roles.error} onRetry={roles.refetch} />
+          ) : roles.data ? (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {roles.data.roles.map((role) => (
+                <div key={role.id} className="card p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className={cx('flex h-10 w-10 items-center justify-center rounded-xl', role.name === 'admin' ? 'bg-violet-50 text-violet-600' : 'bg-indigo-50 text-indigo-600')}>
+                        <ShieldCheck className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">{role.label}</p>
+                        <p className="text-[11px] text-slate-400">{role.userCount} active users</p>
+                      </div>
+                    </div>
+                    {role.immutable ? <Badge tone="violet">Full access</Badge> : null}
+                  </div>
+                  <p className="mt-3 min-h-[36px] text-xs leading-relaxed text-slate-500">
+                    {role.description || 'No description.'}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {role.permissions.length} permissions
+                    </span>
+                    {role.immutable ? (
+                      <span className="text-[11px] text-slate-400">Always full access</span>
+                    ) : (
+                      <Button size="sm" variant="secondary" icon={<UserCog className="h-3.5 w-3.5" />} onClick={() => setEditingRole(role)}>
+                        Edit permissions
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="mt-5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500">
+            <strong className="text-slate-700">Correction and reversal rights</strong> are controlled here.
+            Grant <span className="font-mono text-[11px]">payments.reverse</span> or{' '}
+            <span className="font-mono text-[11px]">payments.correct</span> to a role to allow those actions.
+            Administrators always have full access.
+          </div>
+        </div>
+      )}
+
+      <UserFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        user={editing}
+        roles={roles.data?.roles ?? []}
+        onSaved={() => users.refetch()}
+      />
+      <ResetPasswordModal
+        user={resetting}
+        onClose={() => setResetting(null)}
+      />
+      <RolePermissionsModal
+        role={editingRole}
+        permissions={roles.data?.permissions ?? []}
+        onClose={() => setEditingRole(null)}
+        onSaved={() => {
+          roles.refetch();
+          users.refetch();
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(deactivating)}
+        onClose={() => setDeactivating(null)}
+        onConfirm={deactivate}
+        title="Deactivate user"
+        description={
+          <span>
+            Deactivate <strong>{deactivating?.fullName}</strong>? Their sessions will be revoked and they
+            will no longer be able to sign in. Historical audit entries are retained.
+          </span>
+        }
+        confirmLabel="Deactivate"
+        tone="danger"
+        loading={savingDeactivate}
+      />
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* User form                                                                  */
+/* -------------------------------------------------------------------------- */
+
+function UserFormModal({
+  open,
+  onClose,
+  user,
+  roles,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  user: UserRow | null;
+  roles: Role[];
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [password, setPassword] = useState('');
+  const [roleId, setRoleId] = useState('');
+  const [active, setActive] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setUsername(user?.username ?? '');
+    setFullName(user?.fullName ?? '');
+    setPassword('');
+    setRoleId(String(user?.roleId ?? roles.find((role) => role.name === 'accountant')?.id ?? roles[0]?.id ?? ''));
+    setActive(user?.active ?? true);
+    setError(null);
+  }, [open, user, roles]);
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      if (user) {
+        await api(`/users/${user.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ username: username.trim(), fullName: fullName.trim(), roleId: Number(roleId), active }),
+        });
+        toast.success('User updated', `${fullName} was saved.`);
+      } else {
+        await api('/users', {
+          method: 'POST',
+          body: JSON.stringify({ username: username.trim(), fullName: fullName.trim(), password, roleId: Number(roleId), active }),
+        });
+        toast.success('User created', `${fullName} can now sign in.`);
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      const message = errorDetails(err);
+      setError(message);
+      toast.error('Could not save user', message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={user ? 'Edit user' : 'Add user'}
+      description={user ? `Update ${user.fullName}'s account and role.` : 'Create an account with a role and initial password.'}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={submit} loading={saving}>
+            {user ? 'Save changes' : 'Create user'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Full name" required error={error} htmlFor="user-fullname">
+          <Input id="user-fullname" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="e.g. Ayesha Khan" autoFocus />
+        </Field>
+        <Field label="Username" required htmlFor="user-username">
+          <Input id="user-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="e.g. ayesha.khan" autoComplete="off" />
+        </Field>
+        {!user ? (
+          <Field label="Initial password" required hint="At least 8 characters." htmlFor="user-password">
+            <Input id="user-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+          </Field>
+        ) : null}
+        <Field label="Role" required htmlFor="user-role">
+          <Select id="user-role" value={roleId} onChange={(event) => setRoleId(event.target.value)}>
+            {roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Account status" htmlFor="user-active">
+          <Select id="user-active" value={active ? 'active' : 'inactive'} onChange={(event) => setActive(event.target.value === 'active')}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </Select>
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reset password                                                             */
+/* -------------------------------------------------------------------------- */
+
+function ResetPasswordModal({ user, onClose }: { user: UserRow | null; onClose: () => void }) {
+  const toast = useToast();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setPassword('');
+      setConfirm('');
+      setError(null);
+    }
+  }, [user]);
+
+  const submit = async () => {
+    if (!user) return;
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/users/${user.id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ newPassword: password }),
+      });
+      toast.success('Password reset', `${user.fullName}'s sessions have been revoked.`);
+      onClose();
+    } catch (err) {
+      const message = errorDetails(err);
+      setError(message);
+      toast.error('Could not reset password', message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(user)}
+      onClose={onClose}
+      title="Reset password"
+      description={user ? `Set a new password for ${user.fullName}.` : undefined}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={submit} loading={saving}>
+            Reset password
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="New password" required htmlFor="reset-password">
+          <Input id="reset-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" autoFocus />
+        </Field>
+        <Field label="Confirm password" required error={error} htmlFor="reset-confirm">
+          <Input id="reset-confirm" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" invalid={Boolean(error)} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Role permissions                                                           */
+/* -------------------------------------------------------------------------- */
+
+function RolePermissionsModal({
+  role,
+  permissions,
+  onClose,
+  onSaved,
+}: {
+  role: Role | null;
+  permissions: PermissionInfo[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (role) {
+      setChecked(new Set(role.permissions));
+      setError(null);
+    }
+  }, [role]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, PermissionInfo[]>();
+    for (const permission of permissions) {
+      if (!map.has(permission.group)) map.set(permission.group, []);
+      map.get(permission.group)!.push(permission);
+    }
+    return [...map.entries()];
+  }, [permissions]);
+
+  const toggle = (key: string) => {
+    setChecked((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const save = async () => {
+    if (!role) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/roles/${role.id}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissions: [...checked] }),
+      });
+      toast.success('Permissions updated', `${role.label} now has ${checked.size} permissions.`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      const message = errorDetails(err);
+      setError(message);
+      toast.error('Could not update permissions', message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(role)}
+      onClose={onClose}
+      title={role ? `${role.label} permissions` : 'Permissions'}
+      description="Choose exactly what this role can view and change. Changes take effect immediately."
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={save} loading={saving}>
+            Save permissions
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+          <p className="text-xs text-slate-500">
+            <span className="font-semibold text-slate-800">{checked.size}</span> of {permissions.length}{' '}
+            permissions selected
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set(permissions.map((p) => p.key)))}>
+              Select all
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>
+              Clear all
+            </Button>
+          </div>
+        </div>
+
+        {groups.map(([group, list]) => (
+          <div key={group}>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{group}</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const allChecked = list.every((permission) => checked.has(permission.key));
+                  setChecked((current) => {
+                    const next = new Set(current);
+                    for (const permission of list) {
+                      if (allChecked) next.delete(permission.key);
+                      else next.add(permission.key);
+                    }
+                    return next;
+                  });
+                }}
+                className="text-[11px] font-medium text-indigo-600 hover:underline"
+              >
+                Toggle group
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {list.map((permission) => {
+                const isChecked = checked.has(permission.key);
+                return (
+                  <button
+                    key={permission.key}
+                    type="button"
+                    onClick={() => toggle(permission.key)}
+                    className={cx(
+                      'flex items-start gap-2.5 rounded-xl border p-3 text-left transition',
+                      isChecked
+                        ? 'border-indigo-200 bg-indigo-50/60'
+                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50',
+                    )}
+                  >
+                    <span
+                      className={cx(
+                        'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition',
+                        isChecked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white',
+                      )}
+                    >
+                      {isChecked ? <Check className="h-3 w-3" /> : null}
+                    </span>
+                    <span>
+                      <span className="block text-[13px] font-medium text-slate-800">{permission.label}</span>
+                      <span className="mt-0.5 block font-mono text-[10px] text-slate-400">{permission.key}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,1354 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  ArrowRight,
+  Bus,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CircleDollarSign,
+  Download,
+  GraduationCap,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  UserRound,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { api, ApiError, downloadFile, errorDetails, useApi } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import {
+  amountInWords,
+  cx,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  monthLabel,
+  paymentMethodLabel,
+} from '../lib/format';
+import type {
+  ClassInfo,
+  FinancialsResponse,
+  PaymentCreateResult,
+} from '../lib/types';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Field,
+  Input,
+  Money,
+  PageHeader,
+  Panel,
+  Select,
+  StatusBadge,
+} from '../components/ui';
+import StudentPicker, { type StudentOption } from '../components/StudentPicker';
+
+const METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'bank', label: 'Bank Transfer' },
+  { value: 'online', label: 'Online' },
+  { value: 'other', label: 'Other' },
+];
+
+function fullDayDateLabel(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function SearchableClassSelect({
+  classes,
+  value,
+  onChange,
+  disabled,
+}: {
+  classes: ClassInfo[];
+  value: number | null;
+  onChange: (classId: number | null) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [highlight, setHighlight] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selectedClass = useMemo(
+    () => classes.find((c) => c.id === value) ?? null,
+    [classes, value],
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return classes;
+    return classes.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.code && c.code.toLowerCase().includes(q)),
+    );
+  }, [classes, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+        setQuery('');
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      setHighlight(0);
+      window.setTimeout(() => inputRef.current?.focus(), 15);
+    }
+  }, [open]);
+
+  const selectClass = (klass: ClassInfo) => {
+    onChange(klass.id);
+    setOpen(false);
+    setQuery('');
+  };
+
+  return (
+    <div className="relative" ref={rootRef}>
+      <button
+        type="button"
+        id="collection-class"
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className="input flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:bg-slate-50"
+      >
+        <span className="flex items-center gap-2 truncate">
+          <GraduationCap className="h-4 w-4 shrink-0 text-slate-400" />
+          <span className={selectedClass ? 'font-medium text-slate-900' : 'text-slate-400'}>
+            {selectedClass ? selectedClass.name : 'Select a class…'}
+          </span>
+          {selectedClass?.code ? (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+              {selectedClass.code}
+            </span>
+          ) : null}
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+      </button>
+
+      {open && !disabled ? (
+        <div className="absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="flex items-center gap-2 border-b border-slate-100 px-3">
+            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setHighlight(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  setHighlight((v) => Math.min(Math.max(0, filtered.length - 1), v + 1));
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  setHighlight((v) => Math.max(0, v - 1));
+                } else if (event.key === 'Enter' && filtered[highlight]) {
+                  event.preventDefault();
+                  selectClass(filtered[highlight]);
+                } else if (event.key === 'Escape') {
+                  setOpen(false);
+                  setQuery('');
+                }
+              }}
+              placeholder="Filter classes (e.g. Class 3)…"
+              className="h-9 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-slate-400"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="rounded p-0.5 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <div className="max-h-60 overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-slate-400">No matching classes.</p>
+            ) : (
+              filtered.map((klass, index) => (
+                <button
+                  key={klass.id}
+                  type="button"
+                  onMouseEnter={() => setHighlight(index)}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    selectClass(klass);
+                  }}
+                  className={cx(
+                    'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition',
+                    index === highlight ? 'bg-indigo-50 text-indigo-950' : 'hover:bg-slate-50',
+                  )}
+                >
+                  <span className="font-medium">{klass.name}</span>
+                  <span className="flex items-center gap-2">
+                    {klass.code ? (
+                      <span className="font-mono text-[11px] text-slate-400">{klass.code}</span>
+                    ) : null}
+                    {klass.id === value ? <Check className="h-4 w-4 text-indigo-600" /> : null}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default function FeeCollectionPage() {
+  const { bootstrap, user, has } = useAuth();
+  const toast = useToast();
+  const [searchParams] = useSearchParams();
+  const initialStudentId = Number(searchParams.get('studentId') ?? '') || null;
+  const initialClassId = Number(searchParams.get('classId') ?? '') || null;
+
+  const [selected, setSelected] = useState<StudentOption | null>(null);
+  const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
+  const [fatherFilter, setFatherFilter] = useState('');
+  const [transportOnly, setTransportOnly] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(bootstrap?.today ?? '');
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('cash');
+  const [reference, setReference] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [editingTransport, setEditingTransport] = useState(false);
+  const [transportEnabledDraft, setTransportEnabledDraft] = useState(false);
+  const [transportFeeDraft, setTransportFeeDraft] = useState('');
+  const [savingTransport, setSavingTransport] = useState(false);
+  const [requireConfirm, setRequireConfirm] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<Record<string, unknown> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<PaymentCreateResult | null>(null);
+  const [duplicate, setDuplicate] = useState<{ message: string; payload: Record<string, unknown> } | null>(null);
+  const [preloading, setPreloading] = useState(Boolean(initialStudentId));
+  const [studentFocusKey, setStudentFocusKey] = useState(0);
+
+  const idempotencyRef = useRef(`pay-${window.crypto.randomUUID()}`);
+  const lastStudentRef = useRef<number | null>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
+
+  const activeClasses = useMemo(
+    () => (bootstrap?.classes ?? []).filter((item) => item.active),
+    [bootstrap?.classes],
+  );
+
+  useEffect(() => {
+    if (bootstrap?.today && !paymentDate) {
+      setPaymentDate(bootstrap.today);
+    }
+  }, [bootstrap?.today, paymentDate]);
+
+  useEffect(() => {
+    if (!initialStudentId || selected) {
+      setPreloading(false);
+      return;
+    }
+    let cancelled = false;
+    api<FinancialsResponse>(`/students/${initialStudentId}/financials`)
+      .then((data) => {
+        if (cancelled) return;
+        setSelectedClassId(data.student.classId);
+        setSelected({
+          id: data.student.id,
+          registrationNo: data.student.registrationNo,
+          name: data.student.name,
+          fatherName: data.student.fatherName,
+          status: data.student.status,
+          classId: data.student.classId,
+          className: data.student.className,
+        });
+      })
+      .catch(() => {
+        // Picker remains available if deep link is invalid.
+      })
+      .finally(() => {
+        if (!cancelled) setPreloading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialStudentId, selected]);
+
+  const { data: financialData, loading: financialLoading, refetch: refetchFinancials } =
+    useApi<FinancialsResponse>(
+      selected && paymentDate
+        ? `/students/${selected.id}/financials?date=${paymentDate}`
+        : selected
+          ? `/students/${selected.id}/financials`
+          : null,
+      [selected?.id, paymentDate],
+    );
+
+  useEffect(() => {
+    if (!financialData) return;
+    const tc = financialData.financials.transportConfig;
+    setTransportEnabledDraft(tc ? tc.enabled : Boolean(financialData.student.transportEnabled));
+    const custom = tc?.customFeePaisa ?? financialData.student.transportFeePaisa ?? null;
+    setTransportFeeDraft(custom && custom > 0 ? (custom / 100).toFixed(2) : '');
+  }, [financialData]);
+
+  useEffect(() => {
+    if (!selected || !financialData) return;
+    if (lastStudentRef.current === selected.id) return;
+    lastStudentRef.current = selected.id;
+    const suggested =
+      financialData.financials.currentMonthRemainingPaisa !== undefined &&
+      financialData.financials.currentMonthRemainingPaisa > 0
+        ? financialData.financials.currentMonthRemainingPaisa
+        : financialData.financials.outstandingPaisa > 0
+          ? financialData.financials.outstandingPaisa
+          : financialData.financials.currentMonthExpectedPaisa;
+    setAmount(suggested > 0 ? (suggested / 100).toFixed(2) : '');
+    window.setTimeout(() => {
+      amountInputRef.current?.focus();
+      amountInputRef.current?.select();
+    }, 30);
+  }, [selected, financialData]);
+
+  const prepareNextEntry = (keepClassAndDate = true) => {
+    setError(null);
+    setSelected(null);
+    setFatherFilter('');
+    setAmount('');
+    setReference('');
+    setRemarks('');
+    setEditingTransport(false);
+    setPendingConfirm(null);
+    lastStudentRef.current = null;
+    idempotencyRef.current = `pay-${window.crypto.randomUUID()}`;
+    if (!keepClassAndDate) {
+      setSelectedClassId(null);
+      setTransportOnly(false);
+      setMethod('cash');
+      setPaymentDate(bootstrap?.today ?? '');
+    }
+    setStudentFocusKey((k) => k + 1);
+  };
+
+  const saveQuickTransport = async () => {
+    if (!selected) return;
+    setSavingTransport(true);
+    try {
+      const feeValue = transportEnabledDraft && transportFeeDraft.trim() ? transportFeeDraft.trim() : null;
+      await api(`/students/${selected.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          transportEnabled: transportEnabledDraft,
+          transportFee: feeValue,
+        }),
+      });
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              transportEnabled: transportEnabledDraft,
+              transportFeePaisa: feeValue ? Math.round(Number(feeValue) * 100) : null,
+            }
+          : prev,
+      );
+      setEditingTransport(false);
+      lastStudentRef.current = null;
+      await refetchFinancials();
+      toast.success(
+        transportEnabledDraft ? 'Transport enabled' : 'Transport disabled',
+        `${selected.name}'s fee obligations were recalculated.`,
+      );
+    } catch (err) {
+      toast.error('Could not update transport', errorDetails(err));
+    } finally {
+      setSavingTransport(false);
+    }
+  };
+
+  const reselectPreviousStudent = async () => {
+    if (!result) return;
+    const p = result.payment;
+    setResult(null);
+    setError(null);
+    setSelectedClassId(p.classId);
+    setSelected({
+      id: p.studentId,
+      registrationNo: p.registrationNo,
+      name: p.studentName,
+      fatherName: p.fatherName,
+      status: 'active',
+      classId: p.classId,
+      className: p.className,
+    });
+    lastStudentRef.current = null;
+  };
+
+  const executePayment = async (payload: Record<string, unknown>) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await api<PaymentCreateResult>('/payments', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setResult(created);
+      setDuplicate(null);
+      setPendingConfirm(null);
+      toast.success(
+        created.duplicate ? 'Payment already recorded' : 'Payment recorded',
+        `${created.payment.transactionNo} · ${created.receipt.receiptNo} · ${formatMoney(created.payment.amountPaisa)}`,
+      );
+      // Fast continuous entry: keep class & payment date, clear student & amount, focus search.
+      prepareNextEntry(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'POSSIBLE_DUPLICATE') {
+        setDuplicate({ message: err.message, payload: { ...payload, confirmDuplicate: true } });
+      } else {
+        const message = errorDetails(err);
+        setError(message);
+        toast.error('Could not record payment', message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submit = async (confirmDuplicate = false) => {
+    if (!selectedClassId) {
+      setError('Select a class first.');
+      return;
+    }
+    if (!selected) {
+      setError('Search and select a student from the suggestions.');
+      return;
+    }
+    if (!paymentDate) {
+      setError('Select the payment date.');
+      return;
+    }
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError('Enter a payment amount greater than zero.');
+      return;
+    }
+    const effectiveClassId =
+      financialData?.classOnDate?.id ?? selected.classId ?? selectedClassId;
+    const payload = {
+      studentId: selected.id,
+      classId: effectiveClassId,
+      paymentDate,
+      amount: numericAmount.toFixed(2),
+      method,
+      reference: reference.trim() || null,
+      remarks: remarks.trim() || null,
+      idempotencyKey: idempotencyRef.current,
+      confirmDuplicate,
+    };
+
+    if (requireConfirm && !confirmDuplicate) {
+      setPendingConfirm(payload);
+      return;
+    }
+    await executePayment(payload);
+  };
+
+  const confirmDuplicate = async () => {
+    if (!duplicate) return;
+    await executePayment(duplicate.payload);
+  };
+
+  const financials = financialData?.financials;
+  const currentObligation = financials?.currentMonthObligation;
+  const activeSessionName =
+    financialData?.session?.name ?? bootstrap?.currentSession?.name ?? 'Current Session';
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Fee collection"
+        title="Quick Fee Collection"
+        subtitle="Select a class, search by student name or registration number, verify balance, and record payment in seconds."
+      />
+
+      {result ? (
+        <SuccessPanel
+          result={result}
+          onNextStudent={() => {
+            setResult(null);
+            setStudentFocusKey((k) => k + 1);
+          }}
+          onSameStudent={reselectPreviousStudent}
+        />
+      ) : null}
+
+      <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
+        <Panel
+          title="Quick payment entry"
+          subtitle={
+            selected
+              ? `Ready to record payment for ${selected.name} (${selected.registrationNo})`
+              : selectedClassId
+                ? 'Type a student name, registration no, or father’s name'
+                : 'Select a class and search for a student'
+          }
+          action={
+            <div className="flex items-center gap-2">
+              {user ? (
+                <Badge tone="slate">Collector: {user.fullName}</Badge>
+              ) : null}
+              {selected ? (
+                <Badge tone="indigo">
+                  <UserRound className="h-3 w-3" /> {selected.registrationNo}
+                </Badge>
+              ) : null}
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Payment date"
+                required
+                htmlFor="payment-date"
+                hint={fullDayDateLabel(paymentDate) || 'Defaults to today'}
+              >
+                <Input
+                  id="payment-date"
+                  type="date"
+                  value={paymentDate}
+                  max={bootstrap?.today}
+                  min={financialData?.student.admissionDate}
+                  onChange={(event) => setPaymentDate(event.target.value)}
+                  disabled={saving}
+                />
+              </Field>
+
+              <Field label="Class" required htmlFor="collection-class">
+                <SearchableClassSelect
+                  classes={activeClasses}
+                  value={selectedClassId}
+                  onChange={(classId) => {
+                    setSelectedClassId(classId);
+                    setSelected(null);
+                    setFatherFilter('');
+                    setAmount('');
+                    setError(null);
+                    lastStudentRef.current = null;
+                    setStudentFocusKey((k) => k + 1);
+                  }}
+                  disabled={saving}
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-[1.45fr_0.85fr]">
+              <Field
+                label="Student search"
+                required
+                htmlFor="student-autocomplete"
+                hint={
+                  preloading
+                    ? 'Loading student…'
+                    : selectedClassId
+                      ? 'Search by name, reg. no, or father’s name'
+                      : 'Select a class above to search students'
+                }
+              >
+                <StudentPicker
+                  id="student-autocomplete"
+                  value={selected}
+                  onChange={(student) => {
+                    setSelected(student);
+                    setEditingTransport(false);
+                    setError(null);
+                    if (!student) {
+                      setAmount('');
+                      lastStudentRef.current = null;
+                    }
+                  }}
+                  classId={selectedClassId}
+                  sessionId={bootstrap?.currentSession?.id}
+                  fatherName={fatherFilter}
+                  activeSessionOnly
+                  transportOnly={transportOnly}
+                  disabled={saving || !selectedClassId}
+                  autoFocus={Boolean(selectedClassId)}
+                  focusKey={studentFocusKey}
+                  placeholder={
+                    selectedClassId
+                      ? transportOnly
+                        ? 'Search transport students…'
+                        : 'Type student name or registration no…'
+                      : 'Select a class first'
+                  }
+                />
+              </Field>
+
+              <Field
+                label="Father’s name"
+                htmlFor="father-filter"
+                hint="Optional filter"
+              >
+                <Input
+                  id="father-filter"
+                  value={fatherFilter}
+                  onChange={(event) => setFatherFilter(event.target.value)}
+                  placeholder="Optional father’s name…"
+                  disabled={saving || !selectedClassId || Boolean(selected)}
+                />
+              </Field>
+            </div>
+
+            {selectedClassId && !selected ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
+                <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={transportOnly}
+                    onChange={(event) => setTransportOnly(event.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <Bus className="h-3.5 w-3.5 text-sky-600" />
+                  Show transport students only
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  {transportOnly ? 'Filtering autocomplete to bus/transport riders' : 'Showing all active students in class'}
+                </span>
+              </div>
+            ) : null}
+
+            {selected && financialData ? (
+              <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {financialData.student.name}{' '}
+                      <span className="font-mono text-xs font-normal text-slate-500">
+                        ({financialData.student.registrationNo})
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Father: {financialData.student.fatherName} · Class:{' '}
+                      {financialData.classOnDate?.name ?? financialData.student.className ?? '—'} ·{' '}
+                      {activeSessionName}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {financialData.financials.transportConfig ? (
+                      <Badge
+                        tone={
+                          financialData.financials.transportConfig.enabled &&
+                          !financialData.financials.transportConfig.isExempt
+                            ? 'sky'
+                            : 'slate'
+                        }
+                      >
+                        <Bus className="h-3 w-3" />
+                        {financialData.financials.transportConfig.isExempt
+                          ? 'Transport exempt'
+                          : financialData.financials.transportConfig.enabled
+                            ? `Transport ${formatMoney(financialData.financials.transportConfig.effectiveRatePaisa)}/mo`
+                            : 'No transport'}
+                      </Badge>
+                    ) : null}
+                    <StatusBadge status={financialData.financials.status} />
+                  </div>
+                </div>
+
+                {financialData.classOnDate &&
+                financialData.student.classId &&
+                financialData.classOnDate.id !== financialData.student.classId ? (
+                  <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                    On {formatDate(paymentDate)}, this student was enrolled in{' '}
+                    <strong>{financialData.classOnDate.name}</strong>. The payment will be recorded
+                    under {financialData.classOnDate.name}.
+                  </p>
+                ) : null}
+
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  <div className="rounded-lg bg-white/90 px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                      Tuition ({monthLabel(financialData.currentPeriod).split(' ')[0]})
+                    </p>
+                    <p className="mt-0.5 font-semibold text-slate-900">
+                      {formatMoney(financialData.financials.currentMonthTuitionPaisa ?? financialData.financials.currentMonthExpectedPaisa)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-white/90 px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                      Transport ({monthLabel(financialData.currentPeriod).split(' ')[0]})
+                    </p>
+                    <p className="mt-0.5 font-semibold text-sky-700">
+                      {formatMoney(financialData.financials.currentMonthTransportPaisa ?? 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-white/90 px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                      Previously paid
+                    </p>
+                    <p className="mt-0.5 font-semibold text-emerald-700">
+                      {formatMoney(financialData.financials.paidPaisa)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-white/90 px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                      {financialData.financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining'}
+                    </p>
+                    <p
+                      className={`mt-0.5 font-semibold ${
+                        financialData.financials.outstandingPaisa > 0
+                          ? 'text-rose-600'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      {formatMoney(
+                        financialData.financials.overpaidPaisa > 0
+                          ? financialData.financials.overpaidPaisa
+                          : Math.max(0, financialData.financials.outstandingPaisa),
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {has('students.manage') ? (
+                  <div className="mt-2.5 border-t border-indigo-100/80 pt-2">
+                    {!editingTransport ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-500">
+                          {financialData.financials.transportConfig?.enabled
+                            ? `Transport active (${
+                                financialData.financials.transportConfig.source === 'student_default'
+                                  ? 'custom student rate'
+                                  : financialData.financials.transportConfig.source === 'class'
+                                    ? 'class rate'
+                                    : financialData.financials.transportConfig.source === 'student'
+                                      ? 'student override'
+                                      : 'institution default'
+                              })`
+                            : `Transport disabled (default rate: ${formatMoney(
+                                financialData.financials.transportConfig?.defaultRatePaisa ?? 0,
+                              )})`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTransport(true)}
+                          className="inline-flex items-center gap-1 font-medium text-sky-700 hover:text-sky-800 hover:underline"
+                        >
+                          <Bus className="h-3 w-3" />
+                          {financialData.financials.transportConfig?.enabled
+                            ? 'Edit transport'
+                            : 'Enable transport'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1 space-y-2 rounded-lg border border-sky-200 bg-white p-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={transportEnabledDraft}
+                              onChange={(event) => setTransportEnabledDraft(event.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
+                            />
+                            Student uses transport
+                          </label>
+                          <span className="text-[11px] text-slate-400">
+                            Default: {formatMoney(financialData.financials.transportConfig?.defaultRatePaisa ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={transportFeeDraft}
+                            onChange={(event) => setTransportFeeDraft(event.target.value)}
+                            disabled={!transportEnabledDraft || savingTransport}
+                            placeholder="Custom Rs (blank = default)"
+                            className="h-8 flex-1 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setEditingTransport(false)}
+                            disabled={savingTransport}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={saveQuickTransport}
+                            loading={savingTransport}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
+              <Field
+                label="Amount received (Rs)"
+                required
+                error={error}
+                hint={
+                  amount && Number(amount) > 0
+                    ? amountInWords(Math.round(Number(amount) * 100))
+                    : undefined
+                }
+                htmlFor="payment-amount"
+              >
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">
+                    Rs
+                  </span>
+                  <input
+                    ref={amountInputRef}
+                    id="payment-amount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={amount}
+                    onChange={(event) => {
+                      setAmount(event.target.value);
+                      if (error) setError(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && selected && !saving) {
+                        event.preventDefault();
+                        submit(false);
+                      }
+                    }}
+                    className={cx('input pl-9 text-lg font-semibold', error && 'input-error')}
+                    placeholder="0.00"
+                    disabled={saving || !selected}
+                  />
+                </div>
+              </Field>
+
+              <Field label="Payment method" htmlFor="payment-method">
+                <Select
+                  id="payment-method"
+                  value={method}
+                  onChange={(event) => setMethod(event.target.value)}
+                  disabled={saving}
+                >
+                  {METHODS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            {financials ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAmount(
+                      financials.outstandingPaisa > 0
+                        ? (financials.outstandingPaisa / 100).toFixed(2)
+                        : '',
+                    );
+                    if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
+                  }}
+                  className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                >
+                  <CircleDollarSign className="h-3.5 w-3.5" />
+                  Total remaining {formatMoney(Math.max(0, financials.outstandingPaisa))}
+                </button>
+                {(financials.currentMonthTransportRemainingPaisa ?? 0) > 0 ||
+                (financials.transportRemainingPaisa ?? 0) > 0 ||
+                (financials.transportConfig?.enabled &&
+                  (financials.transportConfig.effectiveRatePaisa ?? 0) > 0) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const transportDue =
+                        (financials.transportRemainingPaisa ?? 0) > 0
+                          ? financials.transportRemainingPaisa!
+                          : (financials.currentMonthTransportPaisa ?? 0) > 0
+                            ? financials.currentMonthTransportPaisa!
+                            : financials.transportConfig?.effectiveRatePaisa ?? 0;
+                      if (transportDue > 0) {
+                        setAmount((transportDue / 100).toFixed(2));
+                        if (!remarks.trim() || remarks === 'Tuition fee') {
+                          setRemarks('Transport fee');
+                        }
+                      }
+                    }}
+                    className="chip border-sky-200 bg-sky-50/80 text-sky-800 transition hover:border-sky-400 hover:bg-sky-100"
+                  >
+                    <Bus className="h-3.5 w-3.5 text-sky-600" />
+                    Pay transport{' '}
+                    {formatMoney(
+                      (financials.transportRemainingPaisa ?? 0) > 0
+                        ? financials.transportRemainingPaisa!
+                        : (financials.currentMonthTransportPaisa ?? 0) > 0
+                          ? financials.currentMonthTransportPaisa!
+                          : financials.transportConfig?.effectiveRatePaisa ?? 0,
+                    )}
+                  </button>
+                ) : null}
+                {(financials.tuitionRemainingPaisa ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmount((financials.tuitionRemainingPaisa! / 100).toFixed(2));
+                      if (!remarks.trim() || remarks === 'Transport fee') {
+                        setRemarks('Tuition fee');
+                      }
+                    }}
+                    className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" />
+                    Tuition due {formatMoney(financials.tuitionRemainingPaisa!)}
+                  </button>
+                ) : null}
+                {financials.currentMonthRemainingPaisa !== undefined &&
+                financials.currentMonthRemainingPaisa > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
+                      if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
+                    }}
+                    className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                  >
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    This month due {formatMoney(financials.currentMonthRemainingPaisa)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Reference (optional)" htmlFor="payment-reference">
+                <Input
+                  id="payment-reference"
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  placeholder="Cheque / bank transaction ref"
+                  disabled={saving}
+                />
+              </Field>
+              <Field label="Remarks (optional)" htmlFor="payment-remarks">
+                <Input
+                  id="payment-remarks"
+                  value={remarks}
+                  onChange={(event) => setRemarks(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && selected && !saving) {
+                      event.preventDefault();
+                      submit(false);
+                    }
+                  }}
+                  placeholder="Optional remarks"
+                  disabled={saving}
+                />
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={requireConfirm}
+                  onChange={(event) => setRequireConfirm(event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Confirm before submitting
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => prepareNextEntry(false)}
+                  disabled={saving}
+                >
+                  Reset all
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => submit(false)}
+                  loading={saving}
+                  disabled={!selected || !selectedClassId}
+                  icon={<Wallet className="h-4 w-4" />}
+                >
+                  Submit payment
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <div className="space-y-5">
+          {!selected ? (
+            <Panel
+              title="Student fee summary"
+              subtitle="Select a class and student to auto-fill fee details"
+            >
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                  <UserRound className="h-6 w-6" />
+                </span>
+                <p className="mt-3 text-sm font-medium text-slate-700">No student selected</p>
+                <p className="mt-1 max-w-xs text-xs text-slate-400">
+                  Choose a class and start typing a name, registration number, or father&apos;s name.
+                  All fee details load automatically on selection.
+                </p>
+              </div>
+            </Panel>
+          ) : financialLoading && !financialData ? (
+            <Panel title="Student fee summary">
+              <p className="py-8 text-center text-sm text-slate-400">Loading student record…</p>
+            </Panel>
+          ) : financials && financialData ? (
+            <>
+              <Panel
+                title="Student fee summary"
+                subtitle={`${activeSessionName} · As of ${formatDate(financialData.financials.asOfDate)}`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                      Current status
+                    </span>
+                    <StatusBadge status={financials.status} />
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                    <div className="flex items-end justify-between">
+                      <div>
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          {financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining balance'}
+                        </p>
+                        <p
+                          className={`mt-1 text-2xl font-semibold ${
+                            financials.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {formatMoney(
+                            financials.overpaidPaisa > 0
+                              ? financials.overpaidPaisa
+                              : Math.max(0, financials.outstandingPaisa),
+                          )}
+                        </p>
+                      </div>
+                      <CircleDollarSign
+                        className={`h-8 w-8 ${
+                          financials.outstandingPaisa > 0 ? 'text-rose-200' : 'text-emerald-200'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-lg bg-slate-50 p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                        Total expected
+                      </p>
+                      <p className="mt-0.5 font-semibold text-slate-800">
+                        {formatMoney(financials.expectedPaisa)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                        Previously paid
+                      </p>
+                      <p className="mt-0.5 font-semibold text-slate-800">
+                        {formatMoney(financials.paidPaisa)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-500">
+                        {monthLabel(financialData.currentPeriod)} expected fee
+                      </p>
+                      {financials.currentMonthStatus ? (
+                        <StatusBadge status={financials.currentMonthStatus} />
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-lg font-semibold text-indigo-900">
+                      {formatMoney(financials.currentMonthExpectedPaisa)}
+                    </p>
+                    <p className="text-[11px] text-indigo-700">
+                      {currentObligation
+                        ? currentObligation.method === 'class_day'
+                          ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
+                              currentObligation.detail?.ratePaisa ?? 0,
+                            )}`
+                          : 'Monthly fee structure'
+                        : 'No fee obligation configured for this month'}
+                      {financials.currentMonthPaidPaisa !== undefined
+                        ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
+                        : ''}
+                    </p>
+                    {(financials.tuitionPaisa ?? 0) > 0 || (financials.transportPaisa ?? 0) > 0 ? (
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-indigo-100/80 pt-2 text-[11px]">
+                        <div>
+                          <span className="text-slate-500">Tuition due: </span>
+                          <span className="font-semibold text-slate-800">
+                            {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Transport due: </span>
+                          <span className="font-semibold text-sky-700">
+                            {formatMoney(financials.transportRemainingPaisa ?? 0)}
+                          </span>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  <Link
+                    to={`/students/${financialData.student.id}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                  >
+                    Open full student profile <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </Panel>
+
+              <Panel title="Recent payments" subtitle="Latest entries for this student" noPadding>
+                {financialData.recentPayments.length === 0 ? (
+                  <p className="px-5 py-6 text-center text-sm text-slate-400">
+                    No payments recorded yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {financialData.recentPayments.map((payment) => (
+                      <div
+                        key={payment.id}
+                        className="flex items-center justify-between gap-3 px-5 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-xs font-medium text-slate-700">
+                            {payment.transactionNo}
+                            {payment.receiptNo ? (
+                              <span className="ml-1.5 font-normal text-slate-400">
+                                · {payment.receiptNo}
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)} ·{' '}
+                            {payment.enteredByName}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Money value={payment.amountPaisa} className="text-sm" />
+                          <StatusBadge status={payment.status} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+            </>
+          ) : null}
+
+          <Panel title="Fast collection tips" subtitle="Built for continuous counter entry">
+            <ul className="space-y-2.5 text-xs leading-relaxed text-slate-500">
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                After submitting, the student &amp; amount clear automatically while keeping the
+                class and date ready for the next student.
+              </li>
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                Multiple partial payments on the same day or across Monday/Thursday sessions are
+                stored as separate receipted transactions.
+              </li>
+              <li className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                Every transaction records your collector ID, payment date, entry timestamp, and
+                academic session.
+              </li>
+              {has('reports.export') ? (
+                <li className="flex gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  Daily, monthly, and class-wise reports update immediately after each payment.
+                </li>
+              ) : null}
+            </ul>
+          </Panel>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        onClose={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          if (pendingConfirm) void executePayment(pendingConfirm);
+        }}
+        title="Confirm payment submission"
+        description={
+          selected && pendingConfirm ? (
+            <span>
+              Record <strong>{formatMoney(Math.round(Number(pendingConfirm.amount) * 100))}</strong>{' '}
+              for <strong>{selected.name}</strong> ({selected.registrationNo}) on{' '}
+              <strong>{formatDate(String(pendingConfirm.paymentDate))}</strong> via{' '}
+              <strong>{paymentMethodLabel(String(pendingConfirm.method))}</strong>?
+            </span>
+          ) : null
+        }
+        confirmLabel="Submit payment"
+        loading={saving}
+      />
+
+      <ConfirmDialog
+        open={Boolean(duplicate)}
+        onClose={() => setDuplicate(null)}
+        onConfirm={confirmDuplicate}
+        title="Possible duplicate payment"
+        description={
+          <span>
+            {duplicate?.message} Please confirm this is a separate payment and not an accidental
+            double entry.
+          </span>
+        }
+        confirmLabel="Confirm separate payment"
+        tone="danger"
+        loading={saving}
+      />
+    </div>
+  );
+}
+
+function SuccessPanel({
+  result,
+  onNextStudent,
+  onSameStudent,
+}: {
+  result: PaymentCreateResult;
+  onNextStudent: () => void;
+  onSameStudent: () => void;
+}) {
+  const toast = useToast();
+  const { payment, receipt } = result;
+
+  const download = async () => {
+    try {
+      await downloadFile(`/receipts/${receipt.id}/pdf`, `${receipt.receiptNo}.pdf`);
+    } catch (err) {
+      toast.error('Could not download receipt', errorDetails(err));
+    }
+  };
+
+  return (
+    <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <CheckCircle2 className="h-6 w-6" />
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+              {result.duplicate ? 'Payment already recorded' : 'Payment recorded successfully'}
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-700">
+              {payment.studentName} ({payment.registrationNo}) · {payment.className} ·{' '}
+              <strong>{formatMoney(payment.amountPaisa)}</strong>
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Transaction <span className="font-mono font-medium">{payment.transactionNo}</span> ·
+              Receipt <span className="font-mono font-medium">{receipt.receiptNo}</span> · Collector:{' '}
+              {payment.enteredByName} · Entered {formatDateTime(payment.createdAt)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Download className="h-3.5 w-3.5" />}
+            onClick={download}
+          >
+            Receipt PDF
+          </Button>
+          <Link to={`/receipts/${receipt.id}`}>
+            <Button variant="secondary" size="sm" icon={<ReceiptText className="h-3.5 w-3.5" />}>
+              View receipt
+            </Button>
+          </Link>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RotateCcw className="h-3.5 w-3.5" />}
+            onClick={onSameStudent}
+          >
+            Another for {payment.studentName.split(' ')[0]}
+          </Button>
+          <Button variant="primary" size="sm" onClick={onNextStudent}>
+            Next student
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-3 border-t border-emerald-100 pt-4 text-sm sm:grid-cols-4">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+            Payment date
+          </p>
+          <p className="font-medium text-slate-900">{formatDate(payment.paymentDate)}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Method</p>
+          <p className="font-medium text-slate-800">{paymentMethodLabel(payment.method)}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+            Remaining balance
+          </p>
+          <p
+            className={`font-semibold ${
+              receipt.snapshot.remainingBalancePaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+            }`}
+          >
+            {formatMoney(Math.max(0, receipt.snapshot.remainingBalancePaisa))}
+          </p>
+        </div>
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+            Ready for next
+          </p>
+          <p className="text-xs font-medium text-emerald-700">
+            Student search focused — start typing
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

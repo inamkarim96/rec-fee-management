@@ -1,0 +1,1008 @@
+import express from 'express';
+import { z } from 'zod';
+import ExcelJS from 'exceljs';
+import { requirePermission } from '../auth.js';
+import { writeAudit } from '../audit.js';
+import { getDb } from '../db.js';
+import {
+  asyncHandler,
+  currentPeriodPKT,
+  HttpError,
+  isValidDateString,
+  nowIso,
+  parseMoneyToPaisa,
+  parsePagination,
+  todayPKT,
+  validate,
+} from '../util.js';
+import {
+  classAtDate,
+  ensureAllObligations,
+  markStudentObligationsStale,
+  studentFinancials,
+} from '../services/fees.js';
+import { paymentLedgerForStudent } from '../services/payments.js';
+import { buildStudentStatement } from '../services/reports.js';
+import {
+  closeEnrollmentForDate,
+  currentSession,
+  ensureEnrollmentForDate,
+  serializeSession,
+  sessionForDate,
+  studentEnrollments,
+} from '../services/sessions.js';
+import { promotionHistory } from '../services/promotions.js';
+import { searchStudentOptions } from '../services/studentSearch.js';
+
+const router = express.Router();
+
+export const STUDENT_STATUSES = [
+  'active',
+  'inactive',
+  'transferred',
+  'graduated',
+  'withdrawn',
+];
+
+const dateField = z
+  .string()
+  .refine((v) => isValidDateString(v), 'Enter a valid date (YYYY-MM-DD).');
+
+const optionalMoney = z.union([z.string(), z.number()]).optional().nullable();
+
+const studentBase = z.object({
+  registrationNo: z.string().trim().min(1, 'Registration number is required.').max(40),
+  name: z.string().trim().min(1, 'Student name is required.').max(120),
+  fatherName: z.string().trim().min(1, "Father's name is required.").max(120),
+  contact: z.string().trim().max(40).optional().nullable(),
+  admissionDate: dateField,
+  classId: z.coerce.number().int().positive(),
+  feeMethod: z.enum(['monthly', 'class_day']).optional(),
+  monthlyFee: optionalMoney,
+  classDayRate: optionalMoney,
+  transportFee: optionalMoney,
+  transportEnabled: z.boolean().optional(),
+  status: z.enum(STUDENT_STATUSES).optional(),
+  statusDate: dateField.optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+});
+
+const studentUpdate = studentBase.partial().extend({
+  classEffectiveDate: dateField.optional(),
+});
+
+function parseOptionalMoney(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  return parseMoneyToPaisa(value);
+}
+
+function studentSnapshot(s) {
+  return {
+    registrationNo: s.registration_no,
+    name: s.name,
+    fatherName: s.father_name,
+    contact: s.contact,
+    admissionDate: s.admission_date,
+    classId: s.class_id,
+    feeMethod: s.fee_method,
+    monthlyFeePaisa: s.monthly_fee_paisa,
+    classDayRatePaisa: s.class_day_rate_paisa,
+    transportFeePaisa: s.transport_fee_paisa,
+    transportEnabled: Boolean(s.transport_enabled),
+    status: s.status,
+    statusDate: s.status_date,
+    notes: s.notes,
+  };
+}
+
+function requireClass(db, classId, { mustBeActive = false } = {}) {
+  const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(classId);
+  if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
+  if (mustBeActive && !klass.active) {
+    throw new HttpError(422, 'CLASS_INACTIVE', 'This class is inactive. Select an active class.');
+  }
+  return klass;
+}
+
+function assertRegistrationFree(db, registrationNo, excludeId = null) {
+  const duplicate = excludeId
+    ? db
+        .prepare('SELECT id FROM students WHERE registration_no = ? COLLATE NOCASE AND id != ?')
+        .get(registrationNo, excludeId)
+    : db
+        .prepare('SELECT id FROM students WHERE registration_no = ? COLLATE NOCASE')
+        .get(registrationNo);
+  if (duplicate) {
+    throw new HttpError(
+      409,
+      'REGISTRATION_EXISTS',
+      'A student with this registration number already exists.',
+    );
+  }
+}
+
+function insertStudentRecord(db, data, user, ts) {
+  const monthlyFee = parseOptionalMoney(data.monthlyFee) ?? null;
+  const classDayRate = parseOptionalMoney(data.classDayRate) ?? null;
+  const transportFee = parseOptionalMoney(data.transportFee) ?? null;
+  const feeMethod = data.feeMethod || 'monthly';
+  const status = data.status || 'active';
+  const statusDate =
+    status === 'active'
+      ? null
+      : data.statusDate || data.admissionDate || todayPKT();
+  const result = db
+    .prepare(
+      `INSERT INTO students
+        (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
+         monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
+         status, status_date, notes, obligations_stale, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    )
+    .run(
+      data.registrationNo,
+      data.name,
+      data.fatherName,
+      data.contact || null,
+      data.admissionDate,
+      data.classId,
+      feeMethod,
+      monthlyFee,
+      classDayRate,
+      transportFee,
+      data.transportEnabled ? 1 : 0,
+      status,
+      statusDate,
+      data.notes || null,
+      ts,
+      ts,
+    );
+  const id = Number(result.lastInsertRowid);
+  db.prepare(
+    `INSERT INTO student_class_history
+      (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+     VALUES (?, ?, ?, NULL, 'Initial admission', ?, ?)`,
+  ).run(id, data.classId, data.admissionDate, user.id, ts);
+  ensureEnrollmentForDate(db, id, data.classId, data.admissionDate);
+  if (status !== 'active') {
+    closeEnrollmentForDate(db, id, statusDate, status);
+  }
+  return id;
+}
+
+function handleStudentOptions(req, res) {
+  const db = getDb();
+  const rows = searchStudentOptions(db, {
+    search: String(req.query.search || ''),
+    fatherName: String(req.query.fatherName || ''),
+    classId: req.query.classId ? Number(req.query.classId) : null,
+    sessionId: req.query.sessionId ? Number(req.query.sessionId) : null,
+    activeSessionOnly: req.query.activeSessionOnly === '1' || req.query.activeSessionOnly === 'true',
+    transportOnly: req.query.transportOnly === '1' || req.query.transportOnly === 'true',
+    limit: req.query.limit ? Number(req.query.limit) : 30,
+  });
+  res.json({ rows });
+}
+
+router.get('/options', requirePermission('students.view'), asyncHandler(async (req, res) => handleStudentOptions(req, res)));
+router.get('/autocomplete', requirePermission('students.view'), asyncHandler(async (req, res) => handleStudentOptions(req, res)));
+
+router.get(
+  '/',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    ensureAllObligations(db);
+    const { page, pageSize, offset } = parsePagination(req.query, { defaultSize: 20 });
+    const search = String(req.query.search || '').trim();
+    const classId = req.query.classId ? Number(req.query.classId) : null;
+    const sessionId = req.query.sessionId ? Number(req.query.sessionId) : null;
+    const status = String(req.query.status || 'all');
+    const where = [];
+    const params = [];
+
+    const enrollmentJoin = sessionId
+      ? 'JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ?'
+      : '';
+    const classJoin = sessionId
+      ? 'LEFT JOIN classes c ON c.id = e.class_id'
+      : 'LEFT JOIN classes c ON c.id = s.class_id';
+    const classColumn = sessionId ? 'e.class_id' : 's.class_id';
+    if (sessionId) params.push(sessionId);
+
+    if (search) {
+      where.push(
+        '(s.name LIKE ? OR s.registration_no LIKE ? OR s.father_name LIKE ? OR s.contact LIKE ?)',
+      );
+      const q = `%${search}%`;
+      params.push(q, q, q, q);
+    }
+    if (classId) {
+      where.push(`${classColumn} = ?`);
+      params.push(classId);
+    }
+    if (status !== 'all') {
+      where.push('s.status = ?');
+      params.push(status);
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = db
+      .prepare(`SELECT COUNT(*) AS c FROM students s ${enrollmentJoin} ${clause}`)
+      .get(...params).c;
+    const rows = db
+      .prepare(
+        `SELECT s.*, c.name AS class_name, ${classColumn} AS display_class_id,
+           (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
+             WHERE o.student_id = s.id) AS expected_paisa,
+           (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
+             WHERE p.student_id = s.id AND p.status = 'posted') AS paid_paisa,
+           (SELECT COUNT(*) FROM payments p WHERE p.student_id = s.id) AS payment_count
+         FROM students s ${enrollmentJoin} ${classJoin}
+         ${clause}
+         ORDER BY s.name COLLATE NOCASE
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, pageSize, offset)
+      .map((s) => {
+        const expected = s.expected_paisa;
+        const paid = s.paid_paisa;
+        return {
+          id: s.id,
+          registrationNo: s.registration_no,
+          name: s.name,
+          fatherName: s.father_name,
+          contact: s.contact,
+          admissionDate: s.admission_date,
+          classId: s.display_class_id,
+          className: s.class_name,
+          feeMethod: s.fee_method,
+          monthlyFeePaisa: s.monthly_fee_paisa,
+          classDayRatePaisa: s.class_day_rate_paisa,
+          transportFeePaisa: s.transport_fee_paisa,
+          transportEnabled: Boolean(s.transport_enabled),
+          status: s.status,
+          statusDate: s.status_date,
+          expectedPaisa: expected,
+          paidPaisa: paid,
+          outstandingPaisa: Math.max(0, expected - paid),
+          overpaidPaisa: Math.max(0, paid - expected),
+          paymentCount: s.payment_count,
+          feeStatus:
+            expected === 0 && paid === 0
+              ? 'NO_DUES'
+              : paid > expected
+                ? 'OVERPAID'
+                : paid === expected
+                  ? 'PAID'
+                  : paid > 0
+                    ? 'PARTIAL'
+                    : 'UNPAID',
+        };
+      });
+    res.json({ rows, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
+  }),
+);
+
+router.post(
+  '/',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const data = validate(studentBase, req.body);
+    if (data.admissionDate > todayPKT()) {
+      throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
+    }
+    requireClass(db, data.classId, { mustBeActive: true });
+    assertRegistrationFree(db, data.registrationNo);
+    if (data.statusDate && data.statusDate > todayPKT()) {
+      throw new HttpError(422, 'FUTURE_STATUS_DATE', 'Status date cannot be in the future.');
+    }
+    const ts = nowIso();
+    const tx = db.transaction(() => {
+      const id = insertStudentRecord(db, data, req.user, ts);
+      writeAudit(db, {
+        user: req.user,
+        action: 'student.create',
+        entityType: 'student',
+        entityId: id,
+        newValues: {
+          registrationNo: data.registrationNo,
+          name: data.name,
+          fatherName: data.fatherName,
+          classId: data.classId,
+          admissionDate: data.admissionDate,
+          status: data.status || 'active',
+          transportEnabled: Boolean(data.transportEnabled),
+        },
+      });
+      return id;
+    });
+    const id = tx();
+    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    res.status(201).json({
+      student,
+      financials: studentFinancials(db, id),
+    });
+  }),
+);
+
+/* --------------------------------------------------------------------------
+ * Bulk import (CSV or XLSX). Raw bytes are parsed into rows, then each row is
+ * validated and inserted independently so one bad row cannot abort the batch.
+ * -------------------------------------------------------------------------- */
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ',') {
+      row.push(field);
+      field = '';
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && text[i + 1] === '\n') i += 1;
+      row.push(field);
+      field = '';
+      if (row.some((cell) => String(cell).trim() !== '')) rows.push(row);
+      row = [];
+    } else {
+      field += char;
+    }
+  }
+  row.push(field);
+  if (row.some((cell) => String(cell).trim() !== '')) rows.push(row);
+  return rows;
+}
+
+const HEADER_ALIASES = {
+  registrationno: 'registrationNo',
+  registration_no: 'registrationNo',
+  'registration number': 'registrationNo',
+  'registration no': 'registrationNo',
+  'reg no': 'registrationNo',
+  'reg. no': 'registrationNo',
+  regno: 'registrationNo',
+  name: 'name',
+  'student name': 'name',
+  fathername: 'fatherName',
+  father_name: 'fatherName',
+  "father's name": 'fatherName',
+  'father name': 'fatherName',
+  class: 'className',
+  classname: 'className',
+  class_name: 'className',
+  'class name': 'className',
+  admissiondate: 'admissionDate',
+  admission_date: 'admissionDate',
+  'admission date': 'admissionDate',
+  contact: 'contact',
+  phone: 'contact',
+  'contact number': 'contact',
+  monthlyfee: 'monthlyFee',
+  monthly_fee: 'monthlyFee',
+  'monthly fee': 'monthlyFee',
+  'expected monthly fee': 'monthlyFee',
+  transportfee: 'transportFee',
+  transport_fee: 'transportFee',
+  'transport fee': 'transportFee',
+  transportenabled: 'transportEnabled',
+  transport_enabled: 'transportEnabled',
+  'transport enabled': 'transportEnabled',
+  status: 'status',
+  notes: 'notes',
+  remarks: 'notes',
+};
+
+function normalizeHeader(value) {
+  const key = String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return HEADER_ALIASES[key] ?? null;
+}
+
+function toIsoDate(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const parsed = new Date(text);
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return null;
+}
+
+function truthy(value) {
+  const text = String(value ?? '').trim().toLowerCase();
+  return ['1', 'true', 'yes', 'y', 'enabled', 'applicable'].includes(text);
+}
+
+async function readImportRows(buffer) {
+  if (!buffer || buffer.length === 0) {
+    throw new HttpError(422, 'EMPTY_FILE', 'The uploaded file is empty.');
+  }
+  const isZip = buffer[0] === 0x50 && buffer[1] === 0x4b;
+  if (isZip) {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) throw new HttpError(422, 'EMPTY_FILE', 'The workbook has no sheets.');
+    const rows = [];
+    sheet.eachRow((row) => {
+      const values = [];
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        const value = cell.value;
+        if (value && typeof value === 'object' && 'text' in value) values.push(value.text);
+        else if (value && typeof value === 'object' && 'result' in value) values.push(value.result);
+        else values.push(value);
+      });
+      rows.push(values);
+    });
+    return rows;
+  }
+  const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
+  return parseCsv(text);
+}
+
+router.post(
+  '/import',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const rows = await readImportRows(Buffer.isBuffer(req.body) ? req.body : Buffer.from(''));
+    if (rows.length < 2) {
+      throw new HttpError(422, 'EMPTY_FILE', 'The file must contain a header row and at least one student.');
+    }
+    const headers = rows[0].map(normalizeHeader);
+    if (!headers.includes('registrationNo') || !headers.includes('name')) {
+      throw new HttpError(
+        422,
+        'INVALID_HEADERS',
+        'The file must include "Registration No" and "Student Name" columns.',
+      );
+    }
+    const classes = db.prepare('SELECT id, name, code FROM classes').all();
+    const classByName = new Map(classes.map((c) => [c.name.trim().toLowerCase(), c]));
+    const classByCode = new Map(
+      classes.filter((c) => c.code).map((c) => [String(c.code).trim().toLowerCase(), c]),
+    );
+    const created = [];
+    const errors = [];
+    const ts = nowIso();
+    for (let r = 1; r < rows.length; r += 1) {
+      const raw = rows[r];
+      const record = {};
+      headers.forEach((key, index) => {
+        if (key) record[key] = raw[index];
+      });
+      const line = r + 1;
+      try {
+        const registrationNo = String(record.registrationNo ?? '').trim();
+        const name = String(record.name ?? '').trim();
+        const fatherName = String(record.fatherName ?? '').trim();
+        if (!registrationNo || !name || !fatherName) {
+          throw new HttpError(422, 'MISSING_FIELDS', 'Registration no, name and father name are required.');
+        }
+        const classKey = String(record.className ?? '').trim().toLowerCase();
+        const klass = classByName.get(classKey) ?? classByCode.get(classKey);
+        if (!klass) {
+          throw new HttpError(422, 'CLASS_NOT_FOUND', `Unknown class "${record.className ?? ''}".`);
+        }
+        const admissionDate = toIsoDate(record.admissionDate) || todayPKT();
+        if (admissionDate > todayPKT()) {
+          throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
+        }
+        assertRegistrationFree(db, registrationNo);
+        const status = STUDENT_STATUSES.includes(String(record.status ?? '').trim().toLowerCase())
+          ? String(record.status).trim().toLowerCase()
+          : 'active';
+        const data = {
+          registrationNo,
+          name,
+          fatherName,
+          contact: record.contact ? String(record.contact).trim() : null,
+          admissionDate,
+          classId: klass.id,
+          feeMethod: 'monthly',
+          monthlyFee: record.monthlyFee ? String(record.monthlyFee).trim() : null,
+          classDayRate: null,
+          transportFee: record.transportFee ? String(record.transportFee).trim() : null,
+          transportEnabled: truthy(record.transportEnabled),
+          status,
+          notes: record.notes ? String(record.notes).trim() : null,
+        };
+        const tx = db.transaction(() => insertStudentRecord(db, data, req.user, ts));
+        const id = tx();
+        writeAudit(db, {
+          user: req.user,
+          action: 'student.import',
+          entityType: 'student',
+          entityId: id,
+          newValues: { registrationNo, name, classId: klass.id, admissionDate },
+        });
+        created.push({ id, registrationNo, name, className: klass.name });
+      } catch (err) {
+        errors.push({ line, message: err instanceof HttpError ? err.message : 'Could not import this row.' });
+      }
+    }
+    res.status(created.length ? 201 : 422).json({
+      total: rows.length - 1,
+      createdCount: created.length,
+      errorCount: errors.length,
+      created,
+      errors,
+    });
+  }),
+);
+
+router.get(
+  '/:id',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const statement = buildStudentStatement(db, id);
+    if (!statement) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const ledger = paymentLedgerForStudent(db, id, { page: 1, pageSize: 20 });
+    res.json({
+      student: statement.student,
+      financials: {
+        expectedPaisa: statement.expectedPaisa,
+        paidPaisa: statement.paidPaisa,
+        outstandingPaisa: statement.outstandingPaisa,
+        overpaidPaisa: statement.overpaidPaisa,
+        status: statement.status,
+      },
+      obligations: statement.obligations,
+      classHistory: statement.classHistory,
+      enrollments: studentEnrollments(db, id),
+      promotions: promotionHistory(db, { studentId: id, limit: 100 }),
+      payments: ledger.rows,
+      paymentTotal: ledger.total,
+      paymentPages: ledger.totalPages,
+      paymentSumPaisa: ledger.sumPaisa,
+      currentPeriod: currentPeriodPKT(),
+      today: todayPKT(),
+    });
+  }),
+);
+
+router.put(
+  '/:id',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const old = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    if (!old) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const data = validate(studentUpdate, req.body);
+
+    if (data.registrationNo) assertRegistrationFree(db, data.registrationNo, id);
+    if (data.admissionDate && data.admissionDate > todayPKT()) {
+      throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
+    }
+    if (data.classId) requireClass(db, data.classId);
+    if (data.admissionDate) {
+      const earliest = db
+        .prepare(
+          `SELECT MIN(payment_date) AS d FROM payments WHERE student_id = ? AND status = 'posted'`,
+        )
+        .get(id).d;
+      if (earliest && data.admissionDate > earliest) {
+        throw new HttpError(
+          422,
+          'ADMISSION_AFTER_PAYMENT',
+          `Admission date cannot be after existing payment dates (earliest ${earliest}).`,
+        );
+      }
+    }
+
+    const monthlyFee = parseOptionalMoney(data.monthlyFee);
+    const classDayRate = parseOptionalMoney(data.classDayRate);
+    const transportFee = parseOptionalMoney(data.transportFee);
+    const feeChanged =
+      (data.feeMethod !== undefined && data.feeMethod !== old.fee_method) ||
+      (monthlyFee !== undefined && monthlyFee !== old.monthly_fee_paisa) ||
+      (classDayRate !== undefined && classDayRate !== old.class_day_rate_paisa) ||
+      (transportFee !== undefined && transportFee !== old.transport_fee_paisa) ||
+      (data.transportEnabled !== undefined &&
+        (data.transportEnabled ? 1 : 0) !== old.transport_enabled);
+    const admissionChanged =
+      data.admissionDate !== undefined && data.admissionDate !== old.admission_date;
+    const classChanged = data.classId !== undefined && data.classId !== old.class_id;
+    const statusChanged = data.status !== undefined && data.status !== old.status;
+    const transferDate = data.classEffectiveDate || todayPKT();
+    if (classChanged) {
+      if (transferDate > todayPKT()) {
+        throw new HttpError(422, 'FUTURE_TRANSFER', 'Class change date cannot be in the future.');
+      }
+      if (transferDate < (data.admissionDate || old.admission_date)) {
+        throw new HttpError(422, 'TRANSFER_BEFORE_ADMISSION', 'Class change date is before admission.');
+      }
+    }
+
+    const ts = nowIso();
+    const tx = db.transaction(() => {
+      const nextStatus = data.status ?? old.status;
+      const nextStatusDate =
+        nextStatus === 'active'
+          ? null
+          : statusChanged
+            ? data.statusDate || todayPKT()
+            : old.status_date;
+      db.prepare(
+        `UPDATE students SET
+           registration_no = ?, name = ?, father_name = ?, contact = ?, admission_date = ?,
+           class_id = ?, fee_method = ?, monthly_fee_paisa = ?, class_day_rate_paisa = ?,
+           transport_fee_paisa = ?, transport_enabled = ?, status = ?, status_date = ?,
+           notes = ?, updated_at = ?, obligations_stale = ?
+         WHERE id = ?`,
+      ).run(
+        data.registrationNo ?? old.registration_no,
+        data.name ?? old.name,
+        data.fatherName ?? old.father_name,
+        data.contact === undefined ? old.contact : data.contact || null,
+        data.admissionDate ?? old.admission_date,
+        data.classId ?? old.class_id,
+        data.feeMethod ?? old.fee_method,
+        monthlyFee === undefined ? old.monthly_fee_paisa : monthlyFee,
+        classDayRate === undefined ? old.class_day_rate_paisa : classDayRate,
+        transportFee === undefined ? old.transport_fee_paisa : transportFee,
+        data.transportEnabled === undefined
+          ? old.transport_enabled
+          : data.transportEnabled
+            ? 1
+            : 0,
+        nextStatus,
+        nextStatusDate,
+        data.notes === undefined ? old.notes : data.notes || null,
+        ts,
+        feeChanged || admissionChanged || classChanged || statusChanged ? 1 : old.obligations_stale,
+        id,
+      );
+      if (admissionChanged) {
+        const earliest = db
+          .prepare(
+            `SELECT id FROM student_class_history WHERE student_id = ?
+             ORDER BY start_date ASC, id ASC LIMIT 1`,
+          )
+          .get(id);
+        if (earliest) {
+          db.prepare('UPDATE student_class_history SET start_date = ? WHERE id = ?').run(
+            data.admissionDate,
+            earliest.id,
+          );
+        }
+      }
+      if (classChanged) {
+        const open = db
+          .prepare(
+            `SELECT * FROM student_class_history WHERE student_id = ? AND end_date IS NULL
+             ORDER BY start_date DESC LIMIT 1`,
+          )
+          .get(id);
+        if (open && transferDate <= open.start_date) {
+          throw new HttpError(
+            422,
+            'INVALID_TRANSFER_DATE',
+            `Class change date must be after the current class start date (${open.start_date}).`,
+          );
+        }
+        db.prepare(
+          `UPDATE student_class_history SET end_date = ?
+           WHERE student_id = ? AND end_date IS NULL`,
+        ).run(transferDate, id);
+        db.prepare(
+          `INSERT INTO student_class_history
+            (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+           VALUES (?, ?, ?, NULL, ?, ?, ?)`,
+        ).run(
+          id,
+          data.classId,
+          transferDate,
+          req.body?.reason || 'Class updated via student edit',
+          req.user.id,
+          ts,
+        );
+        ensureEnrollmentForDate(db, id, data.classId, transferDate);
+      }
+      if (statusChanged) {
+        if (nextStatus === 'active') {
+          ensureEnrollmentForDate(db, id, data.classId ?? old.class_id, todayPKT());
+        } else {
+          closeEnrollmentForDate(db, id, nextStatusDate || todayPKT(), nextStatus);
+        }
+      }
+      const updated = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+      writeAudit(db, {
+        user: req.user,
+        action: 'student.update',
+        entityType: 'student',
+        entityId: id,
+        oldValues: studentSnapshot(old),
+        newValues: studentSnapshot(updated),
+        reason: req.body?.reason || null,
+      });
+    });
+    tx();
+    res.json({
+      student: db.prepare('SELECT * FROM students WHERE id = ?').get(id),
+      financials: studentFinancials(db, id),
+    });
+  }),
+);
+
+const transferSchema = z.object({
+  classId: z.coerce.number().int().positive(),
+  date: dateField,
+  reason: z.string().trim().min(3, 'Please provide a reason.').max(300),
+});
+
+router.post(
+  '/:id/transfer',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    if (student.status !== 'active') {
+      throw new HttpError(422, 'STUDENT_NOT_ACTIVE', 'Only active students can be transferred.');
+    }
+    const data = validate(transferSchema, req.body);
+    if (data.date > todayPKT()) {
+      throw new HttpError(422, 'FUTURE_TRANSFER', 'Transfer date cannot be in the future.');
+    }
+    if (data.date < student.admission_date) {
+      throw new HttpError(422, 'TRANSFER_BEFORE_ADMISSION', 'Transfer date is before admission.');
+    }
+    if (data.classId === student.class_id) {
+      throw new HttpError(422, 'SAME_CLASS', 'Student is already in this class.');
+    }
+    requireClass(db, data.classId, { mustBeActive: true });
+    const open = db
+      .prepare(
+        `SELECT * FROM student_class_history WHERE student_id = ? AND end_date IS NULL
+         ORDER BY start_date DESC LIMIT 1`,
+      )
+      .get(id);
+    if (open && data.date <= open.start_date) {
+      throw new HttpError(
+        422,
+        'INVALID_TRANSFER_DATE',
+        `Transfer date must be after the current class start date (${open.start_date}).`,
+      );
+    }
+    const ts = nowIso();
+    const tx = db.transaction(() => {
+      db.prepare(
+        `UPDATE student_class_history SET end_date = ? WHERE student_id = ? AND end_date IS NULL`,
+      ).run(data.date, id);
+      db.prepare(
+        `INSERT INTO student_class_history
+          (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+         VALUES (?, ?, ?, NULL, ?, ?, ?)`,
+      ).run(id, data.classId, data.date, data.reason, req.user.id, ts);
+      db.prepare(
+        `UPDATE students SET class_id = ?, obligations_stale = 1, updated_at = ? WHERE id = ?`,
+      ).run(data.classId, ts, id);
+      ensureEnrollmentForDate(db, id, data.classId, data.date);
+      writeAudit(db, {
+        user: req.user,
+        action: 'student.transfer',
+        entityType: 'student',
+        entityId: id,
+        oldValues: { classId: student.class_id },
+        newValues: { classId: data.classId, effectiveDate: data.date },
+        reason: data.reason,
+      });
+    });
+    tx();
+    res.json({
+      ok: true,
+      student: db.prepare('SELECT * FROM students WHERE id = ?').get(id),
+    });
+  }),
+);
+
+const statusSchema = z.object({
+  status: z.enum(STUDENT_STATUSES),
+  date: dateField,
+  reason: z.string().trim().min(3, 'Please provide a reason.').max(300),
+});
+
+router.post(
+  '/:id/status',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const data = validate(statusSchema, req.body);
+    if (data.date > todayPKT()) {
+      throw new HttpError(422, 'FUTURE_STATUS_DATE', 'Status date cannot be in the future.');
+    }
+    if (data.date < student.admission_date) {
+      throw new HttpError(422, 'STATUS_BEFORE_ADMISSION', 'Status date is before admission.');
+    }
+    const ts = nowIso();
+    const tx = db.transaction(() => {
+      if (data.status === 'active') {
+        const open = db
+          .prepare(
+            `SELECT id FROM student_class_history WHERE student_id = ? AND end_date IS NULL LIMIT 1`,
+          )
+          .get(id);
+        if (!open && student.class_id) {
+          db.prepare(
+            `INSERT INTO student_class_history
+              (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+             VALUES (?, ?, ?, NULL, ?, ?, ?)`,
+          ).run(id, student.class_id, data.date, `Reactivated: ${data.reason}`, req.user.id, ts);
+        }
+        db.prepare(
+          `UPDATE students SET status = 'active', status_date = NULL,
+             obligations_stale = 1, updated_at = ? WHERE id = ?`,
+        ).run(ts, id);
+        ensureEnrollmentForDate(db, id, student.class_id, data.date);
+      } else {
+        db.prepare(
+          `UPDATE student_class_history SET end_date = ?
+           WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
+        ).run(data.date, id, data.date);
+        db.prepare(
+          `UPDATE students SET status = ?, status_date = ?, obligations_stale = 1, updated_at = ?
+           WHERE id = ?`,
+        ).run(data.status, data.date, ts, id);
+        closeEnrollmentForDate(db, id, data.date, data.status);
+      }
+      writeAudit(db, {
+        user: req.user,
+        action: data.status === 'active' ? 'student.reactivate' : 'student.deactivate',
+        entityType: 'student',
+        entityId: id,
+        oldValues: { status: student.status, statusDate: student.status_date },
+        newValues: { status: data.status, statusDate: data.status === 'active' ? null : data.date },
+        reason: data.reason,
+      });
+    });
+    tx();
+    res.json({ ok: true });
+  }),
+);
+
+router.delete(
+  '/:id',
+  requirePermission('students.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const date = todayPKT();
+    const ts = nowIso();
+    const tx = db.transaction(() => {
+      db.prepare(
+        `UPDATE student_class_history SET end_date = ?
+         WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
+      ).run(date, id, date);
+      db.prepare(
+        `UPDATE students SET status = 'inactive', status_date = ?, obligations_stale = 1,
+           updated_at = ? WHERE id = ?`,
+      ).run(date, ts, id);
+      closeEnrollmentForDate(db, id, date, 'inactive');
+      writeAudit(db, {
+        user: req.user,
+        action: 'student.deactivate',
+        entityType: 'student',
+        entityId: id,
+        oldValues: { status: student.status },
+        newValues: { status: 'inactive', statusDate: date },
+        reason: req.body?.reason || 'Deactivated — historical records retained',
+      });
+    });
+    tx();
+    res.json({
+      ok: true,
+      deactivated: true,
+      message: 'Student deactivated. Historical financial records were retained.',
+    });
+  }),
+);
+
+router.get(
+  '/:id/financials',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const student = db
+      .prepare(
+        `SELECT s.*, c.name AS class_name FROM students s
+         LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = ?`,
+      )
+      .get(id);
+    if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const asOfDate = req.query.date ? String(req.query.date) : todayPKT();
+    if (!isValidDateString(asOfDate)) {
+      throw new HttpError(422, 'INVALID_DATE', 'Enter a valid date.');
+    }
+    const financials = studentFinancials(db, id, { asOfDate });
+    const classOnDate = classAtDate(db, id, asOfDate);
+    const activeSession = sessionForDate(db, asOfDate) ?? currentSession(db);
+    const ledger = paymentLedgerForStudent(db, id, { page: 1, pageSize: 8 });
+    res.json({
+      student: {
+        id: student.id,
+        registrationNo: student.registration_no,
+        name: student.name,
+        fatherName: student.father_name,
+        contact: student.contact,
+        admissionDate: student.admission_date,
+        classId: student.class_id,
+        className: student.class_name,
+        feeMethod: student.fee_method,
+        monthlyFeePaisa: student.monthly_fee_paisa,
+        classDayRatePaisa: student.class_day_rate_paisa,
+        transportFeePaisa: student.transport_fee_paisa,
+        transportEnabled: Boolean(student.transport_enabled),
+        status: student.status,
+        statusDate: student.status_date,
+      },
+      classOnDate,
+      session: serializeSession(activeSession),
+      financials,
+      recentPayments: ledger.rows,
+      today: todayPKT(),
+      currentPeriod: currentPeriodPKT(),
+    });
+  }),
+);
+
+router.get(
+  '/:id/payments',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const student = db.prepare('SELECT id FROM students WHERE id = ?').get(id);
+    if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    const { page, pageSize } = parsePagination(req.query, { defaultSize: 25 });
+    const result = paymentLedgerForStudent(db, id, {
+      from: req.query.from || undefined,
+      to: req.query.to || undefined,
+      month: req.query.month || undefined,
+      year: req.query.year || undefined,
+      page,
+      pageSize,
+    });
+    res.json(result);
+  }),
+);
+router.get(
+  '/:id/statement',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const statement = buildStudentStatement(db, Number(req.params.id), {
+      from: req.query.from || undefined,
+      to: req.query.to || undefined,
+    });
+    if (!statement) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
+    res.json(statement);
+  }),
+);
+
+export default router;

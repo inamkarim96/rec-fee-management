@@ -1,0 +1,826 @@
+import {
+  useEffect,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Inbox,
+  Loader2,
+  Search,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import { cx, initials, statusLabel, statusTone } from '../lib/format';
+
+/* -------------------------------------------------------------------------- */
+/* Buttons                                                                    */
+/* -------------------------------------------------------------------------- */
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'dark';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
+const buttonVariants: Record<ButtonVariant, string> = {
+  primary:
+    'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-700 disabled:bg-indigo-300',
+  secondary:
+    'border border-slate-200 bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 disabled:text-slate-400',
+  ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-400',
+  danger:
+    'bg-rose-600 text-white shadow-sm shadow-rose-600/20 hover:bg-rose-700 disabled:bg-rose-300',
+  success:
+    'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 disabled:bg-emerald-300',
+  dark: 'bg-slate-900 text-white shadow-sm hover:bg-slate-800 disabled:bg-slate-400',
+};
+
+const buttonSizes: Record<ButtonSize, string> = {
+  sm: 'h-8 gap-1.5 rounded-lg px-2.5 text-xs',
+  md: 'h-10 gap-2 rounded-xl px-3.5 text-sm',
+  lg: 'h-11 gap-2 rounded-xl px-5 text-sm',
+};
+
+export function Button({
+  variant = 'secondary',
+  size = 'md',
+  loading = false,
+  icon,
+  className,
+  children,
+  disabled,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  loading?: boolean;
+  icon?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={cx(
+        'inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:active:scale-100',
+        buttonVariants[variant],
+        buttonSizes[size],
+        className,
+      )}
+      disabled={disabled || loading}
+      {...props}
+    >
+      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
+      {children}
+    </button>
+  );
+}
+
+export function IconButton({
+  label,
+  icon: Icon,
+  variant = 'ghost',
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  icon: LucideIcon;
+  variant?: ButtonVariant;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      className={cx(
+        'inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'ghost' && 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
+        variant === 'secondary' && 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
+        variant === 'danger' && 'text-rose-500 hover:bg-rose-50 hover:text-rose-700',
+        className,
+      )}
+      {...props}
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Layout primitives                                                          */
+/* -------------------------------------------------------------------------- */
+
+export function Card({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cx('card', className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+export function Panel({
+  title,
+  subtitle,
+  action,
+  children,
+  className,
+  bodyClassName,
+  noPadding = false,
+}: {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  noPadding?: boolean;
+}) {
+  return (
+    <section className={cx('card overflow-hidden', className)}>
+      {title || action ? (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 className="section-title">{title}</h2>
+            {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+          </div>
+          {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+        </div>
+      ) : null}
+      <div className={cx(!noPadding && 'p-5 sm:p-6', bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  eyebrow,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  eyebrow?: ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {eyebrow ? (
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+            {eyebrow}
+          </div>
+        ) : null}
+        <h1 className="page-title">{title}</h1>
+        {subtitle ? <p className="page-subtitle">{subtitle}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function Divider({ className }: { className?: string }) {
+  return <div className={cx('h-px w-full bg-slate-100', className)} />;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Badges & status                                                            */
+/* -------------------------------------------------------------------------- */
+
+export function Badge({
+  children,
+  tone = 'slate',
+  className,
+}: {
+  children: ReactNode;
+  tone?: 'slate' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet';
+  className?: string;
+}) {
+  const tones: Record<string, string> = {
+    slate: 'bg-slate-100 text-slate-600 ring-slate-500/15',
+    indigo: 'bg-indigo-50 text-indigo-700 ring-indigo-600/15',
+    emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15',
+    amber: 'bg-amber-50 text-amber-700 ring-amber-600/15',
+    rose: 'bg-rose-50 text-rose-700 ring-rose-600/15',
+    sky: 'bg-sky-50 text-sky-700 ring-sky-600/15',
+    violet: 'bg-violet-50 text-violet-700 ring-violet-600/15',
+  };
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        tones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        statusTone(status),
+      )}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+      {label ?? statusLabel(status)}
+    </span>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Form fields                                                                */
+/* -------------------------------------------------------------------------- */
+
+export function Field({
+  label,
+  hint,
+  error,
+  required,
+  htmlFor,
+  children,
+  className,
+}: {
+  label?: ReactNode;
+  hint?: ReactNode;
+  error?: string | null;
+  required?: boolean;
+  htmlFor?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      {label ? (
+        <label className="label" htmlFor={htmlFor}>
+          {label}
+          {required ? <span className="ml-0.5 text-rose-500">*</span> : null}
+        </label>
+      ) : null}
+      {children}
+      {error ? (
+        <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p>
+      ) : hint ? (
+        <p className="mt-1.5 text-xs text-slate-500">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Input({
+  className,
+  invalid,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+  return <input className={cx('input', invalid && 'input-error', className)} {...props} />;
+}
+
+export function Select({
+  className,
+  invalid,
+  children,
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) {
+  return (
+    <select className={cx('input appearance-none pr-8', invalid && 'input-error', className)} {...props}>
+      {children}
+    </select>
+  );
+}
+
+export function Textarea({
+  className,
+  invalid,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }) {
+  return (
+    <textarea className={cx('input min-h-[84px] resize-y', invalid && 'input-error', className)} {...props} />
+  );
+}
+
+export function SearchInput({
+  value,
+  onChange,
+  placeholder = 'Search…',
+  className,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <div className={cx('relative', className)}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        className="input h-10 pl-9 pr-8"
+      />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          aria-label="Clear search"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Modal                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  size = 'md',
+  closeOnBackdrop = true,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  closeOnBackdrop?: boolean;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const widths = {
+    sm: 'max-w-md',
+    md: 'max-w-xl',
+    lg: 'max-w-3xl',
+    xl: 'max-w-5xl',
+    '2xl': 'max-w-6xl',
+  };
+
+  return createPortal(
+    <div
+      className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-[2px] sm:p-6"
+      onMouseDown={(event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) onClose();
+      }}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : 'Dialog'}
+        className={cx(
+          'animate-slide-up relative mx-auto my-4 w-full overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:my-8',
+          widths[size],
+        )}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
+            {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Close dialog"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+        </div>
+        <div className="max-h-[calc(100vh-14rem)] overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        {footer ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
+            {footer}
+          </div>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  tone = 'primary',
+  loading = false,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description?: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'primary' | 'danger' | 'success';
+  loading?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button variant={tone} onClick={onConfirm} loading={loading}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex gap-3">
+        <div
+          className={cx(
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+            tone === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600',
+          )}
+        >
+          <AlertTriangle className="h-5 w-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          {description ? (
+            <div className="text-sm leading-relaxed text-slate-600">{description}</div>
+          ) : null}
+          {children ? <div className="mt-4">{children}</div> : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Data display                                                               */
+/* -------------------------------------------------------------------------- */
+
+const statTones: Record<string, { wrap: string; icon: string }> = {
+  indigo: { wrap: 'bg-indigo-50', icon: 'text-indigo-600' },
+  emerald: { wrap: 'bg-emerald-50', icon: 'text-emerald-600' },
+  amber: { wrap: 'bg-amber-50', icon: 'text-amber-600' },
+  rose: { wrap: 'bg-rose-50', icon: 'text-rose-600' },
+  sky: { wrap: 'bg-sky-50', icon: 'text-sky-600' },
+  violet: { wrap: 'bg-violet-50', icon: 'text-violet-600' },
+  slate: { wrap: 'bg-slate-100', icon: 'text-slate-600' },
+};
+
+export function StatCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  tone = 'indigo',
+  onClick,
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  icon: LucideIcon;
+  tone?: keyof typeof statTones;
+  onClick?: () => void;
+  className?: string;
+}) {
+  const colors = statTones[tone] ?? statTones.indigo;
+  return (
+    <div
+      onClick={onClick}
+      className={cx(
+        'card group p-4 sm:p-5',
+        onClick && 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md',
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[12px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
+          <div className="mt-2 truncate text-[24px] font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:text-[26px]">
+            {value}
+          </div>
+        </div>
+        <div className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', colors.wrap)}>
+          <Icon className={cx('h-5 w-5', colors.icon)} />
+        </div>
+      </div>
+      {sub ? <div className="mt-2 text-xs text-slate-500">{sub}</div> : null}
+    </div>
+  );
+}
+
+export function Avatar({
+  name,
+  size = 'md',
+  className,
+}: {
+  name: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}) {
+  const sizes = {
+    xs: 'h-7 w-7 text-[10px]',
+    sm: 'h-8 w-8 text-[11px]',
+    md: 'h-10 w-10 text-xs',
+    lg: 'h-12 w-12 text-sm',
+    xl: 'h-16 w-16 text-lg',
+  };
+  const palette = [
+    'from-indigo-500 to-violet-500',
+    'from-emerald-500 to-teal-500',
+    'from-amber-500 to-orange-500',
+    'from-sky-500 to-blue-500',
+    'from-rose-500 to-pink-500',
+    'from-fuchsia-500 to-purple-500',
+  ];
+  const hash = [...name].reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  return (
+    <span
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-semibold text-white shadow-sm',
+        palette[hash % palette.length],
+        sizes[size],
+        className,
+      )}
+      aria-hidden="true"
+    >
+      {initials(name)}
+    </span>
+  );
+}
+
+export function ProgressBar({
+  value,
+  tone = 'indigo',
+  className,
+}: {
+  value: number;
+  tone?: 'indigo' | 'emerald' | 'amber' | 'rose';
+  className?: string;
+}) {
+  const tones = {
+    indigo: 'bg-indigo-500',
+    emerald: 'bg-emerald-500',
+    amber: 'bg-amber-500',
+    rose: 'bg-rose-500',
+  };
+  return (
+    <div className={cx('h-1.5 w-full overflow-hidden rounded-full bg-slate-100', className)}>
+      <div
+        className={cx('h-full rounded-full transition-all', tones[tone])}
+        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+      />
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  items: { key: T; label: ReactNode; count?: number }[];
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cx('inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1', className)}>
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          onClick={() => onChange(item.key)}
+          className={cx(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition',
+            value === item.key
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-500 hover:text-slate-800',
+          )}
+        >
+          {item.label}
+          {item.count !== undefined ? (
+            <span
+              className={cx(
+                'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                value === item.key ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-500',
+              )}
+            >
+              {item.count}
+            </span>
+          ) : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  icon: Icon = Inbox,
+}: {
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  icon?: LucideIcon;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <Icon className="h-6 w-6" />
+      </div>
+      <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
+      {description ? <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p> : null}
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
+
+export function Spinner({ className }: { className?: string }) {
+  return <Loader2 className={cx('h-5 w-5 animate-spin text-indigo-600', className)} />;
+}
+
+export function PageLoader({ label = 'Loading…' }: { label?: string }) {
+  return (
+    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-slate-500">
+      <Spinner className="h-6 w-6" />
+      <p className="text-sm">{label}</p>
+    </div>
+  );
+}
+
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="card flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+        <AlertTriangle className="h-6 w-6" />
+      </div>
+      <div>
+        <h3 className="text-sm font-semibold text-slate-900">Could not load this page</h3>
+        <p className="mt-1 max-w-md text-sm text-slate-500">{message}</p>
+      </div>
+      {onRetry ? (
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
+  return (
+    <div className="divide-y divide-slate-100">
+      {Array.from({ length: rows }).map((_, rowIndex) => (
+        <div key={rowIndex} className="flex items-center gap-4 px-4 py-4">
+          {Array.from({ length: cols }).map((__, colIndex) => (
+            <div
+              key={colIndex}
+              className={cx('skeleton h-4', colIndex === 0 ? 'w-40' : 'w-24')}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Pagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  onPageChange,
+  label = 'records',
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  label?: string;
+}) {
+  if (total === 0) return null;
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(total, page * pageSize);
+  return (
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
+      <p>
+        Showing <span className="font-medium text-slate-700">{start}</span>–
+        <span className="font-medium text-slate-700">{end}</span> of{' '}
+        <span className="font-medium text-slate-700">{total.toLocaleString()}</span> {label}
+      </p>
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          icon={<ChevronLeft className="h-3.5 w-3.5" />}
+        >
+          Previous
+        </Button>
+        <span className="px-1 text-xs font-medium text-slate-600">
+          Page {page} of {Math.max(1, totalPages)}
+        </span>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function InfoRow({
+  label,
+  value,
+  className,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx('flex items-start justify-between gap-4 py-2.5', className)}>
+      <span className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
+      <span className="text-right text-sm font-medium text-slate-800">{value}</span>
+    </div>
+  );
+}
+
+export function Money({
+  value,
+  className,
+  muted = false,
+}: {
+  value: number;
+  className?: string;
+  muted?: boolean;
+}) {
+  const formatted = new Intl.NumberFormat('en-PK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format((value ?? 0) / 100);
+  return (
+    <span className={cx('tabular-nums', muted ? 'text-slate-500' : 'text-slate-900', className)}>
+      <span className="mr-0.5 text-[0.85em] font-normal text-slate-400">Rs</span>
+      {formatted}
+    </span>
+  );
+}

@@ -1,0 +1,224 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  GraduationCap,
+  Loader2,
+  ReceiptText,
+  Search,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { api, useDebounced } from '../lib/api';
+import { cx, formatDate, formatMoney } from '../lib/format';
+import type { SearchResults } from '../lib/types';
+
+interface PaletteItem {
+  key: string;
+  label: string;
+  sub: string;
+  to: string;
+  icon: typeof UserRound;
+  tone: string;
+}
+
+export default function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const navigate = useNavigate();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<SearchResults | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(0);
+  const debounced = useDebounced(query, 220);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery('');
+    setResults(null);
+    setActive(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 40);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const term = debounced.trim();
+    if (term.length < 2) {
+      setResults(null);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    api<SearchResults>(`/search?q=${encodeURIComponent(term)}`, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setResults(data);
+          setActive(0);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResults(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [debounced, open]);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    if (!results) return [];
+    return [
+      ...results.students.map((student) => ({
+        key: `student-${student.id}`,
+        label: student.name,
+        sub: `${student.registrationNo} · ${student.className ?? 'Unassigned'} · ${student.fatherName}`,
+        to: `/students/${student.id}`,
+        icon: UserRound,
+        tone: 'bg-indigo-50 text-indigo-600',
+      })),
+      ...results.payments.map((payment) => ({
+        key: `payment-${payment.id}`,
+        label: payment.transactionNo,
+        sub: `${payment.studentName} · ${formatMoney(payment.amountPaisa)} · ${formatDate(payment.paymentDate)}`,
+        to: `/receipts?search=${encodeURIComponent(payment.transactionNo)}`,
+        icon: ReceiptText,
+        tone: 'bg-emerald-50 text-emerald-600',
+      })),
+      ...results.classes.map((klass) => ({
+        key: `class-${klass.id}`,
+        label: klass.name,
+        sub: klass.active ? 'Active class' : 'Inactive class',
+        to: `/classes/${klass.id}`,
+        icon: GraduationCap,
+        tone: 'bg-amber-50 text-amber-600',
+      })),
+    ];
+  }, [results]);
+
+  const go = (item: PaletteItem) => {
+    onClose();
+    navigate(item.to);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActive((value) => (items.length ? (value + 1) % items.length : 0));
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActive((value) => (items.length ? (value - 1 + items.length) % items.length : 0));
+      } else if (event.key === 'Enter' && items[active]) {
+        event.preventDefault();
+        go(items[active]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  if (!open) return null;
+
+  const term = query.trim();
+
+  return createPortal(
+    <div
+      className="animate-fade-in fixed inset-0 z-[110] bg-slate-950/45 p-4 backdrop-blur-[3px] sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      role="presentation"
+    >
+      <div className="animate-slide-up mx-auto mt-[6vh] w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_30px_90px_-20px_rgba(15,23,42,0.5)]">
+        <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <Search className="h-4.5 w-4.5 shrink-0 text-slate-400" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search students, receipts, classes…"
+            className="h-8 flex-1 border-0 bg-transparent text-[15px] text-slate-900 outline-none placeholder:text-slate-400"
+          />
+          {loading ? <Loader2 className="h-4 w-4 animate-spin text-indigo-500" /> : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Close search"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[60vh] overflow-y-auto p-2">
+          {term.length < 2 ? (
+            <div className="px-4 py-10 text-center">
+              <p className="text-sm font-medium text-slate-600">Search across the whole system</p>
+              <p className="mt-1 text-xs text-slate-400">
+                Type at least two characters — student name, registration no, receipt no or class.
+              </p>
+            </div>
+          ) : items.length === 0 && !loading ? (
+            <div className="px-4 py-10 text-center">
+              <p className="text-sm font-medium text-slate-600">No results for “{term}”</p>
+              <p className="mt-1 text-xs text-slate-400">Try a different name, number or class.</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {items.map((item, index) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => go(item)}
+                  className={cx(
+                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition',
+                    index === active ? 'bg-slate-100' : 'hover:bg-slate-50',
+                  )}
+                >
+                  <span
+                    className={cx(
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+                      item.tone,
+                    )}
+                  >
+                    <item.icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-slate-900">
+                      {item.label}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">{item.sub}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] text-slate-400">
+          <span className="flex items-center gap-3">
+            <span>
+              <span className="kbd">↑</span> <span className="kbd">↓</span> navigate
+            </span>
+            <span>
+              <span className="kbd">Enter</span> open
+            </span>
+            <span>
+              <span className="kbd">Esc</span> close
+            </span>
+          </span>
+          <span>{items.length ? `${items.length} result${items.length === 1 ? '' : 's'}` : ''}</span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

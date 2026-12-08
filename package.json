@@ -1,0 +1,27 @@
+{
+  "name": "rec-fee-management",
+  "private": true,
+  "version": "1.0.0",
+  "description": "School Fee Collection & Financial Management System",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "kill-node": "taskkill /IM node.exe /F",
+    "check-node": "tasklist | findstr node",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "db:migrate": "npm run migrate -w server",
+    "db:seed": "npm run seed -w server",
+    "db:reset": "npm run db:reset -w server",
+    "test": "npm run test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

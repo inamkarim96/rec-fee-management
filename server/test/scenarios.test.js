@@ -1,0 +1,1415 @@
+/**
+ * REC Fee Management — backend scenario test suite
+ * ----------------------------------------------------------------------------
+ * These 25 scenarios exercise the real Express application against a freshly
+ * seeded SQLite database. No mocks: every assertion goes through HTTP, the
+ * financial services and the append-only audit trail.
+ *
+ * Run with:  npm test        (from the repository root)
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
+import { after, before, test } from 'node:test';
+
+const serverRoot = process.cwd();
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-fee-test-'));
+const dbPath = path.join(tmpDir, 'test.db');
+process.env.DB_PATH = dbPath;
+process.env.NODE_ENV = 'test';
+
+let app;
+let server;
+let base;
+let util;
+let state = {};
+
+function parseJson(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function makeClient(cookie) {
+  return {
+    cookie,
+    async request(method, apiPath, body, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      if (cookie) headers.cookie = cookie;
+      if (body !== undefined) headers['content-type'] = 'application/json';
+      const response = await fetch(`${base}${apiPath}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await response.text();
+      return { status: response.status, json: parseJson(text), text, headers: response.headers };
+    },
+    get(apiPath, options) {
+      return this.request('GET', apiPath, undefined, options);
+    },
+    post(apiPath, body, options) {
+      return this.request('POST', apiPath, body ?? {}, options);
+    },
+    put(apiPath, body) {
+      return this.request('PUT', apiPath, body ?? {});
+    },
+    del(apiPath, body) {
+      return this.request('DELETE', apiPath, body ?? {});
+    },
+  };
+}
+
+async function loginAs(username, password) {
+  const response = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const setCookies = response.headers.getSetCookie();
+  const text = await response.text();
+  return {
+    status: response.status,
+    json: parseJson(text),
+    setCookie: setCookies[0] ?? '',
+    cookie: setCookies[0]?.split(';')[0] ?? '',
+  };
+}
+
+async function fetchRaw(apiPath, cookie = state.admin?.cookie) {
+  const response = await fetch(`${base}${apiPath}`, {
+    headers: cookie ? { cookie } : {},
+  });
+  const buffer = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, buffer };
+}
+
+async function postRaw(apiPath, buffer, contentType, cookie = state.admin?.cookie) {
+  const response = await fetch(`${base}${apiPath}`, {
+    method: 'POST',
+    headers: { 'content-type': contentType, ...(cookie ? { cookie } : {}) },
+    body: buffer,
+  });
+  const text = await response.text();
+  return { status: response.status, json: parseJson(text), text };
+}
+
+function assertError(result, status, code) {
+  assert.equal(result.status, status, `expected HTTP ${status}, got ${result.status}: ${result.text}`);
+  assert.equal(result.json?.error?.code, code);
+}
+
+function sum(rows, key) {
+  return rows.reduce((total, row) => total + (row[key] ?? 0), 0);
+}
+
+before(async () => {
+  // Seed a brand-new fixture database in a separate process so the server starts
+  // with realistic fixtures for the scenario tests.
+  execFileSync(process.execPath, [path.join(serverRoot, 'test', 'seed-demo.js')], {
+    cwd: serverRoot,
+    env: { ...process.env, DB_PATH: dbPath },
+    stdio: 'pipe',
+  });
+
+  const appModule = await import('../src/app.js');
+  const dbModule = await import('../src/db.js');
+  util = await import('../src/util.js');
+
+  app = appModule.createApp();
+  server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  base = `http://127.0.0.1:${server.address().port}/api`;
+
+  const adminLogin = await loginAs('admin', 'admin123');
+  assert.equal(adminLogin.status, 200, 'admin seed login should succeed');
+  const accountantLogin = await loginAs('accountant', 'accountant123');
+  assert.equal(accountantLogin.status, 200, 'accountant seed login should succeed');
+  const viewerLogin = await loginAs('viewer', 'viewer123');
+  assert.equal(viewerLogin.status, 200, 'viewer seed login should succeed');
+
+  state = {
+    admin: makeClient(adminLogin.cookie),
+    accountant: makeClient(accountantLogin.cookie),
+    viewer: makeClient(viewerLogin.cookie),
+  };
+
+  const bootstrap = await state.admin.get('/meta/bootstrap');
+  assert.equal(bootstrap.status, 200);
+  state.bootstrap = bootstrap.json;
+  state.today = bootstrap.json.today;
+  state.period = bootstrap.json.currentPeriod;
+  state.previousPeriod = util.addMonths(state.period, -1);
+  state.class1 = bootstrap.json.classes.find((c) => c.name === 'Class 1');
+  state.class2 = bootstrap.json.classes.find((c) => c.name === 'Class 2');
+  state.class9 = bootstrap.json.classes.find((c) => c.name === 'Class 9');
+  state.sessionId = bootstrap.json.currentSession?.id ?? null;
+  assert.ok(state.sessionId, 'seed must expose a current academic session');
+  assert.ok(state.class1 && state.class2 && state.class9, 'seed must include classes 1, 2 and 9');
+});
+
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  try {
+    const dbModule = await import('../src/db.js');
+    dbModule.closeDb();
+  } catch {
+    // ignore
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 01 — Health check                                                          */
+/* -------------------------------------------------------------------------- */
+test('01 · Health endpoint reports the service as available', async () => {
+  const result = await state.admin.get('/health');
+  assert.equal(result.status, 200);
+  assert.equal(result.json.ok, true);
+  assert.equal(result.json.service, 'rec-fee-management');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 02 — Valid login                                                           */
+/* -------------------------------------------------------------------------- */
+test('02 · Valid credentials create an httpOnly session cookie', async () => {
+  const login = await loginAs('admin', 'admin123');
+  assert.equal(login.status, 200);
+  assert.ok(login.json.user.id > 0);
+  assert.equal(login.json.user.role, 'admin');
+  assert.match(login.setCookie, /rec_session=/);
+  assert.match(login.setCookie, /HttpOnly/i);
+  assert.match(login.setCookie, /SameSite=Lax/i);
+
+  const me = await makeClient(login.cookie).get('/auth/me');
+  assert.equal(me.status, 200);
+  assert.equal(me.json.user.username, 'admin');
+  assert.ok(me.json.permissions.length >= 16);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 03 — Invalid login                                                         */
+/* -------------------------------------------------------------------------- */
+test('03 · Invalid credentials are rejected and audited', async () => {
+  const login = await loginAs('admin', 'definitely-wrong-password');
+  assert.equal(login.status, 401);
+  assert.equal(login.json.error.code, 'INVALID_CREDENTIALS');
+  assert.equal(login.cookie, '');
+
+  const audit = await state.admin.get('/audit?action=auth.login_failed&entityId=admin&pageSize=20');
+  assert.equal(audit.status, 200);
+  assert.ok(audit.json.total >= 1);
+  assert.ok(audit.json.rows.every((row) => row.action === 'auth.login_failed'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 04 — Anonymous access                                                      */
+/* -------------------------------------------------------------------------- */
+test('04 · Protected endpoints reject anonymous requests', async () => {
+  const anonymous = makeClient('');
+  assertError(await anonymous.get('/students'), 401, 'UNAUTHENTICATED');
+  assertError(await anonymous.get('/dashboard/overview'), 401, 'UNAUTHENTICATED');
+  assertError(await anonymous.post('/payments', {}), 401, 'UNAUTHENTICATED');
+  assertError(await anonymous.get('/audit'), 401, 'UNAUTHENTICATED');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 05 — Viewer RBAC                                                           */
+/* -------------------------------------------------------------------------- */
+test('05 · Report viewer is read-only', async () => {
+  assert.equal((await state.viewer.get('/students?pageSize=5')).status, 200);
+  assert.equal((await state.viewer.get('/reports/daily')).status, 200);
+  assert.equal((await state.viewer.get('/receipts?pageSize=5')).status, 200);
+
+  assertError(await state.viewer.post('/payments', {}), 403, 'FORBIDDEN');
+  assertError(await state.viewer.get('/audit'), 403, 'FORBIDDEN');
+  assertError(await state.viewer.get('/users'), 403, 'FORBIDDEN');
+  assertError(await state.viewer.put('/settings', { org_name: 'Nope' }), 403, 'FORBIDDEN');
+
+  // Viewer can view reports but cannot export them.
+  const exportAttempt = await state.viewer.get(`/reports/daily?date=${state.today}&format=pdf`);
+  assertError(exportAttempt, 403, 'FORBIDDEN');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 06 — Accountant RBAC                                                       */
+/* -------------------------------------------------------------------------- */
+test('06 · Accountant collects fees but cannot reverse, correct or administer', async () => {
+  const seeded = await state.admin.get('/students?pageSize=1');
+  assert.equal(seeded.status, 200);
+  const student = seeded.json.rows[0];
+
+  const create = await state.accountant.post('/payments', {
+    studentId: student.id,
+    classId: student.classId,
+    paymentDate: state.today,
+    amount: '1.00',
+    method: 'other',
+    reference: 'RBAC-CHECK',
+    idempotencyKey: `rbac-accountant-${Date.now()}`,
+    confirmDuplicate: true,
+  });
+  assert.equal(create.status, 201, create.text);
+  assert.equal(create.json.payment.status, 'posted');
+
+  const posted = await state.admin.get('/payments?status=posted&pageSize=1');
+  const paymentId = posted.json.rows[0].id;
+
+  assertError(
+    await state.accountant.post(`/payments/${paymentId}/reverse`, { reason: 'RBAC reversal attempt' }),
+    403,
+    'FORBIDDEN',
+  );
+  assertError(
+    await state.accountant.post(`/payments/${paymentId}/correct`, { reason: 'RBAC correction attempt' }),
+    403,
+    'FORBIDDEN',
+  );
+  assertError(await state.accountant.get('/audit'), 403, 'FORBIDDEN');
+  assertError(await state.accountant.get('/users'), 403, 'FORBIDDEN');
+  assertError(await state.accountant.put('/settings', { org_name: 'Nope' }), 403, 'FORBIDDEN');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 07 — Bootstrap metadata                                                    */
+/* -------------------------------------------------------------------------- */
+test('07 · Bootstrap exposes classes, methods, permissions and business date', async () => {
+  const result = await state.admin.get('/meta/bootstrap');
+  assert.equal(result.status, 200);
+  const data = result.json;
+  assert.equal(data.classes.length, 10);
+  assert.ok(data.classes.every((c) => c.id && c.name));
+  assert.deepEqual(
+    data.paymentMethods.map((m) => m.value),
+    ['cash', 'bank', 'online', 'other'],
+  );
+  assert.ok(data.permissions.length >= 16);
+  assert.match(data.today, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(data.currentPeriod, /^\d{4}-\d{2}$/);
+  assert.equal(data.currency, 'PKR');
+
+  const publicMeta = await makeClient('').get('/meta/public');
+  assert.equal(publicMeta.status, 200);
+  assert.equal(publicMeta.json.orgName, 'REC Islamabad (JK)');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 08 — Money precision                                                       */
+/* -------------------------------------------------------------------------- */
+test('08 · Rupee strings convert to integer paisa without float rounding', () => {
+  assert.equal(util.parseMoneyToPaisa('1,250.50'), 125050);
+  assert.equal(util.parseMoneyToPaisa('0.01'), 1);
+  assert.equal(util.parseMoneyToPaisa('999999.99'), 99999999);
+  assert.equal(util.parseMoneyToPaisa(1250.5), 125050);
+  assert.equal(util.parseMoneyToPaisa(' 42 '), 4200);
+  assert.throws(() => util.parseMoneyToPaisa('10.123'), /two decimal places/);
+  assert.throws(() => util.parseMoneyToPaisa('-5'), /valid amount/);
+  assert.throws(() => util.parseMoneyToPaisa('abc'), /valid amount/);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 09 — Student creation validations                                          */
+/* -------------------------------------------------------------------------- */
+test('09 · Student creation validates duplicates and future admission dates', async () => {
+  const registrationNo = `TEST-${Date.now()}`;
+  const payload = {
+    registrationNo,
+    name: 'Scenario Test Student',
+    fatherName: 'Scenario Test Father',
+    contact: '0300-0000000',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    notes: 'Created by automated scenario suite',
+  };
+
+  const created = await state.admin.post('/students', payload);
+  assert.equal(created.status, 201, created.text);
+  assert.ok(created.json.student.id > 0);
+  assert.equal(created.json.student.registration_no, registrationNo);
+  state.monthlyStudent = {
+    id: created.json.student.id,
+    registrationNo,
+    name: payload.name,
+    classId: state.class1.id,
+  };
+
+  assertError(await state.admin.post('/students', payload), 409, 'REGISTRATION_EXISTS');
+
+  assertError(
+    await state.admin.post('/students', {
+      ...payload,
+      registrationNo: `${registrationNo}-FUTURE`,
+      admissionDate: util.addDays(state.today, 1),
+    }),
+    422,
+    'FUTURE_ADMISSION',
+  );
+
+  const audit = await state.admin.get(
+    `/audit?action=student.create&entityId=${state.monthlyStudent.id}`,
+  );
+  assert.equal(audit.status, 200);
+  assert.equal(audit.json.total, 1);
+  assert.equal(audit.json.rows[0].newValues.registrationNo, registrationNo);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 10 — Student listing                                                       */
+/* -------------------------------------------------------------------------- */
+test('10 · Student listing supports search, class filter and pagination', async () => {
+  const page = await state.admin.get('/students?page=1&pageSize=5');
+  assert.equal(page.status, 200);
+  assert.equal(page.json.pageSize, 5);
+  assert.equal(page.json.rows.length, 5);
+  assert.ok(page.json.total >= 80);
+  assert.equal(page.json.totalPages, Math.ceil(page.json.total / 5));
+
+  const search = await state.admin.get(
+    `/students?search=${encodeURIComponent(state.monthlyStudent.registrationNo)}`,
+  );
+  assert.equal(search.status, 200);
+  assert.equal(search.json.total, 1);
+  assert.equal(search.json.rows[0].id, state.monthlyStudent.id);
+
+  const filtered = await state.admin.get(`/students?classId=${state.class1.id}&pageSize=100`);
+  assert.equal(filtered.status, 200);
+  assert.ok(filtered.json.rows.length > 0);
+  assert.ok(filtered.json.rows.every((row) => row.classId === state.class1.id));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 11 — Student financials                                                    */
+/* -------------------------------------------------------------------------- */
+test('11 · Student detail exposes obligations, class history and ledger', async () => {
+  const result = await state.admin.get(`/students/${state.monthlyStudent.id}`);
+  assert.equal(result.status, 200);
+  assert.equal(result.json.student.id, state.monthlyStudent.id);
+  assert.equal(result.json.student.registrationNo, state.monthlyStudent.registrationNo);
+  assert.equal(result.json.financials.status, 'UNPAID');
+  assert.equal(result.json.financials.paidPaisa, 0);
+  assert.ok(result.json.financials.expectedPaisa > 0);
+  assert.equal(result.json.financials.outstandingPaisa, result.json.financials.expectedPaisa);
+  assert.equal(result.json.obligations.length, 1);
+  assert.equal(result.json.classHistory.length, 1);
+  assert.equal(result.json.classHistory[0].classId, state.class1.id);
+  assert.equal(result.json.payments.length, 0);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 12 — Monthly fee calculation                                               */
+/* -------------------------------------------------------------------------- */
+test('12 · Monthly fee obligations derive from the class fee structure', async () => {
+  const structures = await state.admin.get(`/fees/structures?classId=${state.class1.id}&scope=class`);
+  assert.equal(structures.status, 200);
+  const applicable = structures.json.rows.find(
+    (row) =>
+      row.effectiveFrom <= state.period &&
+      (row.effectiveTo === null || row.effectiveTo >= state.period),
+  );
+  assert.ok(applicable, 'Class 1 must have a fee structure for the current period');
+  assert.equal(applicable.method, 'monthly');
+
+  const detail = await state.admin.get(`/students/${state.monthlyStudent.id}`);
+  const obligation = detail.json.obligations[0];
+  assert.equal(obligation.period, state.period);
+  assert.equal(obligation.method, 'monthly');
+  assert.equal(obligation.amountPaisa, applicable.amountPaisa);
+  assert.equal(detail.json.financials.expectedPaisa, applicable.amountPaisa);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 13 — Class-day fee calculation                                             */
+/* -------------------------------------------------------------------------- */
+test('13 · Class-day fees equal the rate multiplied by scheduled class days', async () => {
+  const days = await state.admin.get(
+    `/fees/class-days?month=${state.previousPeriod}&classId=${state.class9.id}`,
+  );
+  assert.equal(days.status, 200);
+  assert.ok(days.json.rows.length > 0, 'Class 9 must have scheduled days in the previous month');
+
+  const created = await state.admin.post('/students', {
+    registrationNo: `TEST-CD-${Date.now()}`,
+    name: 'Class Day Scenario Student',
+    fatherName: 'Class Day Father',
+    admissionDate: `${state.previousPeriod}-01`,
+    classId: state.class9.id,
+    feeMethod: 'class_day',
+  });
+  assert.equal(created.status, 201, created.text);
+  state.classDayStudent = { id: created.json.student.id };
+
+  const detail = await state.admin.get(`/students/${state.classDayStudent.id}`);
+  const previous = detail.json.obligations.find((o) => o.period === state.previousPeriod);
+  assert.ok(previous, 'previous-period obligation must exist');
+  assert.equal(previous.method, 'class_day');
+
+  const structures = await state.admin.get(`/fees/structures?classId=${state.class9.id}&scope=class`);
+  const applicable = structures.json.rows.find(
+    (row) =>
+      row.effectiveFrom <= state.previousPeriod &&
+      (row.effectiveTo === null || row.effectiveTo >= state.previousPeriod),
+  );
+  assert.ok(applicable);
+  assert.equal(previous.amountPaisa, applicable.amountPaisa * days.json.rows.length);
+  assert.equal(previous.detail.tuition.classDays, days.json.rows.length);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 14 — Payment recording                                                     */
+/* -------------------------------------------------------------------------- */
+test('14 · Recording a payment atomically creates a receipt and audit entry', async () => {
+  const paymentDate = state.today;
+  const idempotencyKey = `scenario-payment-1-${Date.now()}`;
+  const result = await state.admin.post('/payments', {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate,
+    amount: '1,000.00',
+    method: 'cash',
+    reference: 'SCENARIO-1',
+    remarks: 'Scenario suite partial payment',
+    idempotencyKey,
+  });
+  assert.equal(result.status, 201, result.text);
+  assert.equal(result.json.duplicate, false);
+  assert.equal(result.json.payment.amountPaisa, 100000);
+  assert.equal(result.json.payment.status, 'posted');
+  assert.equal(result.json.payment.receiptStatus, 'active');
+  assert.equal(result.json.receipt.status, 'active');
+  assert.equal(result.json.receipt.snapshot.amountPaisa, 100000);
+  assert.equal(result.json.receipt.snapshot.studentName, state.monthlyStudent.name);
+
+  state.firstPayment = result.json.payment;
+  state.firstReceipt = result.json.receipt;
+  state.firstIdempotencyKey = idempotencyKey;
+
+  const detail = await state.admin.get(`/students/${state.monthlyStudent.id}`);
+  assert.equal(detail.json.financials.paidPaisa, 100000);
+  assert.equal(
+    detail.json.financials.outstandingPaisa,
+    detail.json.financials.expectedPaisa - 100000,
+  );
+  assert.equal(detail.json.financials.status, 'PARTIAL');
+
+  const audit = await state.admin.get(`/audit?action=payment.create&entityId=${state.firstPayment.id}`);
+  assert.equal(audit.status, 200);
+  assert.ok(audit.json.total >= 1);
+  assert.equal(audit.json.rows[0].newValues.amountPaisa, 100000);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 15 — Idempotency                                                           */
+/* -------------------------------------------------------------------------- */
+test('15 · Repeating an idempotency key never double-charges', async () => {
+  const before = await state.admin.get(
+    `/payments?studentId=${state.monthlyStudent.id}&pageSize=100`,
+  );
+  const countBefore = before.json.total;
+
+  const repeat = await state.admin.post('/payments', {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '1,000.00',
+    method: 'cash',
+    idempotencyKey: state.firstIdempotencyKey,
+  });
+  assert.equal(repeat.status, 200, repeat.text);
+  assert.equal(repeat.json.duplicate, true);
+  assert.equal(repeat.json.payment.id, state.firstPayment.id);
+
+  const after = await state.admin.get(
+    `/payments?studentId=${state.monthlyStudent.id}&pageSize=100`,
+  );
+  assert.equal(after.json.total, countBefore);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 16 — Duplicate detection                                                   */
+/* -------------------------------------------------------------------------- */
+test('16 · Similar payments are blocked until explicitly confirmed', async () => {
+  const payload = {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '1,000.00',
+    method: 'cash',
+    idempotencyKey: `scenario-payment-2-${Date.now()}`,
+  };
+
+  const blocked = await state.admin.post('/payments', payload);
+  assertError(blocked, 409, 'POSSIBLE_DUPLICATE');
+  assert.equal(blocked.json.error.details.existingPaymentId, state.firstPayment.id);
+
+  const confirmed = await state.admin.post('/payments', { ...payload, confirmDuplicate: true });
+  assert.equal(confirmed.status, 201, confirmed.text);
+  assert.equal(confirmed.json.duplicate, false);
+  state.secondPayment = confirmed.json.payment;
+  state.secondReceipt = confirmed.json.receipt;
+});
+
+/* -------------------------------------------------------------------------- */
+/* 17 — Payment validation guards                                             */
+/* -------------------------------------------------------------------------- */
+test('17 · Payments reject bad amounts, future dates and class mismatches', async () => {
+  const basePayload = {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '100.00',
+    method: 'cash',
+    idempotencyKey: `scenario-invalid-${Date.now()}`,
+  };
+
+  assertError(
+    await state.admin.post('/payments', { ...basePayload, amount: '0' }),
+    422,
+    'INVALID_AMOUNT',
+  );
+  assertError(
+    await state.admin.post('/payments', { ...basePayload, amount: '10.123' }),
+    400,
+    'INVALID_AMOUNT',
+  );
+  assertError(
+    await state.admin.post('/payments', {
+      ...basePayload,
+      paymentDate: util.addDays(state.today, 1),
+    }),
+    422,
+    'FUTURE_PAYMENT_DATE',
+  );
+  assertError(
+    await state.admin.post('/payments', {
+      ...basePayload,
+      classId: state.class2.id,
+    }),
+    422,
+    'CLASS_MISMATCH',
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/* 18 — Reversal                                                              */
+/* -------------------------------------------------------------------------- */
+test('18 · Reversal voids the receipt, restores the balance and preserves history', async () => {
+  const reversed = await state.admin.post(`/payments/${state.firstPayment.id}/reverse`, {
+    reason: 'Scenario suite reversal — duplicate entry check',
+  });
+  assert.equal(reversed.status, 200, reversed.text);
+  assert.equal(reversed.json.payment.status, 'reversed');
+  assert.equal(reversed.json.payment.receiptStatus, 'void');
+
+  const detail = await state.admin.get(`/students/${state.monthlyStudent.id}`);
+  assert.equal(detail.json.financials.paidPaisa, 100000);
+  assert.equal(detail.json.financials.status, 'PARTIAL');
+
+  assertError(
+    await state.admin.post(`/payments/${state.firstPayment.id}/reverse`, {
+      reason: 'Reversing an already reversed payment',
+    }),
+    409,
+    'PAYMENT_NOT_REVERSIBLE',
+  );
+
+  const receipt = await state.admin.get(`/receipts/${state.firstReceipt.id}`);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.json.status, 'void');
+  assert.equal(receipt.json.snapshot.status, 'void');
+  assert.match(receipt.json.snapshot.voidReason, /duplicate entry/i);
+
+  const audit = await state.admin.get(`/audit?action=payment.reverse&entityId=${state.firstPayment.id}`);
+  assert.equal(audit.json.total, 1);
+  assert.match(audit.json.rows[0].reason, /duplicate/i);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 19 — Correction                                                            */
+/* -------------------------------------------------------------------------- */
+test('19 · Correction creates a traceable replacement payment and receipt', async () => {
+  const corrected = await state.admin.post(`/payments/${state.secondPayment.id}/correct`, {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '1,500.00',
+    method: 'bank',
+    reference: 'SCENARIO-CORRECTED',
+    remarks: 'Corrected amount after bank slip review',
+    idempotencyKey: `scenario-correction-${Date.now()}`,
+    reason: 'Amount was entered short — corrected against bank slip',
+    confirmDuplicate: true,
+  });
+  assert.equal(corrected.status, 201, corrected.text);
+  assert.equal(corrected.json.original.id, state.secondPayment.id);
+  assert.equal(corrected.json.original.status, 'corrected');
+  assert.equal(corrected.json.original.receiptStatus, 'void');
+  assert.equal(corrected.json.replacement.status, 'posted');
+  assert.equal(corrected.json.replacement.amountPaisa, 150000);
+  assert.equal(corrected.json.replacement.replacesPaymentId, state.secondPayment.id);
+  assert.equal(corrected.json.receipt.status, 'active');
+  assert.equal(corrected.json.receipt.snapshot.replacesReceiptNo, state.secondReceipt.receiptNo);
+
+  state.replacementPayment = corrected.json.replacement;
+  state.replacementReceipt = corrected.json.receipt;
+
+  const detail = await state.admin.get(`/students/${state.monthlyStudent.id}`);
+  assert.equal(detail.json.financials.paidPaisa, 150000);
+  assert.equal(detail.json.financials.status, 'PARTIAL');
+
+  assertError(
+    await state.admin.post(`/payments/${state.secondPayment.id}/correct`, {
+      studentId: state.monthlyStudent.id,
+      classId: state.monthlyStudent.classId,
+      paymentDate: state.today,
+      amount: '2000.00',
+      method: 'cash',
+      reason: 'Trying to correct a corrected payment',
+      confirmDuplicate: true,
+    }),
+    409,
+    'PAYMENT_NOT_CORRECTABLE',
+  );
+
+  const audit = await state.admin.get(
+    `/audit?action=payment.correct&entityId=${state.secondPayment.id}`,
+  );
+  assert.ok(audit.json.total >= 1);
+  const row = audit.json.rows.find((entry) => entry.newValues?.replacementPaymentId);
+  assert.ok(row, 'correction audit must reference the replacement payment');
+  assert.equal(row.newValues.replacementPaymentId, state.replacementPayment.id);
+  assert.match(row.reason, /bank slip/i);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 20 — Receipts                                                              */
+/* -------------------------------------------------------------------------- */
+test('20 · Receipts remain retrievable after being voided and render as PDF', async () => {
+  const list = await state.admin.get('/receipts?pageSize=5');
+  assert.equal(list.status, 200);
+  assert.ok(list.json.total >= 462);
+  assert.equal(list.json.rows.length, 5);
+
+  const active = await state.admin.get(`/receipts/${state.replacementReceipt.id}`);
+  assert.equal(active.status, 200);
+  assert.equal(active.json.status, 'active');
+  assert.equal(active.json.snapshot.amountPaisa, 150000);
+
+  const voided = await state.admin.get(`/receipts/${state.secondReceipt.id}`);
+  assert.equal(voided.status, 200);
+  assert.equal(voided.json.status, 'void');
+  assert.equal(voided.json.snapshot.status, 'void');
+
+  const pdf = await fetchRaw(`/receipts/${state.replacementReceipt.id}/pdf`);
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get('content-type'), /application\/pdf/);
+  assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
+  assert.ok(pdf.buffer.length > 1000);
+
+  const voidedPdf = await fetchRaw(`/receipts/${state.secondReceipt.id}/pdf`);
+  assert.equal(voidedPdf.status, 200);
+  assert.equal(voidedPdf.buffer.subarray(0, 4).toString(), '%PDF');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 21 — Daily report                                                          */
+/* -------------------------------------------------------------------------- */
+test('21 · Daily report reconciles with posted payments and exports in all formats', async () => {
+  const payments = await state.admin.get(
+    `/payments?date=${state.today}&status=posted&pageSize=100`,
+  );
+  assert.equal(payments.status, 200);
+
+  const report = await state.admin.get(`/reports/daily?date=${state.today}`);
+  assert.equal(report.status, 200);
+  assert.equal(report.json.kind, 'daily');
+  assert.equal(report.json.summary.totalTransactions, payments.json.total);
+  assert.equal(report.json.summary.totalCollectionPaisa, payments.json.sumPaisa);
+  assert.equal(sum(report.json.classBreakdown, 'totalPaisa'), report.json.grandTotalPaisa);
+  assert.equal(sum(report.json.methodBreakdown, 'totalPaisa'), report.json.grandTotalPaisa);
+  assert.equal(sum(report.json.rows, 'amountPaisa'), report.json.grandTotalPaisa);
+  assert.ok(report.json.summary.excludedTransactions >= 1, 'voided payments must be excluded');
+
+  const pdf = await fetchRaw(`/reports/daily?date=${state.today}&format=pdf`);
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get('content-type'), /application\/pdf/);
+  assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
+  assert.ok(pdf.buffer.length > 1000);
+
+  const excel = await fetchRaw(`/reports/daily?date=${state.today}&format=excel`);
+  assert.equal(excel.status, 200);
+  assert.match(excel.headers.get('content-type'), /spreadsheetml/);
+  assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+  assert.ok(excel.buffer.length > 1000);
+
+  const csv = await fetchRaw(`/reports/daily?date=${state.today}&format=csv`);
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.ok(csv.buffer.toString('utf8').includes('Daily Fee Collection Report'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 22 — Monthly report                                                        */
+/* -------------------------------------------------------------------------- */
+test('22 · Monthly report reconciles totals and student counts', async () => {
+  const report = await state.admin.get(`/reports/monthly?month=${state.period}`);
+  assert.equal(report.status, 200);
+  assert.equal(report.json.kind, 'monthly');
+  assert.equal(report.json.month, state.period);
+
+  const summary = report.json.summary;
+  assert.equal(sum(summary ? report.json.rows : [], 'monthPaidPaisa'), summary.totalCollectionPaisa);
+  assert.equal(sum(report.json.rows, 'monthExpectedPaisa'), summary.totalExpectedPaisa);
+  assert.equal(sum(report.json.rows, 'outstandingPaisa'), summary.totalOutstandingPaisa);
+  assert.equal(
+    sum(report.json.classSummary, 'totalStudents'),
+    summary.totalStudents,
+    'class student totals must not double-count',
+  );
+  assert.equal(sum(report.json.classSummary, 'collectionPaisa'), summary.totalCollectionPaisa);
+  assert.equal(sum(report.json.classSummary, 'expectedPaisa'), summary.totalExpectedPaisa);
+  assert.equal(sum(report.json.classSummary, 'outstandingPaisa'), summary.totalOutstandingPaisa);
+
+  const pdf = await fetchRaw(`/reports/monthly?month=${state.period}&format=pdf`);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
+
+  const excel = await fetchRaw(`/reports/monthly?month=${state.period}&format=excel`);
+  assert.equal(excel.status, 200);
+  assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+
+  const csv = await fetchRaw(`/reports/monthly?month=${state.period}&format=csv`);
+  assert.equal(csv.status, 200);
+  assert.ok(csv.buffer.toString('utf8').includes('Monthly Fee Collection Report'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 23 — Class-wise report                                                     */
+/* -------------------------------------------------------------------------- */
+test('23 · Class-wise report uses de-duplicated grand totals', async () => {
+  const from = `${state.period}-01`;
+  const report = await state.admin.get(`/reports/class-wise?from=${from}&to=${state.today}`);
+  assert.equal(report.status, 200);
+  assert.equal(report.json.kind, 'class-wise');
+
+  const totals = report.json.totals;
+  assert.equal(sum(report.json.classes, 'collectionPaisa'), totals.collectionPaisa);
+  assert.equal(sum(report.json.classes, 'expectedPaisa'), totals.expectedPaisa);
+  assert.equal(sum(report.json.classes, 'transactions'), totals.transactions);
+  assert.equal(sum(report.json.classes, 'totalStudents'), totals.totalStudents);
+  assert.ok(totals.studentsPaid <= sum(report.json.classes, 'studentsPaid'));
+  assert.equal(report.json.grandTotalPaisa, totals.collectionPaisa);
+
+  const pdf = await fetchRaw(`/reports/class-wise?from=${from}&to=${state.today}&format=pdf`);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
+
+  const excel = await fetchRaw(`/reports/class-wise?from=${from}&to=${state.today}&format=excel`);
+  assert.equal(excel.status, 200);
+  assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+
+  const csv = await fetchRaw(`/reports/class-wise?from=${from}&to=${state.today}&format=csv`);
+  assert.equal(csv.status, 200);
+  assert.ok(csv.buffer.toString('utf8').includes('Class-Wise Financial Report'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 24 — Audit trail                                                           */
+/* -------------------------------------------------------------------------- */
+test('24 · Audit trail is complete, append-only and filterable', async () => {
+  const all = await state.admin.get('/audit?pageSize=100');
+  assert.equal(all.status, 200);
+  assert.ok(all.json.total > 400);
+  const actions = new Set(all.json.rows.map((row) => row.action));
+  for (const expected of ['auth.login', 'student.create', 'payment.create', 'payment.reverse', 'payment.correct']) {
+    assert.ok(actions.has(expected), `audit must include ${expected}`);
+  }
+
+  const filtered = await state.admin.get('/audit?action=payment.reverse&pageSize=50');
+  assert.equal(filtered.status, 200);
+  assert.ok(filtered.json.total >= 1);
+  assert.ok(filtered.json.rows.every((row) => row.action === 'payment.reverse'));
+
+  const facets = await state.admin.get('/audit/facets');
+  assert.equal(facets.status, 200);
+  assert.ok(facets.json.actions.some((entry) => entry.action === 'payment.correct'));
+  assert.ok(facets.json.entityTypes.some((entry) => entry.entity_type === 'payment'));
+  assert.ok(facets.json.users.some((entry) => entry.user_name === 'System Administrator'));
+
+  const detail = await state.admin.get(`/audit/${filtered.json.rows[0].id}`);
+  assert.equal(detail.status, 200);
+  assert.ok(detail.json.oldValues);
+  assert.ok(detail.json.newValues);
+  assert.match(detail.json.reason, /duplicate/i);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 25 — Settings, users, roles and search                                     */
+/* -------------------------------------------------------------------------- */
+test('25 · Admin settings, user lifecycle, role safeguards and global search', async () => {
+  // --- Settings -----------------------------------------------------------
+  const settings = await state.admin.get('/settings');
+  assert.equal(settings.status, 200);
+  assert.equal(settings.json.settings.org_name, 'REC Islamabad (JK)');
+
+  const updated = await state.admin.put('/settings', {
+    org_name: 'REC Islamabad (JK) — Scenario',
+    receipt_prefix: 'TST',
+    transaction_prefix: 'TXT',
+    report_footer: 'Scenario suite footer',
+  });
+  assert.equal(updated.status, 200, updated.text);
+  assert.equal(updated.json.settings.org_name, 'REC Islamabad (JK) — Scenario');
+  assert.equal(updated.json.settings.receipt_prefix, 'TST');
+  assert.equal(updated.json.settings.transaction_prefix, 'TXT');
+
+  const bootstrap = await state.admin.get('/meta/bootstrap');
+  assert.equal(bootstrap.json.orgName, 'REC Islamabad (JK) — Scenario');
+
+  // Prefixes apply to future documents only.
+  const newPayment = await state.admin.post('/payments', {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '100.00',
+    method: 'cash',
+    idempotencyKey: `scenario-prefix-${Date.now()}`,
+    confirmDuplicate: true,
+  });
+  assert.equal(newPayment.status, 201, newPayment.text);
+  assert.match(newPayment.json.payment.transactionNo, /^TXT-/);
+  assert.match(newPayment.json.receipt.receiptNo, /^TST-/);
+  state.prefixPayment = newPayment.json.payment;
+
+  // --- Users and roles ----------------------------------------------------
+  const roles = await state.admin.get('/roles');
+  assert.equal(roles.status, 200);
+  const accountantRole = roles.json.roles.find((role) => role.name === 'accountant');
+  const adminRole = roles.json.roles.find((role) => role.name === 'admin');
+  assert.ok(accountantRole && adminRole);
+  assert.equal(adminRole.immutable, true);
+  assert.ok(adminRole.permissions.length >= 16);
+
+  const username = `qa_${Date.now()}`;
+  const created = await state.admin.post('/users', {
+    username,
+    fullName: 'QA Scenario User',
+    password: 'Secret123!',
+    roleId: accountantRole.id,
+  });
+  assert.equal(created.status, 201, created.text);
+  const newUserId = created.json.id;
+  assert.equal(created.json.role, 'accountant');
+
+  const firstLogin = await loginAs(username, 'Secret123!');
+  assert.equal(firstLogin.status, 200);
+  assert.equal((await makeClient(firstLogin.cookie).get('/auth/me')).status, 200);
+
+  const reset = await state.admin.post(`/users/${newUserId}/reset-password`, {
+    newPassword: 'NewSecret123!',
+  });
+  assert.equal(reset.status, 200);
+  assert.equal((await makeClient(firstLogin.cookie).get('/auth/me')).status, 401);
+
+  assert.equal((await loginAs(username, 'Secret123!')).status, 401);
+  const secondLogin = await loginAs(username, 'NewSecret123!');
+  assert.equal(secondLogin.status, 200);
+
+  const deactivated = await state.admin.del(`/users/${newUserId}`);
+  assert.equal(deactivated.status, 200);
+  assert.equal((await loginAs(username, 'NewSecret123!')).status, 401);
+
+  // Role and self-lockout safeguards.
+  assertError(
+    await state.admin.put(`/roles/${adminRole.id}/permissions`, {
+      permissions: ['dashboard.view'],
+    }),
+    422,
+    'ADMIN_ROLE_IMMUTABLE',
+  );
+  const me = await state.admin.get('/auth/me');
+  assertError(
+    await state.admin.put(`/users/${me.json.user.id}`, { roleId: accountantRole.id }),
+    422,
+    'SELF_LOCKOUT',
+  );
+  assertError(await state.admin.del(`/users/${me.json.user.id}`), 422, 'SELF_LOCKOUT');
+
+  // --- Global search ------------------------------------------------------
+  const byName = await state.admin.get(
+    `/search?q=${encodeURIComponent(state.monthlyStudent.registrationNo)}`,
+  );
+  assert.equal(byName.status, 200);
+  assert.ok(byName.json.students.some((student) => student.id === state.monthlyStudent.id));
+
+  const byTransaction = await state.admin.get(
+    `/search?q=${encodeURIComponent(state.prefixPayment.transactionNo)}`,
+  );
+  assert.equal(byTransaction.status, 200);
+  assert.ok(byTransaction.json.payments.some((payment) => payment.id === state.prefixPayment.id));
+
+  assertError(await state.admin.get('/search?q=a'), 422, 'QUERY_TOO_SHORT');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 26 — Academic sessions                                                     */
+/* -------------------------------------------------------------------------- */
+test('26 · Academic sessions can be created, activated, closed and reported', async () => {
+  const list = await state.admin.get('/sessions');
+  assert.equal(list.status, 200);
+  assert.ok(list.json.rows.length >= 1);
+  assert.ok(list.json.rows.some((row) => row.id === state.sessionId));
+
+  const created = await state.admin.post('/sessions', {
+    name: 'Session 2027 QA',
+    startDate: '2027-01-01',
+    endDate: '2027-12-31',
+    notes: 'Created by scenario suite',
+  });
+  assert.equal(created.status, 201, created.text);
+  state.targetSessionId = created.json.session.id;
+  assert.equal(created.json.session.status, 'planned');
+
+  const throwaway = await state.admin.post('/sessions', {
+    name: 'Session 2028 QA',
+    startDate: '2028-01-01',
+    endDate: '2028-12-31',
+  });
+  assert.equal(throwaway.status, 201, throwaway.text);
+  const closed = await state.admin.post(`/sessions/${throwaway.json.session.id}/close`, {
+    reason: 'Scenario cleanup',
+  });
+  assert.equal(closed.status, 200, closed.text);
+  assert.equal(closed.json.session.status, 'closed');
+
+  const activated = await state.admin.post(`/sessions/${state.targetSessionId}/activate`);
+  assert.equal(activated.status, 200, activated.text);
+  assert.equal(activated.json.session.isCurrent, true);
+  const restored = await state.admin.post(`/sessions/${state.sessionId}/activate`);
+  assert.equal(restored.status, 200, restored.text);
+  assert.equal(restored.json.session.isCurrent, true);
+
+  const report = await state.admin.get(`/sessions/${state.sessionId}/report`);
+  assert.equal(report.status, 200);
+  assert.equal(report.json.session.id, state.sessionId);
+  assert.ok(Array.isArray(report.json.months));
+  assert.ok(report.json.months.length >= 1);
+  assert.ok(report.json.counts.enrolled >= 70);
+  assert.ok(report.json.money.expectedPaisa > 0);
+
+  const csv = await fetchRaw(`/sessions/${state.sessionId}/report/export`);
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.ok(csv.buffer.toString('utf8').includes('Session Report'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 27 — Monthly fee generation                                                */
+/* -------------------------------------------------------------------------- */
+test('27 · Monthly fee generation records a run and preserves component totals', async () => {
+  const run = await state.admin.post('/fees/generate', {
+    period: state.period,
+    notes: 'Scenario generation run',
+  });
+  assert.equal(run.status, 201, run.text);
+  assert.ok(run.json.runId > 0);
+  assert.ok(run.json.students > 0);
+  assert.ok(run.json.obligations >= run.json.students);
+  assert.equal(
+    run.json.totalPaisa,
+    run.json.tuitionPaisa + run.json.transportPaisa + run.json.otherPaisa - run.json.discountPaisa,
+  );
+
+  const runs = await state.admin.get('/fees/generation-runs');
+  assert.equal(runs.status, 200);
+  assert.ok(runs.json.rows.some((row) => row.period === state.period && row.sessionId === state.sessionId));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 28 — Effective fee resolution                                              */
+/* -------------------------------------------------------------------------- */
+test('28 · Effective fee resolution returns balanced components', async () => {
+  const effective = await state.admin.get(
+    `/fees/effective?studentId=${state.monthlyStudent.id}&month=${state.period}`,
+  );
+  assert.equal(effective.status, 200, effective.text);
+  const c = effective.json.components;
+  assert.ok(c.amountPaisa >= 0);
+  assert.equal(
+    c.amountPaisa,
+    c.tuitionPaisa + c.transportPaisa + c.otherPaisa - c.discountPaisa,
+  );
+  assert.equal(effective.json.period, state.period);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 29 — Bulk student import                                                   */
+/* -------------------------------------------------------------------------- */
+test('29 · CSV student import validates rows and rejects duplicates', async () => {
+  const stamp = Date.now();
+  const regA = `IMP-${stamp}-A`;
+  const regB = `IMP-${stamp}-B`;
+  const csv = [
+    'Registration No,Student Name,Father Name,Class,Admission Date,Contact,Monthly Fee,Transport Fee,Transport Enabled',
+    `${regA},Import Student A,Import Father A,Class 1,${state.today},0300-1111111,3000,,no`,
+    `${regB},Import Student B,Import Father B,Class 2,${state.today},0300-2222222,3200,1500,yes`,
+  ].join('\r\n');
+
+  const imported = await postRaw('/students/import', Buffer.from(csv, 'utf8'), 'text/csv');
+  assert.equal(imported.status, 201, imported.text);
+  assert.equal(imported.json.createdCount, 2);
+  assert.equal(imported.json.errorCount, 0);
+
+  const duplicates = await postRaw('/students/import', Buffer.from(csv, 'utf8'), 'text/csv');
+  assert.equal(duplicates.status, 422, duplicates.text);
+  assert.equal(duplicates.json.createdCount, 0);
+  assert.equal(duplicates.json.errorCount, 2);
+
+  const found = await state.admin.get(`/students?search=${encodeURIComponent(regA)}`);
+  assert.equal(found.json.total, 1);
+  const importedStudent = found.json.rows[0];
+  assert.equal(importedStudent.monthlyFeePaisa, 300000);
+
+  const audit = await state.admin.get(`/audit?action=student.import&entityId=${importedStudent.id}`);
+  assert.equal(audit.status, 200);
+  assert.equal(audit.json.total, 1);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 30 — Promotion preview, apply, history and revert                          */
+/* -------------------------------------------------------------------------- */
+test('30 · Promotion previews, applies, records history and reverts safely', async () => {
+  const preview = await state.admin.get(
+    `/promotions/preview?fromSessionId=${state.sessionId}&toSessionId=${state.targetSessionId}`,
+  );
+  assert.equal(preview.status, 200, preview.text);
+  assert.ok(preview.json.rows.length >= 2);
+  const candidates = preview.json.rows
+    .filter((row) => row.decision === 'promote' && !row.alreadyEnrolled && !row.alreadyPromoted)
+    .slice(0, 2);
+  assert.equal(candidates.length, 2);
+
+  const applied = await state.admin.post('/promotions/apply', {
+    fromSessionId: state.sessionId,
+    toSessionId: state.targetSessionId,
+    notes: 'Scenario promotion batch',
+    rows: candidates.map((row) => ({ studentId: row.studentId, decision: 'promote' })),
+  });
+  assert.equal(applied.status, 201, applied.text);
+  assert.equal(applied.json.records.length, 2);
+  const batchId = applied.json.batch.id;
+  assert.equal(applied.json.batch.status, 'applied');
+
+  const enrolled = await state.admin.get(`/sessions/${state.targetSessionId}/students`);
+  assert.equal(enrolled.status, 200);
+  assert.ok(
+    candidates.every((c) => enrolled.json.rows.some((row) => row.studentId === c.studentId)),
+  );
+
+  const history = await state.admin.get(`/promotions/history?sessionId=${state.targetSessionId}`);
+  assert.equal(history.status, 200);
+  assert.ok(history.json.rows.filter((row) => row.batchId === batchId).length === 2);
+
+  const duplicate = await state.admin.post('/promotions/apply', {
+    fromSessionId: state.sessionId,
+    toSessionId: state.targetSessionId,
+    rows: [{ studentId: candidates[0].studentId, decision: 'promote' }],
+  });
+  assert.equal(duplicate.status, 422, duplicate.text);
+  assert.equal(duplicate.json.error.code, 'ENROLLMENT_CLOSED');
+
+  const reverted = await state.admin.post(`/promotions/batches/${batchId}/revert`, {
+    reason: 'Scenario revert',
+  });
+  assert.equal(reverted.status, 200, reverted.text);
+  assert.equal(reverted.json.batch.status, 'reverted');
+
+  for (const candidate of candidates) {
+    const detail = await state.admin.get(`/students/${candidate.studentId}`);
+    assert.equal(detail.status, 200);
+    const currentEnrollment = detail.json.enrollments.find(
+      (row) => row.sessionId === state.sessionId && row.status === 'enrolled',
+    );
+    assert.ok(currentEnrollment, 'student must be re-enrolled in the source session');
+    assert.equal(currentEnrollment.classId, candidate.fromClassId);
+    assert.ok(
+      !detail.json.enrollments.some(
+        (row) => row.sessionId === state.targetSessionId && row.status === 'enrolled',
+      ),
+    );
+    const openHistory = detail.json.classHistory.find((row) => !row.endDate);
+    assert.ok(openHistory, 'student must have one open class-history row');
+    assert.equal(openHistory.classId, candidate.fromClassId);
+    assert.ok(
+      !detail.json.classHistory.some(
+        (row) => row.classId !== candidate.fromClassId && row.startDate === row.endDate,
+      ),
+      'reverted promotion must not leave a zero-length class-history row',
+    );
+  }
+
+  const audit = await state.admin.get('/audit?action=promotion.revert&pageSize=50');
+  assert.equal(audit.status, 200);
+  assert.ok(audit.json.total >= 2);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 31 — Smart student search & autocomplete filtering                         */
+/* -------------------------------------------------------------------------- */
+test('31 · Smart student autocomplete filters by class, session, partial name, reg no and spelling', async () => {
+  const class3 = state.bootstrap.classes.find((c) => c.name === 'Class 3');
+  assert.ok(class3, 'Class 3 must exist');
+
+  const monthStartDate = `${state.period}-01`;
+  const createdIds = [];
+  for (const spec of [
+    { registrationNo: 'REG-QFC-301', name: 'Ali Ahmed', fatherName: 'Ahmed Khan', classId: class3.id },
+    { registrationNo: 'REG-QFC-302', name: 'Muhammad Ali', fatherName: 'Muhammad Khan', classId: class3.id },
+    { registrationNo: 'REG-QFC-101', name: 'Ali Hassan', fatherName: 'Hassan Ali', classId: state.class1.id },
+  ]) {
+    const res = await state.admin.post('/students', {
+      ...spec,
+      admissionDate: monthStartDate,
+    });
+    assert.equal(res.status, 201, res.text);
+    createdIds.push({ id: res.json.student.id, ...spec });
+  }
+
+  // Class 3 + partial name "ali" only returns Class 3 students (excludes Class 1 Ali Hassan)
+  const class3Ali = await state.accountant.get(
+    `/students/autocomplete?classId=${class3.id}&activeSessionOnly=1&search=ali`,
+  );
+  assert.equal(class3Ali.status, 200);
+  assert.ok(class3Ali.json.rows.every((r) => r.class_id === class3.id));
+  assert.ok(class3Ali.json.rows.some((r) => r.registration_no === 'REG-QFC-301'));
+  assert.ok(class3Ali.json.rows.some((r) => r.registration_no === 'REG-QFC-302'));
+  assert.ok(!class3Ali.json.rows.some((r) => r.registration_no === 'REG-QFC-101'));
+
+  // Class 1 search finds Class 1 student only
+  const class1Ali = await state.accountant.get(
+    `/students/options?classId=${state.class1.id}&activeSessionOnly=1&search=hassan`,
+  );
+  assert.equal(class1Ali.status, 200);
+  assert.ok(class1Ali.json.rows.some((r) => r.registration_no === 'REG-QFC-101'));
+  assert.ok(!class1Ali.json.rows.some((r) => r.registration_no === 'REG-QFC-301'));
+
+  // Registration number (case-insensitive)
+  const byReg = await state.accountant.get(
+    `/students/autocomplete?classId=${class3.id}&search=reg-qfc-302`,
+  );
+  assert.equal(byReg.status, 200);
+  assert.equal(byReg.json.rows[0].registration_no, 'REG-QFC-302');
+
+  // Optional fatherName filter narrows down multiple Ali matches
+  const byFather = await state.accountant.get(
+    `/students/autocomplete?classId=${class3.id}&search=ali&fatherName=ahmed%20khan`,
+  );
+  assert.equal(byFather.status, 200);
+  assert.equal(byFather.json.rows.length, 1);
+  assert.equal(byFather.json.rows[0].registration_no, 'REG-QFC-301');
+
+  // Spacing and spelling variation ("muhamadali" -> "Muhammad Ali")
+  const fuzzy = await state.accountant.get(
+    `/students/autocomplete?classId=${class3.id}&search=muhamad%20ali`,
+  );
+  assert.equal(fuzzy.status, 200);
+  assert.ok(fuzzy.json.rows.some((r) => r.registration_no === 'REG-QFC-302'));
+
+  state.qfcStudent = createdIds[0];
+  state.qfcClass3 = class3;
+});
+
+/* -------------------------------------------------------------------------- */
+/* 32 — Quick Fee Collection end-to-end payments, reports & integrity         */
+/* -------------------------------------------------------------------------- */
+test('32 · Quick Fee Collection updates student, receipt, collector and all reports', async () => {
+  const studentId = state.qfcStudent.id;
+  const classId = state.qfcClass3.id;
+
+  // Auto-filled student financials include academic session and current month fields
+  const finBefore = await state.accountant.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(finBefore.status, 200, finBefore.text);
+  assert.equal(finBefore.json.student.name, 'Ali Ahmed');
+  assert.equal(finBefore.json.session.id, state.sessionId);
+  assert.ok(finBefore.json.financials.currentMonthExpectedPaisa > 0);
+  assert.equal(finBefore.json.financials.paidPaisa, 0);
+  assert.equal(finBefore.json.financials.status, 'UNPAID');
+
+  // Find a Monday and Thursday within the current month <= today (or fallback to recent dates)
+  const [y, m] = state.period.split('-').map(Number);
+  const maxDay = Number(state.today.slice(8, 10));
+  let mondayDate = null;
+  let thursdayDate = null;
+  for (let d = 1; d <= maxDay; d += 1) {
+    const iso = `${state.period}-${String(d).padStart(2, '0')}`;
+    const dow = new Date(`${iso}T00:00:00Z`).getUTCDay();
+    if (dow === 1 && !mondayDate) mondayDate = iso;
+    if (dow === 4 && !thursdayDate) thursdayDate = iso;
+  }
+  const firstDate = mondayDate || state.today;
+  const secondDate = thursdayDate || state.today;
+
+  const dailyBefore = await state.admin.get(`/reports/daily?date=${firstDate}`);
+  const monthlyBefore = await state.admin.get(`/reports/monthly?month=${state.period}&classId=${classId}`);
+  const classWiseBefore = await state.admin.get(
+    `/reports/class-wise?from=${state.period}-01&to=${state.today}&classId=${classId}`,
+  );
+  assert.equal(dailyBefore.status, 200);
+  assert.equal(monthlyBefore.status, 200);
+  assert.equal(classWiseBefore.status, 200);
+
+  // Submit partial payment #1 (method omitted -> defaults to cash; idempotency protected)
+  const key1 = 'qfc-idemp-part-1';
+  const pay1 = await state.accountant.post('/payments', {
+    studentId,
+    classId,
+    paymentDate: firstDate,
+    amount: '500.00',
+    remarks: 'Monday partial installment',
+    idempotencyKey: key1,
+  });
+  assert.equal(pay1.status, 201, pay1.text);
+  assert.equal(pay1.json.payment.amountPaisa, 50000);
+  assert.equal(pay1.json.payment.method, 'cash');
+  assert.equal(pay1.json.payment.sessionId, state.sessionId);
+  assert.equal(pay1.json.payment.enteredByName, 'Ayesha Khan');
+  assert.ok(pay1.json.payment.createdAt);
+  assert.ok(pay1.json.receipt.receiptNo);
+
+  // Repeat same idempotencyKey -> no duplicate payment created
+  const pay1Retry = await state.accountant.post('/payments', {
+    studentId,
+    classId,
+    paymentDate: firstDate,
+    amount: '500.00',
+    idempotencyKey: key1,
+  });
+  assert.equal(pay1Retry.status, 200);
+  assert.equal(pay1Retry.json.duplicate, true);
+  assert.equal(pay1Retry.json.payment.id, pay1.json.payment.id);
+
+  // Submit partial payment #2 on Thursday (or same day with confirmation)
+  const pay2 = await state.accountant.post('/payments', {
+    studentId,
+    classId,
+    paymentDate: secondDate,
+    amount: '300.00',
+    method: 'bank',
+    reference: 'SLIP-7788',
+    remarks: 'Thursday partial installment',
+    idempotencyKey: 'qfc-idemp-part-2',
+    confirmDuplicate: true,
+  });
+  assert.equal(pay2.status, 201, pay2.text);
+  assert.notEqual(pay2.json.payment.id, pay1.json.payment.id);
+  assert.notEqual(pay2.json.receipt.receiptNo, pay1.json.receipt.receiptNo);
+
+  // Verify student financials and payment history preserve both transactions + collector info
+  const finAfter = await state.accountant.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(finAfter.status, 200);
+  assert.equal(finAfter.json.financials.paidPaisa, 80000);
+  assert.equal(finAfter.json.financials.currentMonthPaidPaisa, 80000);
+  assert.equal(
+    finAfter.json.financials.outstandingPaisa,
+    finAfter.json.financials.expectedPaisa - 80000,
+  );
+
+  const ledger = await state.accountant.get(`/students/${studentId}/payments`);
+  assert.equal(ledger.status, 200);
+  assert.equal(ledger.json.total, 2);
+  assert.equal(ledger.json.sumPaisa, 80000);
+  assert.ok(ledger.json.rows.every((r) => r.enteredByName === 'Ayesha Khan'));
+
+  // Verify daily, monthly, and class-wise reports updated accurately
+  const dailyAfter = await state.admin.get(`/reports/daily?date=${firstDate}`);
+  const expectedFirstDayDelta = firstDate === secondDate ? 80000 : 50000;
+  assert.equal(
+    dailyAfter.json.summary.totalCollectionPaisa,
+    dailyBefore.json.summary.totalCollectionPaisa + expectedFirstDayDelta,
+  );
+
+  const monthlyAfter = await state.admin.get(`/reports/monthly?month=${state.period}&classId=${classId}`);
+  assert.equal(
+    monthlyAfter.json.summary.totalCollectionPaisa,
+    monthlyBefore.json.summary.totalCollectionPaisa + 80000,
+  );
+  const studentMonthlyRow = monthlyAfter.json.rows.find((r) => r.studentId === studentId);
+  assert.ok(studentMonthlyRow);
+  assert.equal(studentMonthlyRow.monthPaidPaisa, 80000);
+  assert.equal(studentMonthlyRow.paymentCount, 2);
+
+  const classWiseAfter = await state.admin.get(
+    `/reports/class-wise?from=${state.period}-01&to=${state.today}&classId=${classId}`,
+  );
+  assert.equal(
+    classWiseAfter.json.totals.collectionPaisa,
+    classWiseBefore.json.totals.collectionPaisa + 80000,
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/* 33 — Quick Pay Transport: search filter, override priority & quick toggle  */
+/* -------------------------------------------------------------------------- */
+test('33 · Quick Pay Transport supports transport-only search, custom rates and component balances', async () => {
+  const class3Id = state.qfcClass3.id;
+  const studentId = state.qfcStudent.id;
+
+  // Class-level transport rule (Rs 1200)
+  const classRule = await state.admin.post('/fees/structures', {
+    scope: 'class',
+    classId: class3Id,
+    category: 'transport',
+    method: 'monthly',
+    amount: '1200.00',
+    effectiveFrom: state.period,
+    note: 'Class 3 transport fee',
+  });
+  assert.equal(classRule.status, 201, classRule.text);
+
+  // Initially student has transport disabled -> transportOnly=1 excludes them
+  const beforeSearch = await state.accountant.get(
+    `/students/autocomplete?classId=${class3Id}&transportOnly=1&search=Ali`,
+  );
+  assert.equal(beforeSearch.status, 200);
+  assert.ok(!beforeSearch.json.rows.some((r) => r.id === studentId));
+
+  // Enable transport with a custom rate (Rs 1500) -> must override class rule (Rs 1200)
+  const enabled = await state.admin.put(`/students/${studentId}`, {
+    transportEnabled: true,
+    transportFee: '1500.00',
+  });
+  assert.equal(enabled.status, 200, enabled.text);
+
+  const afterSearch = await state.accountant.get(
+    `/students/autocomplete?classId=${class3Id}&transportOnly=1&search=Ali`,
+  );
+  assert.equal(afterSearch.status, 200);
+  const found = afterSearch.json.rows.find((r) => r.id === studentId);
+  assert.ok(found, 'transport-enabled student must appear under transportOnly=1');
+  assert.equal(found.transport_enabled, 1);
+
+  const fin = await state.accountant.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(fin.status, 200, fin.text);
+  assert.equal(fin.json.financials.transportConfig.enabled, true);
+  assert.equal(fin.json.financials.transportConfig.source, 'student_default');
+  assert.equal(fin.json.financials.transportConfig.effectiveRatePaisa, 150000);
+  assert.equal(fin.json.financials.transportConfig.defaultRatePaisa, 120000);
+  assert.equal(fin.json.financials.currentMonthTransportPaisa, 150000);
+  assert.equal(fin.json.financials.transportRemainingPaisa, 150000);
+
+  // Clear custom fee (blank) -> falls back to class transport rule (Rs 1200)
+  const resetCustom = await state.admin.put(`/students/${studentId}`, {
+    transportEnabled: true,
+    transportFee: null,
+  });
+  assert.equal(resetCustom.status, 200, resetCustom.text);
+  assert.equal(resetCustom.json.financials.transportConfig.source, 'class');
+  assert.equal(resetCustom.json.financials.transportConfig.effectiveRatePaisa, 120000);
+  assert.equal(resetCustom.json.financials.currentMonthTransportPaisa, 120000);
+});

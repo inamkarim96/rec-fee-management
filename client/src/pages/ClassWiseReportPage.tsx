@@ -1,0 +1,323 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  CircleDollarSign,
+  TrendingUp,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { qs, useApi } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { formatDate, formatMoney, monthEnd, monthStart, percent } from '../lib/format';
+import type { ClassWiseReport } from '../lib/types';
+import {
+  Badge,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  Money,
+  PageHeader,
+  PageLoader,
+  Panel,
+  ProgressBar,
+  Select,
+  StatCard,
+  StatusBadge,
+} from '../components/ui';
+import ExportButtons from '../components/ExportButtons';
+
+export default function ClassWiseReportPage() {
+  const { bootstrap } = useAuth();
+  const [searchParams] = useSearchParams();
+  const initialClassId = searchParams.get('classId') ?? '';
+  const period = bootstrap?.currentPeriod ?? new Date().toISOString().slice(0, 7);
+  const [from, setFrom] = useState(monthStart(period));
+  const [to, setTo] = useState(monthEnd(period));
+  const [classId, setClassId] = useState(initialClassId);
+  const [sessionId, setSessionId] = useState('');
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+
+  const params = { from, to, classId, sessionId };
+  const { data, loading, error, refetch } = useApi<ClassWiseReport>(`/reports/class-wise${qs(params)}`);
+
+  const toggle = (id: number) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Reports"
+        title="Class-wise report"
+        subtitle="Compare fee performance across classes for any date range, with full student detail."
+        actions={
+          <ExportButtons
+            path="/reports/class-wise"
+            params={params}
+            filename={`class-wise-${from}-to-${to}`}
+            disabled={!data}
+          />
+        }
+      />
+
+      <div className="no-print card mb-5 p-3">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[160px_160px_160px_1fr]">
+          <Field label="From date" className="!mb-0">
+            <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
+          </Field>
+          <Field label="To date" className="!mb-0">
+            <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
+          </Field>
+          <Field label="Session" className="!mb-0">
+            <Select value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+              <option value="">All sessions</option>
+              {(bootstrap?.sessions ?? []).map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Class" className="!mb-0">
+            <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+              <option value="">All classes</option>
+              {(bootstrap?.classes ?? []).map((klass) => (
+                <option key={klass.id} value={klass.id}>
+                  {klass.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      </div>
+
+      {loading && !data ? (
+        <PageLoader label="Building class-wise report…" />
+      ) : error && !data ? (
+        <ErrorState message={error} onRetry={refetch} />
+      ) : data ? (
+        <div className="print-area space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Collected"
+              value={<Money value={data.totals.collectionPaisa} />}
+              sub={`${data.totals.transactions} transactions`}
+              icon={Wallet}
+              tone="emerald"
+            />
+            <StatCard
+              label="Expected"
+              value={<Money value={data.totals.expectedPaisa} />}
+              sub={`${data.totals.totalStudents} students`}
+              icon={CircleDollarSign}
+              tone="indigo"
+            />
+            <StatCard
+              label="Outstanding"
+              value={<Money value={data.totals.outstandingPaisa} />}
+              sub={`${data.totals.studentsWithOutstanding} students with dues`}
+              icon={TrendingUp}
+              tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+            />
+            <StatCard
+              label="Collection rate"
+              value={percent(
+                data.totals.expectedPaisa
+                  ? (data.totals.collectionPaisa / data.totals.expectedPaisa) * 100
+                  : 0,
+              )}
+              sub={`${data.totals.studentsPaid} students paid`}
+              icon={UserRound}
+              tone="sky"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span className="chip">
+              <Users className="h-3.5 w-3.5" /> {data.filters.className}
+            </span>
+            <span className="chip">
+              <BarChart3 className="h-3.5 w-3.5" /> {formatDate(data.from)} → {formatDate(data.to)}
+            </span>
+          </div>
+
+          {data.classes.length === 0 ? (
+            <div className="card">
+              <EmptyState
+                icon={BarChart3}
+                title="No classes to report"
+                description="Try a wider date range or select a different class."
+              />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {data.classes.map((klass) => {
+                const rate = klass.expectedPaisa
+                  ? (klass.collectionPaisa / klass.expectedPaisa) * 100
+                  : 0;
+                const isOpen = expanded.has(klass.classId);
+                return (
+                  <div key={klass.classId} className="card overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => toggle(klass.classId)}
+                      className="flex w-full flex-col gap-3 px-5 py-4 text-left transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                          <Users className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">
+                            {klass.className}
+                            {klass.active ? null : <Badge tone="slate">Inactive</Badge>}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {klass.totalStudents} students · {klass.studentsPaid} paid ·{' '}
+                            {klass.studentsWithOutstanding} with dues
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <div className="text-right">
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Expected</p>
+                          <p className="text-sm font-semibold text-slate-800">{formatMoney(klass.expectedPaisa)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Collected</p>
+                          <p className="text-sm font-semibold text-emerald-700">{formatMoney(klass.collectionPaisa)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Outstanding</p>
+                          <p className={`text-sm font-semibold ${klass.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                            {formatMoney(klass.outstandingPaisa)}
+                          </p>
+                        </div>
+                        <div className="flex w-28 items-center gap-2">
+                          <ProgressBar
+                            value={rate}
+                            tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
+                            className="flex-1"
+                          />
+                          <span className="w-9 text-right text-[11px] font-medium text-slate-500">
+                            {percent(rate, 0)}
+                          </span>
+                        </div>
+                        {isOpen ? (
+                          <ChevronDown className="h-4 w-4 text-slate-400" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-slate-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {isOpen ? (
+                      <div className="border-t border-slate-100">
+                        {klass.detail.length === 0 ? (
+                          <p className="px-5 py-6 text-center text-sm text-slate-400">
+                            No students in this class.
+                          </p>
+                        ) : (
+                          <div className="table-wrap">
+                            <table className="w-full">
+                              <thead className="bg-slate-50/80">
+                                <tr>
+                                  <th className="th">Student</th>
+                                  <th className="th text-right">Expected</th>
+                                  <th className="th text-right">Paid</th>
+                                  <th className="th text-right">Outstanding</th>
+                                  <th className="th">Status</th>
+                                  <th className="th" />
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {klass.detail.map((student) => (
+                                  <tr key={student.studentId} className="tr">
+                                    <td className="td">
+                                      <p className="font-medium text-slate-900">{student.studentName}</p>
+                                      <p className="text-[11px] text-slate-400">
+                                        {student.registrationNo} · s/o {student.fatherName}
+                                      </p>
+                                    </td>
+                                    <td className="td text-right">
+                                      <Money value={student.expectedPaisa} muted />
+                                    </td>
+                                    <td className="td text-right font-medium">
+                                      <Money value={student.paidPaisa} />
+                                    </td>
+                                    <td className="td text-right">
+                                      {student.outstandingPaisa > 0 ? (
+                                        <span className="text-rose-600">
+                                          <Money value={student.outstandingPaisa} />
+                                        </span>
+                                      ) : (
+                                        <span className="text-emerald-600">Clear</span>
+                                      )}
+                                    </td>
+                                    <td className="td">
+                                      <StatusBadge status={student.status} />
+                                    </td>
+                                    <td className="td text-right">
+                                      <Link to={`/students/${student.studentId}`} className="link text-xs">
+                                        View
+                                      </Link>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <Panel title="Report totals" subtitle={`${formatDate(data.from)} to ${formatDate(data.to)}`}>
+            <div className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+              <Total label="Students" value={data.totals.totalStudents.toLocaleString()} />
+              <Total label="Paid students" value={data.totals.studentsPaid.toLocaleString()} />
+              <Total label="Transactions" value={data.totals.transactions.toLocaleString()} />
+              <Total label="Collected" value={formatMoney(data.totals.collectionPaisa)} />
+              <Total label="Expected" value={formatMoney(data.totals.expectedPaisa)} />
+              <Total label="Outstanding" value={formatMoney(data.totals.outstandingPaisa)} tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'} />
+            </div>
+          </Panel>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Total({ label, value, tone }: { label: string; value: string; tone?: 'rose' | 'emerald' }) {
+  return (
+    <div>
+      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">{label}</p>
+      <p
+        className={
+          tone === 'rose'
+            ? 'mt-0.5 font-semibold text-rose-600'
+            : tone === 'emerald'
+              ? 'mt-0.5 font-semibold text-emerald-600'
+              : 'mt-0.5 font-semibold text-slate-900'
+        }
+      >
+        {value}
+      </p>
+    </div>
+  );
+}

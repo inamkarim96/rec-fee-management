@@ -1,0 +1,295 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ChevronRight,
+  GraduationCap,
+  Pencil,
+  Plus,
+  TrendingUp,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
+import { api, errorDetails, useApi } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { formatMoney, formatMoneyShort, monthLabel, percent } from '../lib/format';
+import type { ClassInfo } from '../lib/types';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  Money,
+  PageHeader,
+  PageLoader,
+  ProgressBar,
+  Select,
+  StatCard,
+  Textarea,
+} from '../components/ui';
+
+interface ClassesResponse {
+  rows: ClassInfo[];
+  today: string;
+  month: string;
+}
+
+export default function ClassesPage() {
+  const { has } = useAuth();
+  const { data, loading, error, refetch } = useApi<ClassesResponse>('/classes');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ClassInfo | null>(null);
+
+  if (loading && !data) return <PageLoader label="Loading classes…" />;
+  if (error && !data) return <ErrorState message={error} onRetry={refetch} />;
+  if (!data) return null;
+
+  const totalStudents = data.rows.reduce((acc, row) => acc + (row.totalStudents ?? 0), 0);
+  const monthCollection = data.rows.reduce((acc, row) => acc + (row.monthCollectionPaisa ?? 0), 0);
+  const outstanding = data.rows.reduce((acc, row) => acc + (row.outstandingPaisa ?? 0), 0);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Classes"
+        title="Classes"
+        subtitle={`Class-wise fee performance for ${monthLabel(data.month)}.`}
+        actions={
+          has('classes.manage') ? (
+            <Button
+              variant="primary"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              Add class
+            </Button>
+          ) : null
+        }
+      />
+
+      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Active students" value={totalStudents.toLocaleString()} icon={UserRound} tone="sky" sub={`${data.rows.length} classes`} />
+        <StatCard label="This month" value={<Money value={monthCollection} />} icon={TrendingUp} tone="emerald" sub={monthLabel(data.month)} />
+        <StatCard label="Outstanding" value={<Money value={outstanding} />} icon={Wallet} tone={outstanding > 0 ? 'rose' : 'emerald'} sub="Across all classes" />
+      </div>
+
+      {data.rows.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={GraduationCap}
+            title="No classes yet"
+            description="Create your first class to start adding students and fee structures."
+            action={
+              has('classes.manage') ? (
+                <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setFormOpen(true)}>
+                  Add class
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {data.rows.map((klass) => {
+            const rate = klass.overallExpectedPaisa
+              ? ((klass.overallCollectionPaisa ?? 0) / klass.overallExpectedPaisa) * 100
+              : 0;
+            return (
+              <div key={klass.id} className="card group relative p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+                <Link to={`/classes/${klass.id}`} className="absolute inset-0 rounded-2xl" aria-label={`Open ${klass.name}`} />
+                <div className="pointer-events-none relative">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <GraduationCap className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="text-[15px] font-semibold text-slate-900 group-hover:text-indigo-700">
+                          {klass.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          {klass.code ? `${klass.code} · ` : ''}
+                          {klass.totalStudents ?? 0} active students
+                        </p>
+                      </div>
+                    </div>
+                    {klass.active ? null : <Badge tone="slate">Inactive</Badge>}
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">This month</p>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                        {formatMoneyShort(klass.monthCollectionPaisa ?? 0)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Today</p>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                        {formatMoneyShort(klass.todayCollectionPaisa ?? 0)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">Lifetime collection</span>
+                      <span className="font-semibold text-slate-600">{percent(rate, 0)}</span>
+                    </div>
+                    <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'} className="mt-1.5" />
+                    <p className="mt-1.5 text-[11px] text-slate-400">
+                      {formatMoney(klass.overallCollectionPaisa ?? 0)} of {formatMoney(klass.overallExpectedPaisa ?? 0)}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                    <span className={klass.outstandingPaisa ? 'text-xs font-medium text-rose-600' : 'text-xs font-medium text-emerald-600'}>
+                      {klass.outstandingPaisa ? `${formatMoneyShort(klass.outstandingPaisa)} outstanding` : 'All dues clear'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
+                      Open <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </div>
+
+                {has('classes.manage') ? (
+                  <div className="relative mt-3 flex justify-end">
+                    <IconButton
+                      label="Edit class"
+                      icon={Pencil}
+                      variant="secondary"
+                      className="pointer-events-auto"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setEditing(klass);
+                        setFormOpen(true);
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <ClassFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        klass={editing}
+        onSaved={() => refetch()}
+      />
+    </div>
+  );
+}
+
+function ClassFormModal({
+  open,
+  onClose,
+  klass,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  klass: ClassInfo | null;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [description, setDescription] = useState('');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [active, setActive] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(klass?.name ?? '');
+    setCode(klass?.code ?? '');
+    setDescription(klass?.description ?? '');
+    setSortOrder(String(klass?.sortOrder ?? 0));
+    setActive(klass?.active ?? true);
+    setError(null);
+  }, [open, klass]);
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    const payload = {
+      name: name.trim(),
+      code: code.trim() || null,
+      description: description.trim() || null,
+      sortOrder: Number(sortOrder) || 0,
+      active,
+    };
+    try {
+      if (klass) {
+        await api(`/classes/${klass.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        toast.success('Class updated', `${payload.name} was saved.`);
+      } else {
+        await api('/classes', { method: 'POST', body: JSON.stringify(payload) });
+        toast.success('Class added', `${payload.name} is ready for students.`);
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      const message = errorDetails(err);
+      setError(message);
+      toast.error('Could not save class', message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={klass ? 'Edit class' : 'Add class'}
+      description={klass ? `Update ${klass.name}.` : 'Create a new class for students and fee structures.'}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={submit} loading={saving}>
+            {klass ? 'Save changes' : 'Add class'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Class name" required error={error} htmlFor="class-name">
+          <Input id="class-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Class 10" autoFocus />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Code" htmlFor="class-code">
+            <Input id="class-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="e.g. C10" />
+          </Field>
+          <Field label="Sort order" hint="Lower numbers appear first." htmlFor="class-sort">
+            <Input id="class-sort" type="number" min="0" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="Description" htmlFor="class-description">
+          <Textarea id="class-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Optional description" />
+        </Field>
+        <Field label="Status" htmlFor="class-active">
+          <Select id="class-active" value={active ? 'active' : 'inactive'} onChange={(event) => setActive(event.target.value === 'active')}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </Select>
+        </Field>
+      </div>
+    </Modal>
+  );
+}
