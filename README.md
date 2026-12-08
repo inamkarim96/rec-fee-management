@@ -56,6 +56,20 @@ npm start            # Express serves the API and the built UI on :3001
 
 Open **http://localhost:3001**.
 
+### Deploy the frontend on Vercel
+
+The repository includes `vercel.json` and an `/api/*` proxy function. Vercel builds and serves the React app, then forwards API requests to the backend URL in `BACKEND_URL`.
+
+The backend must run on a host with persistent storage. This app uses SQLite for student, fee and payment records; Vercel Functions have a read-only filesystem apart from temporary storage, so deploying the SQLite database inside a Vercel Function would not safely preserve financial data across restarts. See [Vercel Functions runtimes](https://vercel.com/docs/functions/runtimes).
+
+1. Deploy the Express backend on a persistent host and attach durable storage for its SQLite database.
+2. On that backend, set `DB_PATH` to the database file on the durable volume, `APP_ORIGIN` to the exact Vercel site origin (for example `https://rec-fee-management.vercel.app`), and `COOKIE_SECURE=true`.
+3. Import this repository as a Vercel project. Keep the project root at the repository root; `vercel.json` supplies the client build command and output directory.
+4. In Vercel project environment variables, set `BACKEND_URL` to the backend origin only (for example `https://rec-fee-api.example.com`, without `/api`). Redeploy after saving it.
+5. Initialize the backend database once with the project’s setup process, then configure the admin account and school settings before entering real student or payment data.
+
+`/api/[...path].js` proxies requests through the Vercel site so the browser uses same-origin API and session-cookie requests. `APP_ORIGIN` restricts backend write requests to the configured Vercel site. The sample environment variable names are in [.env.example](./.env.example).
+
 ### Run the automated tests
 
 ```bash

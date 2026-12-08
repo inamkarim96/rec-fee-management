@@ -153,6 +153,13 @@ export function originCheck(req, _res, next) {
   const origin = req.headers.origin;
   if (!origin) return next();
   try {
+    const configuredOrigin = process.env.APP_ORIGIN;
+    if (configuredOrigin) {
+      if (origin !== configuredOrigin) {
+        return next(new HttpError(403, 'INVALID_ORIGIN', 'Request origin is not allowed.'));
+      }
+      return next();
+    }
     const originHost = new URL(origin).host;
     if (originHost !== req.headers.host) {
       return next(new HttpError(403, 'INVALID_ORIGIN', 'Request origin is not allowed.'));
