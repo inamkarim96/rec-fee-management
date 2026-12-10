@@ -872,7 +872,7 @@ export default function FeeCollectionPage() {
             </div>
 
             {financials ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -883,7 +883,7 @@ export default function FeeCollectionPage() {
                     );
                     if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
                   }}
-                  className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                  className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                 >
                   <CircleDollarSign className="h-3.5 w-3.5" />
                   Total remaining {formatMoney(Math.max(0, financials.outstandingPaisa))}
@@ -908,7 +908,7 @@ export default function FeeCollectionPage() {
                         }
                       }
                     }}
-                    className="chip border-sky-200 bg-sky-50/80 text-sky-800 transition hover:border-sky-400 hover:bg-sky-100"
+                    className="chip shrink-0 border-sky-200 bg-sky-50/80 text-sky-800 transition hover:border-sky-400 hover:bg-sky-100"
                   >
                     <Bus className="h-3.5 w-3.5 text-sky-600" />
                     Pay transport{' '}
@@ -930,7 +930,7 @@ export default function FeeCollectionPage() {
                         setRemarks('Tuition fee');
                       }
                     }}
-                    className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                    className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
                     <GraduationCap className="h-3.5 w-3.5" />
                     Tuition due {formatMoney(financials.tuitionRemainingPaisa!)}
@@ -944,7 +944,7 @@ export default function FeeCollectionPage() {
                       setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
                       if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
                     }}
-                    className="chip transition hover:border-indigo-300 hover:text-indigo-700"
+                    className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
                     <CalendarDays className="h-3.5 w-3.5" />
                     This month due {formatMoney(financials.currentMonthRemainingPaisa)}
@@ -980,7 +980,7 @@ export default function FeeCollectionPage() {
               </Field>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
                 <input
                   type="checkbox"
@@ -991,11 +991,12 @@ export default function FeeCollectionPage() {
                 Confirm before submitting
               </label>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <Button
                   variant="secondary"
                   onClick={() => prepareNextEntry(false)}
                   disabled={saving}
+                  className="w-full sm:w-auto"
                 >
                   Reset all
                 </Button>
@@ -1005,6 +1006,7 @@ export default function FeeCollectionPage() {
                   onClick={() => submit(false)}
                   loading={saving}
                   disabled={!selected || !selectedClassId}
+                  className="w-full sm:w-auto"
                   icon={<Wallet className="h-4 w-4" />}
                 >
                   Submit payment

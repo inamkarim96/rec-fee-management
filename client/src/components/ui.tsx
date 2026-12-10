@@ -38,9 +38,9 @@ const buttonVariants: Record<ButtonVariant, string> = {
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'h-8 gap-1.5 rounded-lg px-2.5 text-xs',
-  md: 'h-10 gap-2 rounded-xl px-3.5 text-sm',
-  lg: 'h-11 gap-2 rounded-xl px-5 text-sm',
+  sm: 'h-10 gap-1.5 rounded-lg px-3 text-xs sm:h-8 sm:px-2.5',
+  md: 'h-11 gap-2 rounded-xl px-4 text-sm sm:h-10 sm:px-3.5',
+  lg: 'h-12 gap-2 rounded-xl px-5 text-sm sm:h-11',
 };
 
 export function Button({
@@ -93,7 +93,7 @@ export function IconButton({
       title={label}
       aria-label={label}
       className={cx(
-        'inline-flex h-8 w-8 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex h-11 w-11 items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 sm:rounded-lg',
         variant === 'ghost' && 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
         variant === 'secondary' && 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
         variant === 'danger' && 'text-rose-500 hover:bg-rose-50 hover:text-rose-700',
@@ -142,7 +142,7 @@ export function Panel({
   return (
     <section className={cx('card overflow-hidden', className)}>
       {title || action ? (
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <h2 className="section-title">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
@@ -150,7 +150,7 @@ export function Panel({
           {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
         </div>
       ) : null}
-      <div className={cx(!noPadding && 'p-5 sm:p-6', bodyClassName)}>{children}</div>
+      <div className={cx(!noPadding && 'p-4 sm:p-6', bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -167,7 +167,7 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0">
         {eyebrow ? (
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
@@ -177,7 +177,9 @@ export function PageHeader({
         <h1 className="page-title">{title}</h1>
         {subtitle ? <p className="page-subtitle">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">{actions}</div>
+      ) : null}
     </div>
   );
 }
@@ -392,41 +394,44 @@ export function Modal({
 
   return createPortal(
     <div
-      className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-[2px] sm:p-6"
+      className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-slate-950/45 backdrop-blur-[2px] sm:p-6"
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
       }}
       role="presentation"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={typeof title === 'string' ? title : 'Dialog'}
-        className={cx(
-          'animate-slide-up relative mx-auto my-4 w-full overflow-hidden rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:my-8',
-          widths[size],
-        )}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
-            {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
+      <div className="flex min-h-full items-end justify-center sm:items-center">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={typeof title === 'string' ? title : 'Dialog'}
+          className={cx(
+            'animate-slide-up relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl',
+            widths[size],
+          )}
+        >
+          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
+              {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="-mr-1.5 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close dialog"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close dialog"
-          >
-            <X className="h-4.5 w-4.5" />
-          </button>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+          {footer ? (
+            <div className="modal-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
+              {footer}
+            </div>
+          ) : null}
         </div>
-        <div className="max-h-[calc(100vh-14rem)] overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
-            {footer}
-          </div>
-        ) : null}
       </div>
     </div>,
     document.body,
@@ -529,23 +534,23 @@ export function StatCard({
     <div
       onClick={onClick}
       className={cx(
-        'card group p-4 sm:p-5',
+        'card group p-3.5 sm:p-5',
         onClick && 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md',
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-[12px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
-          <div className="mt-2 truncate text-[24px] font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:text-[26px]">
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 sm:text-[12px]">{label}</p>
+          <div className="mt-1.5 truncate text-xl font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:mt-2 sm:text-[26px]">
             {value}
           </div>
         </div>
-        <div className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', colors.wrap)}>
-          <Icon className={cx('h-5 w-5', colors.icon)} />
+        <div className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10', colors.wrap)}>
+          <Icon className={cx('h-4.5 w-4.5 sm:h-5 sm:w-5', colors.icon)} />
         </div>
       </div>
-      {sub ? <div className="mt-2 text-xs text-slate-500">{sub}</div> : null}
+      {sub ? <div className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-slate-500 sm:mt-2 sm:text-xs">{sub}</div> : null}
     </div>
   );
 }
@@ -627,14 +632,14 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cx('inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1', className)}>
+    <div className={cx('flex w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 no-scrollbar sm:inline-flex sm:w-auto', className)}>
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           onClick={() => onChange(item.key)}
           className={cx(
-            'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition',
+            'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition',
             value === item.key
               ? 'bg-white text-slate-900 shadow-sm'
               : 'text-slate-500 hover:text-slate-800',
@@ -754,28 +759,30 @@ export function Pagination({
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
-      <p>
+    <div className="flex flex-col gap-2 border-t border-slate-100 px-3 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+      <p className="text-center sm:text-left">
         Showing <span className="font-medium text-slate-700">{start}</span>–
         <span className="font-medium text-slate-700">{end}</span> of{' '}
         <span className="font-medium text-slate-700">{total.toLocaleString()}</span> {label}
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
         <Button
           size="sm"
           variant="secondary"
+          className="flex-1 sm:flex-none"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
           icon={<ChevronLeft className="h-3.5 w-3.5" />}
         >
           Previous
         </Button>
-        <span className="px-1 text-xs font-medium text-slate-600">
+        <span className="shrink-0 px-1 text-xs font-medium text-slate-600">
           Page {page} of {Math.max(1, totalPages)}
         </span>
         <Button
           size="sm"
           variant="secondary"
+          className="flex-1 sm:flex-none"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
         >

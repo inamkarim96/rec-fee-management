@@ -64,8 +64,8 @@ export default function DashboardPage() {
         title="Dashboard"
         subtitle={`Collections, outstanding balances and class performance for ${monthLabel(data.month)}.`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
+          <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <div className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
               <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
               <input
                 type="date"
@@ -80,14 +80,14 @@ export default function DashboardPage() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-[150px] text-xs"
+              className="h-9 w-[150px] shrink-0 text-xs"
               aria-label="Dashboard month"
             />
             {(bootstrap?.sessions?.length ?? 0) > 0 ? (
               <Select
                 value={sessionId}
                 onChange={(event) => setSessionId(event.target.value)}
-                className="h-9 w-[170px] text-xs"
+                className="h-9 w-[170px] shrink-0 text-xs"
                 aria-label="Filter by academic session"
               >
                 <option value="">All sessions</option>
@@ -99,7 +99,7 @@ export default function DashboardPage() {
               </Select>
             ) : null}
             {has('payments.create') ? (
-              <Link to="/collect">
+              <Link to="/collect" className="shrink-0">
                 <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
                   Collect fees
                 </Button>
@@ -109,7 +109,7 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Today's collection"
           value={<Money value={k.todayCollectionPaisa} />}
@@ -140,7 +140,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Newly registered"
           value={k.newlyRegistered.toLocaleString()}
@@ -175,7 +175,7 @@ export default function DashboardPage() {
         title="Fee components"
         subtitle={`Expected and collected split for ${monthLabel(data.month)}`}
       >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <ComponentCard label="Tuition expected" expected={k.monthTuitionPaisa} collected={k.monthTuitionCollectedPaisa} tone="indigo" />
           <ComponentCard label="Transport expected" expected={k.monthTransportPaisa} collected={k.monthTransportCollectedPaisa} tone="sky" />
           <ComponentCard label="Other charges" expected={k.monthOtherPaisa} collected={k.monthOtherCollectedPaisa} tone="violet" />
@@ -344,8 +344,41 @@ export default function DashboardPage() {
             }
           />
         ) : (
-          <div className="table-wrap">
-            <table className="w-full">
+          <>
+            <div className="divide-y divide-slate-100 sm:hidden">
+              {data.recentPayments.map((payment) => (
+                <div key={payment.id} className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                    <UserRound className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">{payment.studentName}</p>
+                    <p className="truncate text-[11px] text-slate-400">
+                      {payment.registrationNo} · {payment.className}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                      <span>{formatDate(payment.paymentDate)}</span>
+                      <span>·</span>
+                      <span>{payment.methodLabel}</span>
+                      {payment.receiptNo ? (
+                        <>
+                          <span>·</span>
+                          <Link
+                            to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+                            className="font-mono font-medium text-indigo-600 hover:underline"
+                          >
+                            {payment.receiptNo}
+                          </Link>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                  <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden sm:block">
+              <table className="w-full">
               <thead className="thead">
                 <tr>
                   <th className="th">Student</th>
@@ -391,8 +424,9 @@ export default function DashboardPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          </>
         )}
       </Panel>
     </div>

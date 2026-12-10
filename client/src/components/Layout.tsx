@@ -4,9 +4,14 @@ import {
   Building2,
   ChevronDown,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Menu,
+  MoreHorizontal,
+  ReceiptText,
   Search,
+  Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -105,6 +110,64 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function BottomNav({ onMore }: { onMore: () => void }) {
+  const { has } = useAuth();
+  const location = useLocation();
+
+  const items = [
+    { to: '/', label: 'Home', icon: LayoutDashboard, permission: 'dashboard.view', end: true },
+    { to: '/students', label: 'Students', icon: Users, permission: 'students.view', end: false },
+    { to: '/collect', label: 'Collect', icon: Wallet, permission: 'payments.create', end: false },
+    { to: '/receipts', label: 'Receipts', icon: ReceiptText, permission: 'receipts.view', end: false },
+  ].filter((item) => has(item.permission));
+
+  const isItemActive = (item: (typeof items)[number]) =>
+    item.end
+      ? location.pathname === item.to
+      : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+
+  const moreActive = !items.some(isItemActive);
+
+  return (
+    <nav
+      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md lg:hidden"
+      aria-label="Primary"
+    >
+      <div className="tabbar-safe mx-auto flex max-w-lg items-stretch justify-around px-1 pt-1">
+        {items.map((item) => {
+          const active = isItemActive(item);
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={cx(
+                'flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition',
+                active ? 'text-indigo-600' : 'text-slate-500 active:bg-slate-100',
+              )}
+            >
+              <item.icon className={cx('h-5 w-5', active ? 'text-indigo-600' : 'text-slate-400')} />
+              <span className="truncate">{item.label}</span>
+            </NavLink>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onMore}
+          className={cx(
+            'flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition',
+            moreActive ? 'text-indigo-600' : 'text-slate-500 active:bg-slate-100',
+          )}
+          aria-label="More navigation"
+        >
+          <MoreHorizontal className={cx('h-5 w-5', moreActive ? 'text-indigo-600' : 'text-slate-400')} />
+          <span>More</span>
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -267,11 +330,11 @@ export default function Layout() {
 
       <div className="lg:pl-[264px]">
         <header className="no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
-          <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-14 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+              className="-ml-1 rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -351,10 +414,12 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="app-shell-main mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>
+
+      <BottomNav onMore={() => setMobileOpen(true)} />
 
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />

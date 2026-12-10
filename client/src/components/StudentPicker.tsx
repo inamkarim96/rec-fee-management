@@ -258,13 +258,13 @@ export default function StudentPicker({
 
       {open && !value && !disabled ? (
         <div className="absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="grid grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="hidden grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:grid">
             <span>Student Name</span>
             <span>Reg. No.</span>
             <span>Father&apos;s Name</span>
             <span className="text-right">Class</span>
           </div>
-          <div className="max-h-72 overflow-y-auto p-1">
+          <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-1 sm:max-h-72">
             {options.length === 0 && !loading ? (
               <p className="px-3 py-6 text-center text-sm text-slate-400">
                 No matching active students found{classId ? ' in this class' : ''}.
@@ -281,28 +281,36 @@ export default function StudentPicker({
                     select(option);
                   }}
                   className={cx(
-                    'grid w-full grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition',
+                    'flex min-h-[56px] w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-xs transition sm:grid sm:min-h-0 sm:grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] sm:py-2',
                     index === highlight ? 'bg-indigo-50 text-indigo-950' : 'hover:bg-slate-50',
                   )}
                 >
-                  <span className="flex items-center gap-1.5 truncate font-medium text-slate-900">
-                    <HighlightText text={option.name} query={query} />
-                    {option.transportEnabled ? (
-                      <span
-                        title="Uses transport"
-                        className="inline-flex shrink-0 items-center rounded bg-sky-50 px-1 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200"
-                      >
-                        <Bus className="h-2.5 w-2.5" />
-                      </span>
-                    ) : null}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-1.5">
+                    <span className="flex items-center gap-1.5 truncate font-medium text-slate-900">
+                      <HighlightText text={option.name} query={query} />
+                      {option.transportEnabled ? (
+                        <span
+                          title="Uses transport"
+                          className="inline-flex shrink-0 items-center rounded bg-sky-50 px-1 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200"
+                        >
+                          <Bus className="h-2.5 w-2.5" />
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="truncate font-mono text-[11px] text-slate-500 sm:hidden">
+                      <HighlightText text={option.registrationNo} query={query} />
+                    </span>
+                    <span className="truncate text-[11px] text-slate-500 sm:hidden">
+                      s/o <HighlightText text={option.fatherName} query={fatherName || query} />
+                    </span>
                   </span>
-                  <span className="truncate font-mono text-[11px] text-slate-600">
+                  <span className="hidden truncate font-mono text-[11px] text-slate-600 sm:block">
                     <HighlightText text={option.registrationNo} query={query} />
                   </span>
-                  <span className="truncate text-slate-600">
+                  <span className="hidden truncate text-slate-600 sm:block">
                     <HighlightText text={option.fatherName} query={fatherName || query} />
                   </span>
-                  <span className="flex items-center justify-end gap-1 truncate text-right font-medium text-slate-500">
+                  <span className="flex shrink-0 items-center justify-end gap-1 truncate text-right font-medium text-slate-500">
                     {option.className ?? '—'}
                   </span>
                 </button>
@@ -310,7 +318,7 @@ export default function StudentPicker({
             )}
           </div>
           {options.length > 0 ? (
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[10px] text-slate-400">
+            <div className="hidden items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[10px] text-slate-400 sm:flex">
               <span>↑↓ navigate · Enter to select · Esc to close</span>
               <span>{options.length} shown</span>
             </div>

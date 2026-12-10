@@ -16,11 +16,29 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
     @apply bg-slate-50 text-slate-900;
+    min-height: 100dvh;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  @media (max-width: 1023px) {
+    body {
+      -webkit-tap-highlight-color: transparent;
+    }
+  }
+
+  /* Prevent iOS Safari from zooming into form fields on focus. */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   ::selection {
@@ -52,7 +70,7 @@
   }
 
   .card-pad {
-    @apply p-5 sm:p-6;
+    @apply p-4 sm:p-6;
   }
 
   .label {
@@ -64,7 +82,7 @@
   }
 
   .input {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)] placeholder:text-slate-400 transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500;
+    @apply min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)] placeholder:text-slate-400 transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 sm:min-h-0 sm:text-sm;
   }
 
   .input-error {
@@ -73,14 +91,16 @@
 
   .table-wrap {
     @apply overflow-x-auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 
   .th {
-    @apply whitespace-nowrap px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500;
+    @apply whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:px-4;
   }
 
   .td {
-    @apply whitespace-nowrap px-4 py-3.5 text-sm text-slate-700;
+    @apply whitespace-nowrap px-3 py-3 text-sm text-slate-700 sm:px-4 sm:py-3.5;
   }
 
   .tr {
@@ -100,7 +120,7 @@
   }
 
   .page-title {
-    @apply text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px];
+    @apply text-xl font-semibold tracking-tight text-slate-900 sm:text-[28px];
   }
 
   .page-subtitle {
@@ -119,6 +139,13 @@
     @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600;
   }
 
+  /* Larger, easier-to-tap controls on phones. */
+  @media (max-width: 639px) {
+    .chip {
+      @apply min-h-10 px-3 text-[13px];
+    }
+  }
+
   .kbd {
     @apply rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500;
   }
@@ -126,6 +153,48 @@
   .print-area {
     @apply print:border-0 print:shadow-none;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mobile shell utilities                                                     */
+/* -------------------------------------------------------------------------- */
+
+/* Room for the fixed bottom tab bar on phones, plus the notch/home indicator. */
+.app-shell-main {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  .app-shell-main {
+    padding-bottom: 0;
+  }
+}
+
+.tabbar-safe {
+  padding-bottom: max(0.4rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.modal-footer > * {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 640px) {
+  .modal-footer > * {
+    flex: 0 0 auto;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes fadeIn {

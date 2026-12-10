@@ -14,7 +14,7 @@ import {
 import { api, errorDetails, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatMoney, monthLabel } from '../lib/format';
+import { cx, formatDate, formatMoney, monthLabel } from '../lib/format';
 import type { AcademicSession } from '../lib/types';
 import {
   Badge,
@@ -148,7 +148,7 @@ export default function SessionsPage() {
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Sessions" value={rows.length} sub={`${rows.filter((r) => r.status === 'closed').length} closed`} icon={CalendarRange} tone="indigo" />
             <StatCard
               label="Enrolled students"
@@ -188,8 +188,94 @@ export default function SessionsPage() {
                 }
               />
             ) : (
-              <div className="table-wrap">
-                <table className="w-full">
+              <>
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {rows.map((row) => (
+                    <div key={row.id} className="px-4 py-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={`/sessions/${row.id}`}
+                              className="truncate text-sm font-semibold text-slate-900 hover:text-indigo-700"
+                            >
+                              {row.name}
+                            </Link>
+                            {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {formatDate(row.startDate)} → {formatDate(row.endDate)}
+                          </p>
+                        </div>
+                        <StatusBadge status={row.status} />
+                      </div>
+
+                      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                          <p className="text-slate-400">Students</p>
+                          <p className="font-semibold text-slate-700">
+                            {row.enrolledStudents ?? 0}
+                            <span className="ml-1 font-normal text-slate-400">({row.activeStudents ?? 0} active)</span>
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                          <p className="text-slate-400">Collected</p>
+                          <p className="font-semibold text-slate-700"><Money value={row.collectedPaisa ?? 0} /></p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                          <p className="text-slate-400">Expected</p>
+                          <p className="font-semibold text-slate-700"><Money value={row.expectedPaisa ?? 0} muted /></p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                          <p className="text-slate-400">Outstanding</p>
+                          <p className={cx('font-semibold', (row.outstandingPaisa ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600')}>
+                            {(row.outstandingPaisa ?? 0) > 0 ? <Money value={row.outstandingPaisa ?? 0} /> : 'Clear'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+                        <Link to={`/sessions/${row.id}`} className="flex-1">
+                          <Button size="sm" variant="ghost" className="w-full" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+                            View
+                          </Button>
+                        </Link>
+                        {canManage && row.status !== 'closed' ? (
+                          <>
+                            {!row.isCurrent ? (
+                              <IconButton
+                                label="Activate session"
+                                icon={CheckCircle2}
+                                variant="secondary"
+                                onClick={() => setActivating(row)}
+                              />
+                            ) : null}
+                            <IconButton
+                              label="Edit session"
+                              icon={Pencil}
+                              variant="secondary"
+                              onClick={() => {
+                                setEditing(row);
+                                setFormOpen(true);
+                              }}
+                            />
+                            <IconButton
+                              label="Close session"
+                              icon={Lock}
+                              variant="danger"
+                              onClick={() => {
+                                setClosing(row);
+                                setCloseReason('');
+                              }}
+                            />
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="table-wrap hidden md:block">
+                  <table className="w-full">
                   <thead className="thead">
                     <tr>
                       <th className="th">Session</th>
@@ -273,8 +359,9 @@ export default function SessionsPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                  </table>
+                </div>
+              </>
             )}
           </Panel>
 
