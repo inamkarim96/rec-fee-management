@@ -54,6 +54,7 @@ const accountantPermissions = [
   'classes.view',
   'payments.create',
   'fees.view',
+  'fees.generate',
   'sessions.view',
   'reports.view',
   'reports.export',

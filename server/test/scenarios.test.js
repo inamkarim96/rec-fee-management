@@ -1,7 +1,7 @@
 /**
  * REC Fee Management — backend scenario test suite
  * ----------------------------------------------------------------------------
- * These 25 scenarios exercise the real Express application against a freshly
+ * These 33 scenarios exercise the real Express application against a freshly
  * seeded SQLite database. No mocks: every assertion goes through HTTP, the
  * financial services and the append-only audit trail.
  *

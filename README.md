@@ -7,10 +7,13 @@ A complete, production-oriented fee collection and financial management system f
 ## Highlights
 
 - **Real financial engine** — integer-paisa money, atomic payment + receipt + audit writes, idempotency, duplicate protection, reversals and corrections that never delete history.
-- **Two fee methods** — fixed monthly fees and per-class-day fees derived from scheduled class dates.
-- **Complete workflow** — students, classes, fee structures, fee collection, receipts, daily/monthly/class-wise reports, student statements, users, roles, audit logs and settings.
+- **Academic sessions** — create, activate and close yearly sessions; every enrollment, obligation and payment is session-tagged so historical sessions report independently.
+- **Configurable promotions** — preview then apply promote/repeat/graduate/withdraw decisions with per-student overrides, duplicate prevention and batch revert that never overwrites prior classes, sessions or payments.
+- **Flexible fee components** — tuition, transport and other charges resolved per student with class/student overrides, discounts, full exemptions and effective dates; monthly generation prevents duplicates.
+- **Dynamic students** — full lifecycle (active/inactive/transferred/graduated/withdrawn), duplicate prevention, Excel/CSV bulk import with per-row error reporting.
+- **Complete workflow** — students, classes, sessions, promotions, fee structures, fee collection, receipts, daily/monthly/class-wise/session reports, student statements, users, roles, audit logs and a 10-tab settings centre.
 - **Exports everywhere** — PDF, Excel (`.xlsx`), CSV and print-friendly layouts generated from one shared report model so screen and export totals always match.
-- **Role-based access control** — administrator, accountant and report-viewer roles, with configurable correction/reversal rights.
+- **Role-based access control** — administrator, accountant and report-viewer roles, with configurable session, promotion, fee-generation and correction/reversal rights.
 - **Modern responsive UI** — React 19 + Tailwind CSS v4, Stripe/Linear-inspired layout, mobile drawer, global search palette (`Ctrl/Cmd + K`), accessible forms and dialogs.
 
 ---
@@ -76,7 +79,7 @@ The backend must run on a host with persistent storage. This app uses SQLite for
 npm test
 ```
 
-This seeds an isolated temporary database and runs the 25 end-to-end backend scenarios. See [TESTING.md](./TESTING.md).
+This seeds an isolated temporary database and runs the 33 end-to-end backend scenarios. See [TESTING.md](./TESTING.md).
 
 ---
 
@@ -94,14 +97,16 @@ This seeds an isolated temporary database and runs the 25 end-to-end backend sce
 
 ## Configuration baseline
 
-`npm run db:reset` initializes a clean configuration-only database with no students or payments:
+`npm run db:reset` initializes a clean configuration-only database with no students, payments or fee amounts:
 
 | Item | Value |
 | --- | --- |
 | Classes | 10 (Class 1–10) |
 | Academic session | Current year session (`active`) |
-| Fee structures | 10 class-level tuition rules |
+| Fee structures | 0 — class and student fees are entered in **Settings → Tuition / Transport fees** |
 | Students & payments | 0 (starts clean) |
+
+This keeps a fresh install free of demo transaction data. The automated test suite seeds its own isolated fixture database (80 students, ~460 payments, fee structures, class days and lifecycle history) so every scenario has realistic data; see [TESTING.md](./TESTING.md). A backup of the original seed database is kept in `server/data/backups/`.
 
 ---
 
@@ -109,18 +114,21 @@ This seeds an isolated temporary database and runs the 25 end-to-end backend sce
 
 | Module | What it does |
 | --- | --- |
-| **Dashboard** | Today/month collection, outstanding balance, active students, 14-day trend, daily chart, class performance cards, recent payments |
-| **Students** | Search, filter by class/status, pagination, add/edit, transfer classes, activate/deactivate, view profile, obligations, ledger and statement |
-| **Classes** | Class list with month collection, outstanding and student counts; class detail with fee performance |
+| **Dashboard** | Today/month collection, outstanding balance, active students, lifecycle KPIs (newly registered, promoted, graduated, withdrawn), fee components, 14-day trend, class cards, session filter |
+| **Students** | Search, filter by session/class/status, pagination, add/edit, transfer, lifecycle statuses, Excel/CSV bulk import with per-row errors, profile, obligations, ledger and statement |
+| **Student detail** | Profile, transport status, fee override, obligations, ledger, class history, academic (session) history, promotion history, statement and payment actions |
+| **Classes** | Class list with month collection/outstanding/student counts; next-class mapping and final-class flag; class detail with fee performance |
+| **Academic sessions** | Create, activate and close yearly sessions; expected/collected/outstanding rollups; session detail with monthly breakdown and session students |
+| **Promotions** | Session-to-session preview (promote/repeat/graduate/withdraw) with per-student overrides, bulk apply, history and guarded batch revert |
 | **Fee collection** | Student picker, live balance preview, amount/method/reference/remarks, duplicate confirmation, receipt success panel |
 | **Receipts** | Every receipt including voided ones; searchable list, receipt detail, print layout, PDF download |
-| **Fee structure** | Overview, class/student structures, monthly vs class-day methods, student overrides, scheduled class days |
-| **Daily report** | Posted payments for a date, class and method breakdowns, PDF/Excel/CSV/print |
-| **Monthly report** | Month expected/collected/outstanding, cumulative outstanding, class summary, per-student detail, exports |
-| **Class-wise report** | Date-range comparison by class with de-duplicated grand totals and student detail, exports |
-| **Users & roles** | Create/edit users, reset passwords, deactivate, edit role permissions (including correction/reversal rights) |
+| **Fee structure** | Overview, tuition/transport/other structures, monthly vs class-day methods, student overrides, discounts and exemptions, scheduled class days |
+| **Daily report** | Posted payments for a date, class and method breakdowns, session filter, PDF/Excel/CSV/print |
+| **Monthly report** | Month expected/collected/outstanding, cumulative outstanding, class summary, per-student detail, session filter, exports |
+| **Class-wise report** | Date-range comparison by class with de-duplicated grand totals and student detail, session filter, exports |
+| **Users & roles** | Create/edit users, reset passwords, deactivate, edit role permissions (sessions, promotions, fee generation and correction/reversal rights) |
 | **Audit logs** | Append-only trail with filters, facets, before/after JSON detail |
-| **Settings** | Organization identity, currency, receipt/transaction prefixes, report footer |
+| **Settings** | 10 tabs: General, Academic sessions, Classes, Promotion, Tuition fees, Transport fees, Student fees, Discounts & exemptions, Monthly generation, Permissions |
 | **Global search** | `Ctrl/Cmd + K` palette across students, payments, receipts and classes |
 
 ---
@@ -163,11 +171,21 @@ This seeds an isolated temporary database and runs the 25 end-to-end backend sce
 
 ## Fee calculation
 
-For each student and period the system resolves the applicable fee configuration in this order:
+Each monthly obligation is built from separate **components** — tuition, transport and other charges — then reduced by any discount. For each component and period the system resolves the applicable fee structure in this order:
 
-1. **Student-specific fee structure** (concession/override)
-2. **Class fee structure** for that period
-3. **Legacy per-student default** (`monthly_fee_paisa` or `class_day_rate_paisa`)
+1. **Student-specific structure** (override / concession / transport exemption)
+2. **Class structure** for that period
+3. **Institution default** (for tuition/transport when no class or student rule applies)
+
+Structures are effective-dated, so historical periods keep the rule that applied at the time.
+
+```
+amount_due = tuition + transport + other − discount
+```
+
+- Discounts reduce the **tuition** component first, then any remaining balance.
+- A structure marked **full exemption** charges nothing for that category (for example a student who does not use transport).
+- Transport is charged separately and reported as its own component; it is never folded into tuition, so it can never be double-charged.
 
 ### Monthly method
 
@@ -186,17 +204,35 @@ obligation = per-day rate × number of scheduled class days in the period
 - A student's class on any date is resolved from `student_class_history`, so historical periods use the class the student was actually in at that time.
 - Inactive/transferred students stop accruing obligations after their status date.
 
+### Monthly generation and proration
+
+- **Settings → Monthly generation** creates obligations for a period for every eligible student and records a generation run (students, obligation count, total). Existing obligations are never duplicated.
+- The proration policy is configurable: charge a **full month** or **prorate by active days** for students who join or leave mid-month.
+- Generated obligations older than the current month are frozen when configuration is rebuilt unless a forced rebuild is requested, so historical months do not silently change.
+
+---
+
+## Academic sessions and promotions
+
+- Every enrollment, fee obligation and payment is tagged with an **academic session**. Exactly one session is current at a time; closing a session archives it without deleting any data, and all reports accept a session filter.
+- Sessions can be created ahead of time as `planned`, then activated. A session detail page shows expected/collected/outstanding, a component split by month, lifecycle outcomes, and its enrolled students with a class filter.
+- **Promotions** are always previewed before they are applied. The preview classifies each student as **promote** (configured next class), **repeat**, **graduate** (final class) or **withdraw**, and any decision or target class can be overridden per student.
+- Class progression is **configurable** (Settings → Classes / Promotion): each class has a next class or is marked final. Nothing about progression is hard-coded.
+- Applying a batch closes the old enrollment and class history at the target-session start, opens a new enrollment in the target session, and updates the student's current class. Prior classes, sessions and payments are never overwritten.
+- Batches are fully reversible (`promotion_batches` + `promotion_records`). A revert is blocked if posted payments already exist in the target session, and it removes the phantom class-history row so history stays truthful. Every action is audited.
+
 ---
 
 ## Reports and exports
 
-All reports are built once by the backend (`buildDailyReport`, `buildMonthlyReport`, `buildClassWiseReport`, `buildStudentStatement`) and converted to a single shared document model (`buildReportDocument`). PDF, Excel and CSV are rendered from that same model, so totals cannot drift between the screen and an export.
+All reports are built once by the backend (`buildDailyReport`, `buildMonthlyReport`, `buildClassWiseReport`, `buildSessionReport`, `buildStudentStatement`) and converted to a single shared document model (`buildReportDocument`). PDF, Excel and CSV are rendered from that same model, so totals cannot drift between the screen and an export.
 
 | Report | Filters | Exports |
 | --- | --- | --- |
-| Daily collection | date, class, method, student, search | PDF, Excel, CSV, print |
-| Monthly fee | month, class, search | PDF, Excel, CSV, print |
-| Class-wise | date range, class | PDF, Excel, CSV, print |
+| Daily collection | date, session, class, method, student, search | PDF, Excel, CSV, print |
+| Monthly fee | month, session, class, search | PDF, Excel, CSV, print |
+| Class-wise | date range, session, class | PDF, Excel, CSV, print |
+| Academic session | session, month, class | PDF, Excel, CSV, print |
 | Student statement | student, optional date range | PDF, Excel, CSV |
 
 Exporting requires the `reports.export` permission.
@@ -212,11 +248,15 @@ Exporting requires the `reports.export` permission.
 | `students.manage` | ✓ | — | — |
 | `classes.view` | ✓ | ✓ | ✓ |
 | `classes.manage` | ✓ | — | — |
+| `sessions.view` | ✓ | ✓ | ✓ |
+| `sessions.manage` | ✓ | — | — |
+| `promotions.manage` | ✓ | — | — |
 | `payments.create` | ✓ | ✓ | — |
 | `payments.reverse` | ✓ | — | — |
 | `payments.correct` | ✓ | — | — |
-| `fees.view` | ✓ | ✓ | — |
+| `fees.view` | ✓ | ✓ | ✓ |
 | `fees.manage` | ✓ | — | — |
+| `fees.generate` | ✓ | ✓ | — |
 | `reports.view` | ✓ | ✓ | ✓ |
 | `reports.export` | ✓ | ✓ | — |
 | `receipts.view` | ✓ | ✓ | ✓ |
@@ -240,12 +280,14 @@ Base URL: `/api`
 | Meta | `GET /meta/public`, `GET /meta/bootstrap` |
 | Dashboard | `GET /dashboard/overview`, `GET /dashboard/classes/:id` |
 | Search | `GET /search?q=` |
-| Classes | `GET /classes`, `POST /classes`, `PUT /classes/:id`, `DELETE /classes/:id`, `GET /classes/:id` |
-| Students | `GET /students`, `POST /students`, `GET /students/:id`, `PUT /students/:id`, `POST /students/:id/transfer`, `POST /students/:id/status`, `GET /students/:id/financials`, `GET /students/:id/payments`, `GET /students/:id/statement` |
+| Classes | `GET /classes`, `POST /classes`, `PUT /classes/:id` (incl. `nextClassId`/`isFinal`), `DELETE /classes/:id`, `GET /classes/:id` |
+| Students | `GET /students` (filters incl. `sessionId`), `POST /students`, `GET /students/:id`, `PUT /students/:id`, `POST /students/:id/transfer`, `POST /students/:id/status`, `GET /students/:id/financials`, `GET /students/:id/payments`, `GET /students/:id/statement`, `POST /students/import` |
+| Academic sessions | `GET /sessions`, `POST /sessions`, `GET /sessions/:id`, `POST /sessions/:id/activate`, `POST /sessions/:id/close`, `GET /sessions/:id/students`, `GET /sessions/:id/report`, `GET /sessions/:id/report/export` |
+| Promotions | `GET /promotions/preview`, `POST /promotions/apply`, `GET /promotions/batches`, `GET /promotions/history`, `POST /promotions/batches/:id/revert` |
 | Payments | `POST /payments`, `GET /payments`, `GET /payments/:id`, `POST /payments/:id/reverse`, `POST /payments/:id/correct` |
 | Receipts | `GET /receipts`, `GET /receipts/:id`, `GET /receipts/:id/pdf` |
-| Reports | `GET /reports/daily`, `GET /reports/monthly`, `GET /reports/class-wise`, `GET /reports/student/:id` (`?format=pdf\|excel\|csv`) |
-| Fees | `GET/POST/PUT/DELETE /fees/structures`, `GET/POST/DELETE /fees/class-days`, `GET /fees/fee-summary` |
+| Reports | `GET /reports/daily`, `GET /reports/monthly`, `GET /reports/class-wise`, `GET /reports/student/:id` (all accept `sessionId` where relevant; `?format=pdf\|excel\|csv`) |
+| Fees | `GET/POST/PUT/DELETE /fees/structures` (scope, category, discount, exemption), `GET/POST/DELETE /fees/class-days`, `GET /fees/fee-summary`, `GET /fees/generation-runs`, `POST /fees/generate` |
 | Users & roles | `GET/POST/PUT/DELETE /users`, `POST /users/:id/reset-password`, `GET /roles`, `PUT /roles/:id/permissions` |
 | Audit | `GET /audit`, `GET /audit/facets`, `GET /audit/:id` |
 | Settings | `GET /settings`, `PUT /settings` |
@@ -263,19 +305,23 @@ Errors use a consistent shape:
 | Table | Purpose |
 | --- | --- |
 | `roles`, `users`, `sessions` | RBAC, accounts and server-side sessions |
-| `classes` | Dynamic class list (10 seeded) |
-| `students` | Student profile, current class, fee method, status |
+| `classes` | Dynamic class list with `next_class_id` and `is_final` promotion mapping |
+| `students` | Student profile, current class, fee method, lifecycle status, transport settings |
 | `student_class_history` | Effective-dated class assignment and transfers |
-| `fee_structures` | Class-level and student-level fee rules by period |
+| `student_enrollments` | Per-session enrollment (class, status, outcome) |
+| `academic_sessions` | Yearly sessions with start/end dates and one current session |
+| `promotion_batches`, `promotion_records` | Applied promotion batches and per-student decisions (reversible) |
+| `fee_structures` | Class-level and student-level fee rules by category and period (tuition/transport/other, discount, exemption) |
 | `scheduled_class_dates` | Class-day calendar for per-day fees |
-| `fee_obligations` | Derived expected fees per student per period |
-| `payments` | Posted/reversed/corrected transactions |
+| `fee_obligations` | Derived per-session expected fees split into components |
+| `fee_generation_runs` | Monthly generation audit (period, counts, total) |
+| `payments` | Posted/reversed/corrected transactions, tagged with session |
 | `receipts` | Immutable receipt snapshots (active or void) |
 | `payment_reversals`, `payment_corrections` | Reversal and correction traceability |
 | `audit_logs` | Append-only audit trail |
-| `system_settings`, `counters` | Organization settings and document numbering |
+| `system_settings`, `counters` | Organization settings, generation defaults and document numbering |
 
-Migrations are versioned and idempotent in `server/src/schema.js`.
+Migrations are versioned and idempotent in `server/src/schema.js`. Upgrades add the new tables and columns in place and backfill session tags, so existing data is preserved.
 
 ---
 
@@ -285,20 +331,21 @@ Migrations are versioned and idempotent in `server/src/schema.js`.
 rec_fee management/
 ├── client/                 React + Vite + Tailwind frontend
 │   ├── src/
-│   │   ├── components/     Layout, UI kit, modals, charts, search
+│   │   ├── components/     Layout, UI kit, modals, charts, search, fee-structure panel
 │   │   ├── context/        Auth and toast providers
 │   │   ├── lib/            API client, types, formatting, nav config
-│   │   └── pages/          Dashboard, students, classes, collection, reports, admin
+│   │   └── pages/          Dashboard, students, classes, sessions, promotions, collection, reports, settings, admin
 │   └── dist/               Production build (generated)
 ├── server/                 Express + SQLite backend
 │   ├── src/
-│   │   ├── routes/         REST route modules
-│   │   ├── services/       Fee engine, payments, reports
+│   │   ├── routes/         REST route modules (students, sessions, promotions, fees, reports, …)
+│   │   ├── services/       Fee engine, effective fees, sessions, promotions, payments, reports
 │   │   ├── export/         PDF, Excel, CSV document renderers
-│   │   ├── schema.js       Migrations
-│   │   ├── seed.js         Configuration initializer (roles, users, classes, settings)
+│   │   ├── schema.js       Versioned migrations
+│   │   ├── seed.js         Config-only initializer; `--demo` loads fixtures
 │   │   └── app.js          App wiring and static serving
-│   └── test/               25-scenario integration suite
+│   ├── data/backups/       Verified backup of the original database
+│   └── test/               33-scenario integration suite
 ├── README.md
 └── TESTING.md
 ```
@@ -315,6 +362,8 @@ rec_fee management/
 | `NODE_ENV` | — | Set to `production` for CSP and origin checks |
 | `COOKIE_SECURE` | `false` | Set to `true` behind HTTPS |
 | `LOG_REQUESTS` | — | Set to `1` to log API requests |
+| `APP_ORIGIN` | — | Exact allowed frontend origin for write requests (e.g. the Vercel site) |
+| `BACKEND_URL` | — | Backend origin used by the Vercel `/api` proxy function |
 
 ---
 
@@ -346,4 +395,4 @@ For production, run behind HTTPS, set `COOKIE_SECURE=true`, set `NODE_ENV=produc
 
 ## Documentation
 
-- [TESTING.md](./TESTING.md) — the 25-scenario test matrix, how to run it, and the manual UI smoke checklist.
+- [TESTING.md](./TESTING.md) — the 33-scenario test matrix, how to run it, and the manual UI smoke checklist.

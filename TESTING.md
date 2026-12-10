@@ -1,6 +1,6 @@
 # Testing Documentation
 
-This document describes how the REC Fee Management system is tested, the 30 automated scenarios, the manual UI smoke checklist, and the financial invariants that must hold after every change.
+This document describes how the REC Fee Management system is tested, the 33 automated scenarios, the manual UI smoke checklist, and the financial invariants that must hold after every change.
 
 ---
 
@@ -26,8 +26,8 @@ npm test
 Expected result:
 
 ```
-tests 25
-pass 25
+tests 33
+pass 33
 fail 0
 ```
 
@@ -69,6 +69,9 @@ The command is defined in the root `package.json` and runs `server/test/scenario
 | 28 | Effective fee resolution | Student override → class structure → institution default precedence; transport/discount/exemption components resolve to a balanced total |
 | 29 | CSV student import | Valid rows import; duplicate registration numbers and invalid rows are reported per line without aborting the batch |
 | 30 | Promotion preview/apply/revert | Preview classifies promote/repeat/graduate/withdraw; apply opens new-session enrollments and preserves history; revert restores prior class/enrollment and leaves no phantom class-history row |
+| 31 | Smart student autocomplete | Autocomplete/options filter by class and active session, match partial name, registration number (case-insensitive), optional father name, and tolerate spacing/spelling variants |
+| 32 | Quick Fee Collection | Auto-filled financials show session and current-month expected/paid; partial payments (cash default, bank), idempotency, collector attribution and receipts update student ledger, daily, monthly and class-wise reports by the exact amounts |
+| 33 | Quick Pay Transport | Transport-only autocomplete excludes students without transport; a student custom rate overrides the class transport rule; clearing the custom rate falls back to the class rate; component expected/remaining balances reflect the active rule |
 
 ### Mapping to requirements
 
@@ -76,16 +79,17 @@ The command is defined in the root `package.json` and runs `server/test/scenario
 | --- | --- |
 | Authentication and sessions | 02, 03, 04 |
 | RBAC and configurable rights | 05, 06, 25 |
-| Students and classes | 07, 09, 10, 11, 29 |
-| Fee calculation (monthly and class-day) | 12, 13, 28 |
-| Fee collection and receipts | 14, 15, 16, 17, 20 |
+| Students and classes | 07, 09, 10, 11, 29, 31 |
+| Fee calculation (monthly and class-day) | 12, 13, 28, 33 |
+| Fee collection and receipts | 14, 15, 16, 17, 20, 32 |
 | Corrections and reversals | 18, 19, 24 |
-| Reports and exports | 21, 22, 23, 26 |
+| Reports and exports | 21, 22, 23, 26, 32 |
 | Audit and compliance | 03, 09, 14, 18, 19, 24 |
 | Administration and settings | 25 |
 | Money precision and validation | 08, 17 |
 | Academic sessions and promotion | 26, 30 |
-| Monthly generation and effective fees | 27, 28 |
+| Monthly generation and effective fees | 27, 28, 33 |
+| Search and quick collection | 31, 32, 33 |
 
 ---
 
@@ -137,7 +141,8 @@ The automated suite covers the backend. The following UI flows were exercised in
 - [x] **Academic sessions** — list with expected/collected/outstanding, create session, activate, close, open session detail.
 - [x] **Session detail** — KPIs, lifecycle outcomes, monthly breakdown with component split, students tab with class filter, PDF/Excel/CSV exports.
 - [x] **Promotions** — session pair selection, preview (promote/repeat/graduate/withdraw), per-student overrides, apply batch, history and guarded revert.
-- [x] **Fee collection** — student picker, live balance preview, payment submission, duplicate confirmation, receipt success panel.
+- [x] **Fee collection** — class filter, smart student autocomplete (partial name, reg no, father name, spelling-tolerant), live balance preview, payment submission with idempotency, duplicate confirmation, collector attribution, receipt success panel.
+- [x] **Quick Pay Transport** — transport-only student search, custom transport rate override, fallback to class transport rule, component balance display.
 - [x] **Receipts** — list, filters, receipt detail, print layout, PDF download.
 - [x] **Fee structure** — overview, structures tab (tuition/transport/other, discounts, exemptions), class-days tab, add/edit/delete modals.
 - [x] **Daily report** — date/session/class/method filters, breakdowns, exports.
@@ -167,6 +172,7 @@ These calls were also verified manually against the running server:
 | `GET /api/meta/bootstrap` | 10 classes, payment methods, today, current period |
 | `GET /api/dashboard/overview` | KPIs, class cards, trends |
 | `GET /api/students?page=1&pageSize=5` | Paged students with fee status |
+| `GET /api/students/autocomplete?classId=…&search=…&transportOnly=1` | Smart, class/session-scoped student autocomplete |
 | `GET /api/students/:id/financials` | Expected, paid, outstanding, status |
 | `GET /api/reports/daily?date=…` | Summary, rows, class and method breakdowns |
 | `GET /api/reports/monthly?month=…` | Summary, class summary, student rows |
@@ -190,21 +196,21 @@ These calls were also verified manually against the running server:
 
 ## 6. Seed baseline used by the suite
 
-The seed is deterministic for a given business date. At the time of writing (December 2026) the demo database contained:
+The test fixture (`server/test/seed-demo.js`) is deterministic for a given business date and adds the base class fee structures the production config-only seed intentionally omits. At the time of writing (December 2026) the fixture database contained:
 
 | Metric | Value |
 | --- | --- |
 | Classes | 10 |
 | Students | 80 (78 active) |
 | Fee structures | 13 |
-| Scheduled class days | 162 |
-| Posted payments | ~460 |
-| Total payment rows | ~462 (including reversed/corrected originals) |
-| Receipts | ~462 (2 voided) |
-| Expected fees | Rs 2,028,200 |
-| Collected | Rs ~1,316,000 |
-| Outstanding | Rs ~712,000 |
-| Audit rows | 470+ |
+| Scheduled class days | ~164 |
+| Posted payments | ~470 |
+| Total payment rows | ~473 (including reversed/corrected originals) |
+| Receipts | ~473 (2 voided) |
+| Expected fees | Rs ~2,855,600 |
+| Collected | Rs ~1,489,000 |
+| Outstanding | Rs ~1,366,500 |
+| Audit rows | 475+ |
 
 The exact payment counts can shift by a few rows with the calendar date, so tests assert relationships (reconciliation, status transitions) rather than hard-coded totals.
 

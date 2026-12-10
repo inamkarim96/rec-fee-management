@@ -72,6 +72,32 @@ const session = db.prepare('SELECT * FROM academic_sessions WHERE is_current = 1
 
 const monthlyFees = [2500, 2800, 3100, 3400, 3700, 4000, 4300, 4600, 0, 0];
 
+// Base class fee structures. The production seed is configuration-only (fees
+// are entered in Settings), so the demo fixture supplies the tuition rules the
+// demo students and tests depend on. Class structures start six months back so
+// the demo's six-month payment history has fees to pay against.
+const insertClassStructure = db.prepare(
+  `INSERT INTO fee_structures
+    (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
+     effective_from, effective_to, note, created_by, created_at, updated_at)
+   VALUES ('class', ?, NULL, 'tuition', ?, ?, 0, 0, ?, NULL, ?, ?, ?, ?)`,
+);
+const structureStart = addMonths(currentPeriod, -6);
+classes.forEach((klass, index) => {
+  const classDay = index >= 8;
+  const amount = classDay ? (index === 8 ? 500 : 550) * 100 : monthlyFees[index] * 100;
+  insertClassStructure.run(
+    klass.id,
+    classDay ? 'class_day' : 'monthly',
+    amount,
+    structureStart,
+    classDay ? 'Per-class-day fee' : 'Class tuition fee',
+    admin.id,
+    ts,
+    ts,
+  );
+});
+
 // Scheduled class days for class-day classes.
 const insertClassDay = db.prepare(
   `INSERT OR IGNORE INTO scheduled_class_dates (class_id, date, label, created_by, created_at)
