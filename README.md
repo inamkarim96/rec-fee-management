@@ -61,17 +61,59 @@ Open **http://localhost:3001**.
 
 ### Deploy the frontend on Vercel
 
-The repository includes `vercel.json` and an `/api/*` proxy function. Vercel builds and serves the React app, then forwards API requests to the backend URL in `BACKEND_URL`.
+This repository is deployed as **two parts**:
 
-The backend must run on a host with persistent storage. This app uses SQLite for student, fee and payment records; Vercel Functions have a read-only filesystem apart from temporary storage, so deploying the SQLite database inside a Vercel Function would not safely preserve financial data across restarts. See [Vercel Functions runtimes](https://vercel.com/docs/functions/runtimes).
+| Part | Host | Why |
+| --- | --- | --- |
+| React UI + `/api/*` proxy | **Vercel** | Static build and a serverless proxy function |
+| Express API + SQLite | **Persistent host** (VPS, Render, Fly.io, Railway, Docker…) | Vercel Functions have an ephemeral/read-only filesystem, so the financial database cannot live there |
 
-1. Deploy the Express backend on a persistent host and attach durable storage for its SQLite database.
-2. On that backend, set `DB_PATH` to the database file on the durable volume, `APP_ORIGIN` to the exact Vercel site origin (for example `https://rec-fee-management.vercel.app`), and `COOKIE_SECURE=true`.
-3. Import this repository as a Vercel project. Keep the project root at the repository root; `vercel.json` supplies the client build command and output directory.
-4. In Vercel project environment variables, set `BACKEND_URL` to the backend origin only (for example `https://rec-fee-api.example.com`, without `/api`). Redeploy after saving it.
-5. Initialize the backend database once with the project’s setup process, then configure the admin account and school settings before entering real student or payment data.
+`vercel.json` builds the client, and `api/[...path].js` forwards every same-origin `/api/*` request (including the session cookie) to the backend. The browser always talks to the Vercel origin, so there are no CORS or cross-site cookie problems.
 
-`/api/[...path].js` proxies requests through the Vercel site so the browser uses same-origin API and session-cookie requests. `APP_ORIGIN` restricts backend write requests to the configured Vercel site. The sample environment variable names are in [.env.example](./.env.example).
+#### One-command deploy (no secrets in code)
+
+The backend origin is read from the **environment at runtime** — it is never hard-coded, bundled into the client, or committed. Install the Vercel CLI once, then deploy:
+
+```bash
+npm i -g vercel
+vercel login
+
+# The URL is read from your shell and pushed straight to Vercel:
+BACKEND_URL=https://rec-fee-api.example.com npm run deploy:vercel
+
+# On Windows PowerShell:
+$env:BACKEND_URL = "https://rec-fee-api.example.com"; npm run deploy:vercel
+```
+
+`npm run deploy:vercel` (`scripts/deploy-vercel.mjs`) links the project if needed, stores `BACKEND_URL` in the Vercel **production** environment, and runs `vercel --prod`. It only ever writes the value to Vercel, never to a file. If `BACKEND_URL` is unset it prompts for it.
+
+#### Or deploy from the Vercel dashboard
+
+1. Import this repository as a Vercel project, keeping the project root at the repository root.
+2. Add one environment variable for **Production**: `BACKEND_URL = https://rec-fee-api.example.com` (origin only, no `/api`).
+3. Deploy. `vercel.json` supplies the build command (`npm run build -w client`), output directory (`client/dist`) and the SPA rewrite.
+
+#### Configure the backend
+
+On the backend host, set:
+
+| Variable | Value |
+| --- | --- |
+| `DB_PATH` | Path to the SQLite file on the durable volume |
+| `APP_ORIGIN` | The exact Vercel site origin, e.g. `https://rec-fee-management.vercel.app` |
+| `COOKIE_SECURE` | `true` (the site is HTTPS) |
+| `NODE_ENV` | `production` |
+
+Then initialize the database once (`npm run db:reset`), sign in, change the demo passwords and enter the school configuration before real data.
+
+#### Keeping secrets and data out of the upload
+
+- `.gitignore` excludes `.env*` (except `.env.example`) and the SQLite database.
+- `.vercelignore` is a second safety net: it prevents `vercel` from uploading `server/data/`, `*.db`, backups, `.env` and local build output even if they are untracked.
+- The proxy reads `process.env.BACKEND_URL` at runtime and returns a clear `503 BACKEND_NOT_CONFIGURED` if it is missing — it never falls back to a hard-coded address.
+- `vercel.json` sends `Cache-Control: no-store` for `/api/*` and basic security headers for the site.
+
+Sample variable names and comments are in [.env.example](./.env.example).
 
 ### Run the automated tests
 
@@ -329,6 +371,7 @@ Migrations are versioned and idempotent in `server/src/schema.js`. Upgrades add 
 
 ```
 rec_fee management/
+├── api/                    Vercel serverless proxy (`/api/*` → BACKEND_URL)
 ├── client/                 React + Vite + Tailwind frontend
 │   ├── src/
 │   │   ├── components/     Layout, UI kit, modals, charts, search, fee-structure panel
@@ -336,16 +379,20 @@ rec_fee management/
 │   │   ├── lib/            API client, types, formatting, nav config
 │   │   └── pages/          Dashboard, students, classes, sessions, promotions, collection, reports, settings, admin
 │   └── dist/               Production build (generated)
+├── scripts/
+│   └── deploy-vercel.mjs   Env-only Vercel deploy helper (no secrets in code)
 ├── server/                 Express + SQLite backend
 │   ├── src/
 │   │   ├── routes/         REST route modules (students, sessions, promotions, fees, reports, …)
 │   │   ├── services/       Fee engine, effective fees, sessions, promotions, payments, reports
 │   │   ├── export/         PDF, Excel, CSV document renderers
 │   │   ├── schema.js       Versioned migrations
-│   │   ├── seed.js         Config-only initializer; `--demo` loads fixtures
+│   │   ├── seed.js         Config-only initializer (no students, payments or fee amounts)
 │   │   └── app.js          App wiring and static serving
 │   ├── data/backups/       Verified backup of the original database
 │   └── test/               33-scenario integration suite
+├── vercel.json             Vercel build, rewrites, headers and function config
+├── .vercelignore           Keeps the live DB, backups and `.env` out of the upload
 ├── README.md
 └── TESTING.md
 ```

@@ -1,0 +1,30 @@
+# Files Vercel must never upload.
+#
+# The live SQLite database, its backups and any .env file stay on the machine.
+# This is a safety net independent of git: `vercel` reads .vercelignore when it
+# uploads a deployment.
+
+node_modules/
+client/node_modules/
+server/node_modules/
+client/dist/
+
+# Financial data / local database
+server/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Noise
+*.log
+.git/
+.DS_Store
+Thumbs.db
