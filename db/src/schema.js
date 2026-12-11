@@ -1,25 +1,30 @@
 const nowIso = () => new Date().toISOString();
 
 /**
- * Versioned, idempotent schema migrations.
+ * Versioned, idempotent PostgreSQL schema migrations.
  * All money is stored as integer paisa (1 PKR = 100 paisa) — never floating point.
+ *
+ * The application stores flags (active, is_current, is_final, …) as small
+ * integers for compatibility with the API contract; PostgreSQL treats them as
+ * ordinary INTEGER columns.
  */
 const migrations = [
   {
     version: 1,
     sql: `
-      CREATE TABLE roles (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS roles (
+        id SERIAL PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
         label TEXT NOT NULL,
         description TEXT,
         permissions TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_roles_name_lower ON roles (LOWER(name));
 
-      CREATE TABLE users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
         full_name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         role_id INTEGER NOT NULL REFERENCES roles(id),
@@ -28,8 +33,9 @@ const migrations = [
         updated_at TEXT NOT NULL,
         last_login_at TEXT
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username));
 
-      CREATE TABLE sessions (
+      CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at TEXT NOT NULL,
@@ -37,9 +43,9 @@ const migrations = [
         user_agent TEXT
       );
 
-      CREATE TABLE classes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      CREATE TABLE IF NOT EXISTS classes (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
         code TEXT,
         description TEXT,
         active INTEGER NOT NULL DEFAULT 1,
@@ -47,18 +53,19 @@ const migrations = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_classes_name_lower ON classes (LOWER(name));
 
-      CREATE TABLE students (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        registration_no TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      CREATE TABLE IF NOT EXISTS students (
+        id SERIAL PRIMARY KEY,
+        registration_no TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
         father_name TEXT NOT NULL,
         contact TEXT,
         admission_date TEXT NOT NULL,
         class_id INTEGER REFERENCES classes(id),
         fee_method TEXT NOT NULL DEFAULT 'monthly',
-        monthly_fee_paisa INTEGER,
-        class_day_rate_paisa INTEGER,
+        monthly_fee_paisa BIGINT,
+        class_day_rate_paisa BIGINT,
         status TEXT NOT NULL DEFAULT 'active',
         status_date TEXT,
         notes TEXT,
@@ -67,9 +74,11 @@ const migrations = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_lower
+        ON students (LOWER(registration_no));
 
-      CREATE TABLE student_class_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS student_class_history (
+        id SERIAL PRIMARY KEY,
         student_id INTEGER NOT NULL REFERENCES students(id),
         class_id INTEGER NOT NULL REFERENCES classes(id),
         start_date TEXT NOT NULL,
@@ -79,13 +88,13 @@ const migrations = [
         created_at TEXT NOT NULL
       );
 
-      CREATE TABLE fee_structures (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS fee_structures (
+        id SERIAL PRIMARY KEY,
         scope TEXT NOT NULL,
         class_id INTEGER REFERENCES classes(id),
         student_id INTEGER REFERENCES students(id),
         method TEXT NOT NULL,
-        amount_paisa INTEGER NOT NULL,
+        amount_paisa BIGINT NOT NULL,
         effective_from TEXT NOT NULL,
         effective_to TEXT,
         note TEXT,
@@ -94,8 +103,8 @@ const migrations = [
         updated_at TEXT NOT NULL
       );
 
-      CREATE TABLE scheduled_class_dates (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS scheduled_class_dates (
+        id SERIAL PRIMARY KEY,
         class_id INTEGER NOT NULL REFERENCES classes(id),
         date TEXT NOT NULL,
         label TEXT,
@@ -104,25 +113,25 @@ const migrations = [
         UNIQUE (class_id, date)
       );
 
-      CREATE TABLE fee_obligations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS fee_obligations (
+        id SERIAL PRIMARY KEY,
         student_id INTEGER NOT NULL REFERENCES students(id),
         class_id INTEGER NOT NULL REFERENCES classes(id),
         period TEXT NOT NULL,
         method TEXT NOT NULL,
-        amount_due_paisa INTEGER NOT NULL,
+        amount_due_paisa BIGINT NOT NULL,
         detail TEXT,
         generated_at TEXT NOT NULL,
         UNIQUE (student_id, period)
       );
 
-      CREATE TABLE payments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS payments (
+        id SERIAL PRIMARY KEY,
         transaction_no TEXT NOT NULL UNIQUE,
         student_id INTEGER NOT NULL REFERENCES students(id),
         class_id INTEGER NOT NULL REFERENCES classes(id),
         payment_date TEXT NOT NULL,
-        amount_paisa INTEGER NOT NULL CHECK (amount_paisa > 0),
+        amount_paisa BIGINT NOT NULL CHECK (amount_paisa > 0),
         method TEXT NOT NULL,
         reference TEXT,
         remarks TEXT,
@@ -134,16 +143,16 @@ const migrations = [
         replaces_payment_id INTEGER REFERENCES payments(id)
       );
 
-      CREATE TABLE payment_reversals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS payment_reversals (
+        id SERIAL PRIMARY KEY,
         payment_id INTEGER NOT NULL UNIQUE REFERENCES payments(id),
         reason TEXT NOT NULL,
         reversed_by INTEGER NOT NULL REFERENCES users(id),
         created_at TEXT NOT NULL
       );
 
-      CREATE TABLE payment_corrections (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS payment_corrections (
+        id SERIAL PRIMARY KEY,
         original_payment_id INTEGER NOT NULL REFERENCES payments(id),
         replacement_payment_id INTEGER NOT NULL REFERENCES payments(id),
         reason TEXT NOT NULL,
@@ -151,8 +160,8 @@ const migrations = [
         created_at TEXT NOT NULL
       );
 
-      CREATE TABLE receipts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS receipts (
+        id SERIAL PRIMARY KEY,
         receipt_no TEXT NOT NULL UNIQUE,
         payment_id INTEGER NOT NULL UNIQUE REFERENCES payments(id),
         snapshot TEXT NOT NULL,
@@ -160,8 +169,8 @@ const migrations = [
         created_at TEXT NOT NULL
       );
 
-      CREATE TABLE audit_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
         user_id INTEGER,
         user_name TEXT,
         action TEXT NOT NULL,
@@ -173,36 +182,36 @@ const migrations = [
         created_at TEXT NOT NULL
       );
 
-      CREATE TABLE system_settings (
+      CREATE TABLE IF NOT EXISTS system_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         updated_by INTEGER
       );
 
-      CREATE TABLE counters (
+      CREATE TABLE IF NOT EXISTS counters (
         name TEXT PRIMARY KEY,
         value INTEGER NOT NULL
       );
 
-      CREATE INDEX idx_students_class ON students(class_id, status);
-      CREATE INDEX idx_students_name ON students(name);
-      CREATE INDEX idx_students_father ON students(father_name);
-      CREATE INDEX idx_history_student ON student_class_history(student_id, start_date);
-      CREATE INDEX idx_history_class ON student_class_history(class_id, start_date);
-      CREATE INDEX idx_obligations_student ON fee_obligations(student_id, period);
-      CREATE INDEX idx_obligations_period ON fee_obligations(period, class_id);
-      CREATE INDEX idx_payments_student ON payments(student_id, payment_date);
-      CREATE INDEX idx_payments_date ON payments(payment_date, status);
-      CREATE INDEX idx_payments_class_date ON payments(class_id, payment_date);
-      CREATE INDEX idx_payments_created ON payments(created_at);
-      CREATE INDEX idx_payments_method ON payments(method);
-      CREATE INDEX idx_fee_structures_class ON fee_structures(class_id, effective_from);
-      CREATE INDEX idx_fee_structures_student ON fee_structures(student_id, effective_from);
-      CREATE INDEX idx_scheduled_class ON scheduled_class_dates(class_id, date);
-      CREATE INDEX idx_audit_created ON audit_logs(created_at);
-      CREATE INDEX idx_audit_entity ON audit_logs(entity_type, entity_id);
-      CREATE INDEX idx_receipts_no ON receipts(receipt_no);
+      CREATE INDEX IF NOT EXISTS idx_students_class ON students(class_id, status);
+      CREATE INDEX IF NOT EXISTS idx_students_name ON students(name);
+      CREATE INDEX IF NOT EXISTS idx_students_father ON students(father_name);
+      CREATE INDEX IF NOT EXISTS idx_history_student ON student_class_history(student_id, start_date);
+      CREATE INDEX IF NOT EXISTS idx_history_class ON student_class_history(class_id, start_date);
+      CREATE INDEX IF NOT EXISTS idx_obligations_student ON fee_obligations(student_id, period);
+      CREATE INDEX IF NOT EXISTS idx_obligations_period ON fee_obligations(period, class_id);
+      CREATE INDEX IF NOT EXISTS idx_payments_student ON payments(student_id, payment_date);
+      CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date, status);
+      CREATE INDEX IF NOT EXISTS idx_payments_class_date ON payments(class_id, payment_date);
+      CREATE INDEX IF NOT EXISTS idx_payments_created ON payments(created_at);
+      CREATE INDEX IF NOT EXISTS idx_payments_method ON payments(method);
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_class ON fee_structures(class_id, effective_from);
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_student ON fee_structures(student_id, effective_from);
+      CREATE INDEX IF NOT EXISTS idx_scheduled_class ON scheduled_class_dates(class_id, date);
+      CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+      CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);
+      CREATE INDEX IF NOT EXISTS idx_receipts_no ON receipts(receipt_no);
     `,
   },
   {
@@ -212,9 +221,9 @@ const migrations = [
        * Academic sessions, student enrollments, promotions and fee components
        * ====================================================================== */
 
-      CREATE TABLE academic_sessions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      CREATE TABLE IF NOT EXISTS academic_sessions (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
         start_date TEXT NOT NULL,
         end_date TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'planned',
@@ -225,34 +234,37 @@ const migrations = [
         closed_at TEXT,
         closed_by INTEGER REFERENCES users(id)
       );
-      CREATE UNIQUE INDEX idx_sessions_current ON academic_sessions(is_current) WHERE is_current = 1;
-      CREATE INDEX idx_sessions_dates ON academic_sessions(start_date, end_date);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_name_lower
+        ON academic_sessions (LOWER(name));
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_current
+        ON academic_sessions(is_current) WHERE is_current = 1;
+      CREATE INDEX IF NOT EXISTS idx_sessions_dates ON academic_sessions(start_date, end_date);
 
-      ALTER TABLE classes ADD COLUMN next_class_id INTEGER REFERENCES classes(id);
-      ALTER TABLE classes ADD COLUMN is_final INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE classes ADD COLUMN IF NOT EXISTS next_class_id INTEGER REFERENCES classes(id);
+      ALTER TABLE classes ADD COLUMN IF NOT EXISTS is_final INTEGER NOT NULL DEFAULT 0;
 
-      ALTER TABLE students ADD COLUMN transport_fee_paisa INTEGER;
-      ALTER TABLE students ADD COLUMN transport_enabled INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS transport_fee_paisa BIGINT;
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS transport_enabled INTEGER NOT NULL DEFAULT 0;
 
-      ALTER TABLE fee_structures ADD COLUMN category TEXT NOT NULL DEFAULT 'tuition';
-      ALTER TABLE fee_structures ADD COLUMN discount_paisa INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE fee_structures ADD COLUMN is_exempt INTEGER NOT NULL DEFAULT 0;
-      CREATE INDEX idx_fee_structures_category
+      ALTER TABLE fee_structures ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'tuition';
+      ALTER TABLE fee_structures ADD COLUMN IF NOT EXISTS discount_paisa BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE fee_structures ADD COLUMN IF NOT EXISTS is_exempt INTEGER NOT NULL DEFAULT 0;
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_category
         ON fee_structures(category, scope, class_id, student_id, effective_from);
 
-      ALTER TABLE fee_obligations ADD COLUMN session_id INTEGER REFERENCES academic_sessions(id);
-      ALTER TABLE fee_obligations ADD COLUMN tuition_paisa INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE fee_obligations ADD COLUMN transport_paisa INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE fee_obligations ADD COLUMN other_paisa INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE fee_obligations ADD COLUMN discount_paisa INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE fee_obligations ADD COLUMN proration TEXT;
-      CREATE INDEX idx_obligations_session ON fee_obligations(session_id, period);
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS session_id INTEGER REFERENCES academic_sessions(id);
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS tuition_paisa BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS transport_paisa BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS other_paisa BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS discount_paisa BIGINT NOT NULL DEFAULT 0;
+      ALTER TABLE fee_obligations ADD COLUMN IF NOT EXISTS proration TEXT;
+      CREATE INDEX IF NOT EXISTS idx_obligations_session ON fee_obligations(session_id, period);
 
-      ALTER TABLE payments ADD COLUMN session_id INTEGER REFERENCES academic_sessions(id);
-      CREATE INDEX idx_payments_session ON payments(session_id, payment_date);
+      ALTER TABLE payments ADD COLUMN IF NOT EXISTS session_id INTEGER REFERENCES academic_sessions(id);
+      CREATE INDEX IF NOT EXISTS idx_payments_session ON payments(session_id, payment_date);
 
-      CREATE TABLE student_enrollments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS student_enrollments (
+        id SERIAL PRIMARY KEY,
         student_id INTEGER NOT NULL REFERENCES students(id),
         session_id INTEGER NOT NULL REFERENCES academic_sessions(id),
         class_id INTEGER NOT NULL REFERENCES classes(id),
@@ -264,11 +276,11 @@ const migrations = [
         updated_at TEXT NOT NULL,
         UNIQUE (student_id, session_id)
       );
-      CREATE INDEX idx_enrollments_session ON student_enrollments(session_id, class_id, status);
-      CREATE INDEX idx_enrollments_student ON student_enrollments(student_id);
+      CREATE INDEX IF NOT EXISTS idx_enrollments_session ON student_enrollments(session_id, class_id, status);
+      CREATE INDEX IF NOT EXISTS idx_enrollments_student ON student_enrollments(student_id);
 
-      CREATE TABLE promotion_batches (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS promotion_batches (
+        id SERIAL PRIMARY KEY,
         from_session_id INTEGER NOT NULL REFERENCES academic_sessions(id),
         to_session_id INTEGER NOT NULL REFERENCES academic_sessions(id),
         status TEXT NOT NULL DEFAULT 'applied',
@@ -280,10 +292,10 @@ const migrations = [
         reverted_by INTEGER REFERENCES users(id),
         reverted_at TEXT
       );
-      CREATE INDEX idx_promotion_batches ON promotion_batches(from_session_id, to_session_id);
+      CREATE INDEX IF NOT EXISTS idx_promotion_batches ON promotion_batches(from_session_id, to_session_id);
 
-      CREATE TABLE promotion_records (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS promotion_records (
+        id SERIAL PRIMARY KEY,
         batch_id INTEGER NOT NULL REFERENCES promotion_batches(id),
         student_id INTEGER NOT NULL REFERENCES students(id),
         from_session_id INTEGER NOT NULL REFERENCES academic_sessions(id),
@@ -299,22 +311,22 @@ const migrations = [
         reverted_at TEXT,
         UNIQUE (batch_id, student_id)
       );
-      CREATE UNIQUE INDEX idx_promotion_unique
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_promotion_unique
         ON promotion_records(student_id, to_session_id) WHERE status = 'applied';
-      CREATE INDEX idx_promotion_student ON promotion_records(student_id, from_session_id);
+      CREATE INDEX IF NOT EXISTS idx_promotion_student ON promotion_records(student_id, from_session_id);
 
-      CREATE TABLE fee_generation_runs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+      CREATE TABLE IF NOT EXISTS fee_generation_runs (
+        id SERIAL PRIMARY KEY,
         period TEXT NOT NULL,
         session_id INTEGER REFERENCES academic_sessions(id),
         students_count INTEGER NOT NULL DEFAULT 0,
         obligations_count INTEGER NOT NULL DEFAULT 0,
-        total_paisa INTEGER NOT NULL DEFAULT 0,
+        total_paisa BIGINT NOT NULL DEFAULT 0,
         generated_by INTEGER REFERENCES users(id),
         created_at TEXT NOT NULL,
         notes TEXT
       );
-      CREATE INDEX idx_generation_period ON fee_generation_runs(period);
+      CREATE INDEX IF NOT EXISTS idx_generation_period ON fee_generation_runs(period);
 
       /* ------------------------------------------------------------------
        * Backfill for databases that already contain data.
@@ -324,10 +336,12 @@ const migrations = [
       INSERT INTO academic_sessions
         (name, start_date, end_date, status, is_current, notes, created_at, updated_at)
       SELECT
-        'Session ' || strftime('%Y', 'now'),
-        strftime('%Y', 'now') || '-01-01',
-        (CAST(strftime('%Y', 'now') AS INTEGER) + 1) || '-12-31',
-        'active', 1, 'Created automatically during upgrade', datetime('now'), datetime('now')
+        'Session ' || to_char(CURRENT_DATE, 'YYYY'),
+        to_char(CURRENT_DATE, 'YYYY') || '-01-01',
+        to_char(CURRENT_DATE, 'YYYY') || '-12-31',
+        'active', 1, 'Created automatically during upgrade',
+        to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       WHERE NOT EXISTS (SELECT 1 FROM academic_sessions);
 
       UPDATE classes SET is_final = 0;
@@ -340,7 +354,7 @@ const migrations = [
       );
       UPDATE classes SET is_final = 1 WHERE next_class_id IS NULL;
 
-      INSERT OR IGNORE INTO student_enrollments
+      INSERT INTO student_enrollments
         (student_id, session_id, class_id, status, enrolled_on, created_at, updated_at)
       SELECT
         s.id,
@@ -348,11 +362,12 @@ const migrations = [
         s.class_id,
         CASE WHEN s.status = 'active' THEN 'enrolled' ELSE 'completed' END,
         s.admission_date,
-        datetime('now'),
-        datetime('now')
+        to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       FROM students s
       WHERE s.class_id IS NOT NULL
-        AND (SELECT id FROM academic_sessions WHERE is_current = 1 LIMIT 1) IS NOT NULL;
+        AND (SELECT id FROM academic_sessions WHERE is_current = 1 LIMIT 1) IS NOT NULL
+      ON CONFLICT (student_id, session_id) DO NOTHING;
 
       UPDATE fee_obligations SET
         session_id = COALESCE(
@@ -375,29 +390,33 @@ const migrations = [
         )
       WHERE session_id IS NULL;
 
-      UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'sessions.view')
+      UPDATE roles
+      SET permissions = (permissions::jsonb || to_jsonb('sessions.view'::text))::text
       WHERE name IN ('accountant', 'viewer', 'admin')
-        AND NOT EXISTS (SELECT 1 FROM json_each(roles.permissions) WHERE value = 'sessions.view');
-      UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'sessions.manage')
+        AND NOT (permissions::jsonb ? 'sessions.view');
+      UPDATE roles
+      SET permissions = (permissions::jsonb || to_jsonb('sessions.manage'::text))::text
       WHERE name = 'admin'
-        AND NOT EXISTS (SELECT 1 FROM json_each(roles.permissions) WHERE value = 'sessions.manage');
-      UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'promotions.manage')
+        AND NOT (permissions::jsonb ? 'sessions.manage');
+      UPDATE roles
+      SET permissions = (permissions::jsonb || to_jsonb('promotions.manage'::text))::text
       WHERE name = 'admin'
-        AND NOT EXISTS (SELECT 1 FROM json_each(roles.permissions) WHERE value = 'promotions.manage');
-      UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'fees.generate')
+        AND NOT (permissions::jsonb ? 'promotions.manage');
+      UPDATE roles
+      SET permissions = (permissions::jsonb || to_jsonb('fees.generate'::text))::text
       WHERE name IN ('accountant', 'admin')
-        AND NOT EXISTS (SELECT 1 FROM json_each(roles.permissions) WHERE value = 'fees.generate');
+        AND NOT (permissions::jsonb ? 'fees.generate');
     `,
   },
   {
     version: 3,
     sql: `
       CREATE INDEX IF NOT EXISTS idx_students_name_nocase
-        ON students(name COLLATE NOCASE);
+        ON students(LOWER(name));
       CREATE INDEX IF NOT EXISTS idx_students_father_nocase
-        ON students(father_name COLLATE NOCASE);
+        ON students(LOWER(father_name));
       CREATE INDEX IF NOT EXISTS idx_students_reg_nocase
-        ON students(registration_no COLLATE NOCASE);
+        ON students(LOWER(registration_no));
       CREATE INDEX IF NOT EXISTS idx_payments_entered_by
         ON payments(entered_by, payment_date);
       CREATE INDEX IF NOT EXISTS idx_payments_class_status_date
@@ -406,25 +425,27 @@ const migrations = [
   },
 ];
 
-export function migrate(db) {
-  db.exec(`
+export async function migrate(db) {
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
       applied_at TEXT NOT NULL
     );
   `);
-  const applied = new Set(
-    db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version),
-  );
   for (const migration of migrations) {
-    if (applied.has(migration.version)) continue;
-    const run = db.transaction(() => {
-      db.exec(migration.sql);
-      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(
-        migration.version,
-        nowIso(),
+    await db.transaction(async (tx) => {
+      // Serialize migrations across cold-starting/serverless instances.
+      await tx.exec('SELECT pg_advisory_xact_lock(918273645)');
+      const already = await tx.get(
+        'SELECT 1 AS applied FROM schema_migrations WHERE version = $1',
+        [migration.version],
+      );
+      if (already) return;
+      await tx.exec(migration.sql);
+      await tx.run(
+        'INSERT INTO schema_migrations (version, applied_at) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [migration.version, nowIso()],
       );
     });
-    run();
   }
 }

@@ -46,37 +46,36 @@ const structureSchema = z.object({
   note: z.string().trim().max(300).optional().nullable(),
 });
 
-function validateTarget(db, data) {
+async function validateTarget(db, data) {
   if (data.scope === 'class') {
     if (!data.classId) {
       throw new HttpError(422, 'CLASS_REQUIRED', 'Select a class for a class-level fee structure.');
     }
-    const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(data.classId);
+    const klass = await db.get('SELECT * FROM classes WHERE id = $1', [data.classId]);
     if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
   } else {
     if (!data.studentId) {
       throw new HttpError(422, 'STUDENT_REQUIRED', 'Select a student for a student-level fee structure.');
     }
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(data.studentId);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [data.studentId]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
   }
 }
 
-function markStaleFor(db, row) {
-  if (row.scope === 'class' && row.class_id) markClassObligationsStale(db, row.class_id);
-  if (row.scope === 'student' && row.student_id) markStudentObligationsStale(db, row.student_id);
+async function markStaleFor(db, row) {
+  if (row.scope === 'class' && row.class_id) await markClassObligationsStale(db, row.class_id);
+  if (row.scope === 'student' && row.student_id) await markStudentObligationsStale(db, row.student_id);
 }
 
-function structureRow(db, id) {
-  return db
-    .prepare(
-      `SELECT fs.*, c.name AS class_name, s.name AS student_name, s.registration_no
-       FROM fee_structures fs
-       LEFT JOIN classes c ON c.id = fs.class_id
-       LEFT JOIN students s ON s.id = fs.student_id
-       WHERE fs.id = ?`,
-    )
-    .get(id);
+async function structureRow(db, id) {
+  return db.get(
+    `SELECT fs.*, c.name AS class_name, s.name AS student_name, s.registration_no
+     FROM fee_structures fs
+     LEFT JOIN classes c ON c.id = fs.class_id
+     LEFT JOIN students s ON s.id = fs.student_id
+     WHERE fs.id = $1`,
+    [id],
+  );
 }
 
 router.get(
@@ -86,50 +85,42 @@ router.get(
     const db = getDb();
     const where = [];
     const params = [];
-    if (req.query.classId) {
-      where.push('fs.class_id = ?');
-      params.push(Number(req.query.classId));
-    }
-    if (req.query.studentId) {
-      where.push('fs.student_id = ?');
-      params.push(Number(req.query.studentId));
-    }
-    if (req.query.scope) {
-      where.push('fs.scope = ?');
-      params.push(String(req.query.scope));
-    }
-    if (req.query.category) {
-      where.push('fs.category = ?');
-      params.push(String(req.query.category));
-    }
-    const rows = db
-      .prepare(
+    const ph = (value) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    if (req.query.classId) where.push(`fs.class_id = ${ph(Number(req.query.classId))}`);
+    if (req.query.studentId) where.push(`fs.student_id = ${ph(Number(req.query.studentId))}`);
+    if (req.query.scope) where.push(`fs.scope = ${ph(String(req.query.scope))}`);
+    if (req.query.category) where.push(`fs.category = ${ph(String(req.query.category))}`);
+    const rows = (
+      await db.all(
         `SELECT fs.*, c.name AS class_name, s.name AS student_name, s.registration_no
          FROM fee_structures fs
          LEFT JOIN classes c ON c.id = fs.class_id
          LEFT JOIN students s ON s.id = fs.student_id
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
          ORDER BY fs.effective_from DESC, fs.id DESC`,
+        params,
       )
-      .all(...params)
-      .map((r) => ({
-        id: r.id,
-        scope: r.scope,
-        classId: r.class_id,
-        className: r.class_name,
-        studentId: r.student_id,
-        studentName: r.student_name,
-        registrationNo: r.registration_no,
-        category: r.category ?? 'tuition',
-        method: r.method,
-        amountPaisa: r.amount_paisa,
-        discountPaisa: r.discount_paisa ?? 0,
-        isExempt: Boolean(r.is_exempt),
-        effectiveFrom: r.effective_from,
-        effectiveTo: r.effective_to,
-        note: r.note,
-        createdAt: r.created_at,
-      }));
+    ).map((r) => ({
+      id: r.id,
+      scope: r.scope,
+      classId: r.class_id,
+      className: r.class_name,
+      studentId: r.student_id,
+      studentName: r.student_name,
+      registrationNo: r.registration_no,
+      category: r.category ?? 'tuition',
+      method: r.method,
+      amountPaisa: r.amount_paisa,
+      discountPaisa: r.discount_paisa ?? 0,
+      isExempt: Boolean(r.is_exempt),
+      effectiveFrom: r.effective_from,
+      effectiveTo: r.effective_to,
+      note: r.note,
+      createdAt: r.created_at,
+    }));
     res.json({ rows });
   }),
 );
@@ -140,7 +131,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(structureSchema, req.body);
-    validateTarget(db, data);
+    await validateTarget(db, data);
     const category = data.category || 'tuition';
     const isExempt = Boolean(data.isExempt);
     const amountPaisa = parseMoneyToPaisa(data.amount);
@@ -155,14 +146,13 @@ router.post(
       throw new HttpError(422, 'INVALID_RANGE', 'Effective-to month cannot be before effective-from.');
     }
     const ts = nowIso();
-    const result = db
-      .prepare(
-        `INSERT INTO fee_structures
-          (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
-           effective_from, effective_to, note, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const result = await db.run(
+      `INSERT INTO fee_structures
+        (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
+         effective_from, effective_to, note, created_by, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       RETURNING id`,
+      [
         data.scope,
         data.scope === 'class' ? data.classId : null,
         data.scope === 'student' ? data.studentId : null,
@@ -177,10 +167,11 @@ router.post(
         req.user.id,
         ts,
         ts,
-      );
+      ],
+    );
     const id = Number(result.lastInsertRowid);
-    markStaleFor(db, { scope: data.scope, class_id: data.classId, student_id: data.studentId });
-    writeAudit(db, {
+    await markStaleFor(db, { scope: data.scope, class_id: data.classId, student_id: data.studentId });
+    await writeAudit(db, {
       user: req.user,
       action: 'fee_structure.create',
       entityType: 'fee_structure',
@@ -198,7 +189,7 @@ router.post(
         effectiveTo: data.effectiveTo || null,
       },
     });
-    res.status(201).json(structureRow(db, id));
+    res.status(201).json(await structureRow(db, id));
   }),
 );
 
@@ -208,7 +199,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = db.prepare('SELECT * FROM fee_structures WHERE id = ?').get(id);
+    const old = await db.get('SELECT * FROM fee_structures WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Fee structure not found.');
     const data = validate(structureSchema.partial(), req.body);
     const merged = {
@@ -229,7 +220,7 @@ router.put(
     };
     if (merged.scope === 'class') merged.studentId = null;
     if (merged.scope === 'student') merged.classId = null;
-    validateTarget(db, merged);
+    await validateTarget(db, merged);
     const amountPaisa = parseMoneyToPaisa(merged.amount);
     const discountPaisa =
       merged.discount == null || merged.discount === '' ? 0 : parseMoneyToPaisa(merged.discount);
@@ -242,34 +233,35 @@ router.put(
     if (merged.effectiveTo && merged.effectiveTo < merged.effectiveFrom) {
       throw new HttpError(422, 'INVALID_RANGE', 'Effective-to month cannot be before effective-from.');
     }
-    db.prepare(
+    await db.run(
       `UPDATE fee_structures SET
-         scope = ?, class_id = ?, student_id = ?, category = ?, method = ?, amount_paisa = ?,
-         discount_paisa = ?, is_exempt = ?, effective_from = ?, effective_to = ?, note = ?,
-         updated_at = ?
-       WHERE id = ?`,
-    ).run(
-      merged.scope,
-      merged.classId || null,
-      merged.studentId || null,
-      merged.category,
-      merged.method,
-      amountPaisa,
-      discountPaisa,
-      merged.isExempt ? 1 : 0,
-      merged.effectiveFrom,
-      merged.effectiveTo || null,
-      merged.note || null,
-      nowIso(),
-      id,
+         scope = $1, class_id = $2, student_id = $3, category = $4, method = $5, amount_paisa = $6,
+         discount_paisa = $7, is_exempt = $8, effective_from = $9, effective_to = $10, note = $11,
+         updated_at = $12
+       WHERE id = $13`,
+      [
+        merged.scope,
+        merged.classId || null,
+        merged.studentId || null,
+        merged.category,
+        merged.method,
+        amountPaisa,
+        discountPaisa,
+        merged.isExempt ? 1 : 0,
+        merged.effectiveFrom,
+        merged.effectiveTo || null,
+        merged.note || null,
+        nowIso(),
+        id,
+      ],
     );
-    markStaleFor(db, { scope: old.scope, class_id: old.class_id, student_id: old.student_id });
-    markStaleFor(db, {
+    await markStaleFor(db, { scope: old.scope, class_id: old.class_id, student_id: old.student_id });
+    await markStaleFor(db, {
       scope: merged.scope,
       class_id: merged.classId,
       student_id: merged.studentId,
     });
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'fee_structure.update',
       entityType: 'fee_structure',
@@ -299,7 +291,7 @@ router.put(
         effectiveTo: merged.effectiveTo,
       },
     });
-    res.json(structureRow(db, id));
+    res.json(await structureRow(db, id));
   }),
 );
 
@@ -309,11 +301,11 @@ router.delete(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = db.prepare('SELECT * FROM fee_structures WHERE id = ?').get(id);
+    const old = await db.get('SELECT * FROM fee_structures WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Fee structure not found.');
-    db.prepare('DELETE FROM fee_structures WHERE id = ?').run(id);
-    markStaleFor(db, { scope: old.scope, class_id: old.class_id, student_id: old.student_id });
-    writeAudit(db, {
+    await db.run('DELETE FROM fee_structures WHERE id = $1', [id]);
+    await markStaleFor(db, { scope: old.scope, class_id: old.class_id, student_id: old.student_id });
+    await writeAudit(db, {
       user: req.user,
       action: 'fee_structure.delete',
       entityType: 'fee_structure',
@@ -342,20 +334,19 @@ router.get(
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month.');
     }
-    const where = ['date BETWEEN ? AND ?'];
+    const where = ['date BETWEEN $1 AND $2'];
     const params = [monthStart(month), monthEnd(month)];
     if (req.query.classId) {
-      where.push('class_id = ?');
       params.push(Number(req.query.classId));
+      where.push(`class_id = $${params.length}`);
     }
-    const rows = db
-      .prepare(
-        `SELECT scd.*, c.name AS class_name FROM scheduled_class_dates scd
-         JOIN classes c ON c.id = scd.class_id
-         WHERE ${where.join(' AND ')}
-         ORDER BY date ASC`,
-      )
-      .all(...params);
+    const rows = await db.all(
+      `SELECT scd.*, c.name AS class_name FROM scheduled_class_dates scd
+       JOIN classes c ON c.id = scd.class_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY date ASC`,
+      params,
+    );
     res.json({
       month,
       rows: rows.map((r) => ({
@@ -384,30 +375,30 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(classDaysSchema, req.body);
-    const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(data.classId);
+    const klass = await db.get('SELECT * FROM classes WHERE id = $1', [data.classId]);
     if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
-    const insert = db.prepare(
-      `INSERT OR IGNORE INTO scheduled_class_dates (class_id, date, label, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
     const ts = nowIso();
-    const tx = db.transaction(() => {
-      let added = 0;
+    const added = await db.transaction(async (tx) => {
+      let count = 0;
       for (const date of [...new Set(data.dates)].sort()) {
-        const result = insert.run(data.classId, date, data.label || null, req.user.id, ts);
-        added += result.changes;
+        const result = await tx.run(
+          `INSERT INTO scheduled_class_dates (class_id, date, label, created_by, created_at)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (class_id, date) DO NOTHING`,
+          [data.classId, date, data.label || null, req.user.id, ts],
+        );
+        count += result.rowCount;
       }
-      markClassObligationsStale(db, data.classId);
-      writeAudit(db, {
+      await markClassObligationsStale(tx, data.classId);
+      await writeAudit(tx, {
         user: req.user,
         action: 'class_days.create',
         entityType: 'class',
         entityId: data.classId,
-        newValues: { dates: data.dates, label: data.label || null, added },
+        newValues: { dates: data.dates, label: data.label || null, added: count },
       });
-      return added;
+      return count;
     });
-    const added = tx();
     res.status(201).json({ ok: true, added });
   }),
 );
@@ -418,11 +409,11 @@ router.delete(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const row = db.prepare('SELECT * FROM scheduled_class_dates WHERE id = ?').get(id);
+    const row = await db.get('SELECT * FROM scheduled_class_dates WHERE id = $1', [id]);
     if (!row) throw new HttpError(404, 'CLASS_DAY_NOT_FOUND', 'Class day not found.');
-    db.prepare('DELETE FROM scheduled_class_dates WHERE id = ?').run(id);
-    markClassObligationsStale(db, row.class_id);
-    writeAudit(db, {
+    await db.run('DELETE FROM scheduled_class_dates WHERE id = $1', [id]);
+    await markClassObligationsStale(db, row.class_id);
+    await writeAudit(db, {
       user: req.user,
       action: 'class_days.delete',
       entityType: 'class',
@@ -442,39 +433,38 @@ router.get(
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month.');
     }
-    const report = buildMonthlyReport(db, { month });
-    const classStructures = db
-      .prepare(
-        `SELECT fs.* FROM fee_structures fs
-         WHERE fs.scope = 'class' AND fs.category = 'tuition' AND fs.effective_from <= ?
-           AND (fs.effective_to IS NULL OR fs.effective_to >= ?)
-         ORDER BY fs.effective_from DESC, fs.id DESC`,
-      )
-      .all(month, month);
+    const report = await buildMonthlyReport(db, { month });
+    const classStructures = await db.all(
+      `SELECT fs.* FROM fee_structures fs
+       WHERE fs.scope = 'class' AND fs.category = 'tuition' AND fs.effective_from <= $1
+         AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
+       ORDER BY fs.effective_from DESC, fs.id DESC`,
+      [month, month],
+    );
     const structureByClass = new Map();
     for (const s of classStructures) {
       if (!structureByClass.has(s.class_id)) structureByClass.set(s.class_id, s);
     }
     const overrides = new Map(
-      db
-        .prepare(
+      (
+        await db.all(
           `SELECT s.class_id, COUNT(*) AS c FROM fee_structures fs
            JOIN students s ON s.id = fs.student_id
-           WHERE fs.scope = 'student' AND fs.effective_from <= ?
-             AND (fs.effective_to IS NULL OR fs.effective_to >= ?)
+           WHERE fs.scope = 'student' AND fs.effective_from <= $1
+             AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
            GROUP BY s.class_id`,
+          [month, month],
         )
-        .all(month, month)
-        .map((r) => [r.class_id, r.c]),
+      ).map((r) => [r.class_id, r.c]),
     );
     const dayCounts = new Map(
-      db
-        .prepare(
+      (
+        await db.all(
           `SELECT class_id, COUNT(*) AS c FROM scheduled_class_dates
-           WHERE date BETWEEN ? AND ? GROUP BY class_id`,
+           WHERE date BETWEEN $1 AND $2 GROUP BY class_id`,
+          [monthStart(month), monthEnd(month)],
         )
-        .all(monthStart(month), monthEnd(month))
-        .map((r) => [r.class_id, r.c]),
+      ).map((r) => [r.class_id, r.c]),
     );
     const classes = report.classSummary.map((cs) => {
       const structure = structureByClass.get(cs.classId);
@@ -519,10 +509,10 @@ router.get(
     }
     let student;
     if (studentId) {
-      student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+      student = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
       if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     } else {
-      const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(classId);
+      const klass = await db.get('SELECT * FROM classes WHERE id = $1', [classId]);
       if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
       student = {
         id: -1,
@@ -536,7 +526,7 @@ router.get(
         status_date: null,
       };
     }
-    const components = feeComponentsFor(db, student, classId || student.class_id, period);
+    const components = await feeComponentsFor(db, student, classId || student.class_id, period);
     res.json({ period, components });
   }),
 );
@@ -553,8 +543,8 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(generateSchema, req.body);
-    if (data.rebuild) markAllObligationsStale(db);
-    const result = generateMonthlyObligations(db, {
+    if (data.rebuild) await markAllObligationsStale(db);
+    const result = await generateMonthlyObligations(db, {
       period: data.period,
       user: req.user,
       notes: data.notes,
@@ -568,27 +558,26 @@ router.get(
   requirePermission('fees.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const rows = db
-      .prepare(
+    const rows = (
+      await db.all(
         `SELECT g.*, s.name AS session_name, u.full_name AS generated_by_name
          FROM fee_generation_runs g
          LEFT JOIN academic_sessions s ON s.id = g.session_id
          LEFT JOIN users u ON u.id = g.generated_by
          ORDER BY g.created_at DESC, g.id DESC LIMIT 50`,
       )
-      .all()
-      .map((r) => ({
-        id: r.id,
-        period: r.period,
-        sessionId: r.session_id,
-        sessionName: r.session_name,
-        students: r.students_count,
-        obligations: r.obligations_count,
-        totalPaisa: r.total_paisa,
-        generatedByName: r.generated_by_name,
-        createdAt: r.created_at,
-        notes: r.notes,
-      }));
+    ).map((r) => ({
+      id: r.id,
+      period: r.period,
+      sessionId: r.session_id,
+      sessionName: r.session_name,
+      students: r.students_count,
+      obligations: r.obligations_count,
+      totalPaisa: r.total_paisa,
+      generatedByName: r.generated_by_name,
+      createdAt: r.created_at,
+      notes: r.notes,
+    }));
     res.json({ rows });
   }),
 );

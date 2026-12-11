@@ -19,23 +19,22 @@ import {
 
 const router = express.Router();
 
-function activeAdminCount(db, excludeId = null) {
-  return db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM users u JOIN roles r ON r.id = u.role_id
-       WHERE r.name = 'admin' AND u.active = 1 AND (? IS NULL OR u.id != ?)`,
-    )
-    .get(excludeId, excludeId).c;
+async function activeAdminCount(db, excludeId = null) {
+  const row = await db.get(
+    `SELECT COUNT(*) AS c FROM users u JOIN roles r ON r.id = u.role_id
+     WHERE r.name = 'admin' AND u.active = 1 AND ($1::int IS NULL OR u.id != $1)`,
+    [excludeId],
+  );
+  return row.c;
 }
 
-function userRow(db, id) {
-  const row = db
-    .prepare(
-      `SELECT u.id, u.username, u.full_name, u.role_id, u.active, u.created_at,
-              u.updated_at, u.last_login_at, r.name AS role_name, r.label AS role_label
-       FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`,
-    )
-    .get(id);
+async function userRow(db, id) {
+  const row = await db.get(
+    `SELECT u.id, u.username, u.full_name, u.role_id, u.active, u.created_at,
+            u.updated_at, u.last_login_at, r.name AS role_name, r.label AS role_label
+     FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
+    [id],
+  );
   if (!row) return null;
   return {
     id: row.id,
@@ -62,25 +61,24 @@ router.get(
 router.get(
   '/roles',
   requirePermission('users.manage'),
-  (req, res) => {
+  asyncHandler(async (req, res) => {
     const db = getDb();
-    const rows = db
-      .prepare(
+    const rows = (
+      await db.all(
         `SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id AND u.active = 1) AS user_count
          FROM roles r ORDER BY r.id`,
       )
-      .all()
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        label: r.label,
-        description: r.description,
-        permissions: r.name === 'admin' ? ALL_PERMISSION_KEYS : parsePermissions(r.permissions),
-        userCount: r.user_count,
-        immutable: r.name === 'admin',
-      }));
+    ).map((r) => ({
+      id: r.id,
+      name: r.name,
+      label: r.label,
+      description: r.description,
+      permissions: r.name === 'admin' ? ALL_PERMISSION_KEYS : parsePermissions(r.permissions),
+      userCount: r.user_count,
+      immutable: r.name === 'admin',
+    }));
     res.json({ roles: rows, permissions: ALL_PERMISSIONS });
-  },
+  }),
 );
 
 const rolePermissionsSchema = z.object({
@@ -98,7 +96,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(id);
+    const role = await db.get('SELECT * FROM roles WHERE id = $1', [id]);
     if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
     if (role.name === 'admin') {
       throw new HttpError(
@@ -109,11 +107,11 @@ router.put(
     }
     const data = validate(rolePermissionsSchema, req.body);
     const oldPermissions = parsePermissions(role.permissions);
-    db.prepare('UPDATE roles SET permissions = ? WHERE id = ?').run(
+    await db.run('UPDATE roles SET permissions = $1 WHERE id = $2', [
       JSON.stringify([...new Set(data.permissions)]),
       id,
-    );
-    writeAudit(db, {
+    ]);
+    await writeAudit(db, {
       user: req.user,
       action: 'role.update_permissions',
       entityType: 'role',
@@ -135,35 +133,36 @@ router.get(
     const where = [];
     const params = [];
     if (search) {
-      where.push('(u.username LIKE ? OR u.full_name LIKE ?)');
       const q = `%${search}%`;
       params.push(q, q);
+      where.push(`(u.username ILIKE $${params.length - 1} OR u.full_name ILIKE $${params.length})`);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = db
-      .prepare(
+    const total = (
+      await db.get(
         `SELECT COUNT(*) AS c FROM users u JOIN roles r ON r.id = u.role_id ${clause}`,
+        params,
       )
-      .get(...params).c;
-    const rows = db
-      .prepare(
+    ).c;
+    const rows = (
+      await db.all(
         `SELECT u.id, u.username, u.full_name, u.role_id, u.active, u.created_at,
                 u.updated_at, u.last_login_at, r.name AS role_name, r.label AS role_label
          FROM users u JOIN roles r ON r.id = u.role_id
-         ${clause} ORDER BY u.active DESC, u.full_name LIMIT ? OFFSET ?`,
+         ${clause} ORDER BY u.active DESC, u.full_name LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, pageSize, offset],
       )
-      .all(...params, pageSize, offset)
-      .map((u) => ({
-        id: u.id,
-        username: u.username,
-        fullName: u.full_name,
-        roleId: u.role_id,
-        role: u.role_name,
-        roleLabel: u.role_label,
-        active: Boolean(u.active),
-        createdAt: u.created_at,
-        lastLoginAt: u.last_login_at,
-      }));
+    ).map((u) => ({
+      id: u.id,
+      username: u.username,
+      fullName: u.full_name,
+      roleId: u.role_id,
+      role: u.role_name,
+      roleLabel: u.role_label,
+      active: Boolean(u.active),
+      createdAt: u.created_at,
+      lastLoginAt: u.last_login_at,
+    }));
     res.json({ rows, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
   }),
 );
@@ -187,21 +186,20 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(createUserSchema, req.body);
-    const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(data.roleId);
+    const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
     if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
-    const duplicate = db
-      .prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE')
-      .get(data.username);
+    const duplicate = await db.get('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [
+      data.username,
+    ]);
     if (duplicate) {
       throw new HttpError(409, 'USERNAME_EXISTS', 'This username is already taken.');
     }
     const ts = nowIso();
-    const result = db
-      .prepare(
-        `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const result = await db.run(
+      `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [
         data.username,
         data.fullName,
         hashPassword(data.password),
@@ -209,9 +207,10 @@ router.post(
         data.active === false ? 0 : 1,
         ts,
         ts,
-      );
+      ],
+    );
     const id = Number(result.lastInsertRowid);
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'user.create',
       entityType: 'user',
@@ -223,7 +222,7 @@ router.post(
         active: data.active !== false,
       },
     });
-    res.status(201).json(userRow(db, id));
+    res.status(201).json(await userRow(db, id));
   }),
 );
 
@@ -246,13 +245,13 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = userRow(db, id);
+    const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
     const data = validate(updateUserSchema, req.body);
     const newRoleId = data.roleId ?? old.roleId;
     const newActive = data.active === undefined ? old.active : data.active;
     if (data.roleId) {
-      const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(data.roleId);
+      const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
       if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
     }
     if (id === req.user.id && (!newActive || newRoleId !== old.roleId)) {
@@ -263,9 +262,9 @@ router.put(
       );
     }
     if (old.role === 'admin' && (newRoleId !== old.roleId || !newActive)) {
-      const role = db.prepare('SELECT name FROM roles WHERE id = ?').get(newRoleId);
+      const role = await db.get('SELECT name FROM roles WHERE id = $1', [newRoleId]);
       if (role?.name !== 'admin' || !newActive) {
-        if (activeAdminCount(db, id) === 0) {
+        if ((await activeAdminCount(db, id)) === 0) {
           throw new HttpError(
             422,
             'LAST_ADMIN',
@@ -275,28 +274,30 @@ router.put(
       }
     }
     if (data.username) {
-      const duplicate = db
-        .prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?')
-        .get(data.username, id);
+      const duplicate = await db.get(
+        'SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id != $2',
+        [data.username, id],
+      );
       if (duplicate) {
         throw new HttpError(409, 'USERNAME_EXISTS', 'This username is already taken.');
       }
     }
-    db.prepare(
-      `UPDATE users SET username = ?, full_name = ?, role_id = ?, active = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(
-      data.username ?? old.username,
-      data.fullName ?? old.fullName,
-      newRoleId,
-      newActive ? 1 : 0,
-      nowIso(),
-      id,
+    await db.run(
+      `UPDATE users SET username = $1, full_name = $2, role_id = $3, active = $4, updated_at = $5
+       WHERE id = $6`,
+      [
+        data.username ?? old.username,
+        data.fullName ?? old.fullName,
+        newRoleId,
+        newActive ? 1 : 0,
+        nowIso(),
+        id,
+      ],
     );
     if (!newActive) {
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+      await db.run('DELETE FROM sessions WHERE user_id = $1', [id]);
     }
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'user.update',
       entityType: 'user',
@@ -309,7 +310,7 @@ router.put(
         active: newActive,
       },
     });
-    res.json(userRow(db, id));
+    res.json(await userRow(db, id));
   }),
 );
 
@@ -319,17 +320,17 @@ router.delete(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = userRow(db, id);
+    const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
     if (id === req.user.id) {
       throw new HttpError(422, 'SELF_LOCKOUT', 'You cannot deactivate your own account.');
     }
-    if (old.role === 'admin' && activeAdminCount(db, id) === 0) {
+    if (old.role === 'admin' && (await activeAdminCount(db, id)) === 0) {
       throw new HttpError(422, 'LAST_ADMIN', 'At least one active administrator account must remain.');
     }
-    db.prepare('UPDATE users SET active = 0, updated_at = ? WHERE id = ?').run(nowIso(), id);
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
-    writeAudit(db, {
+    await db.run('UPDATE users SET active = 0, updated_at = $1 WHERE id = $2', [nowIso(), id]);
+    await db.run('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await writeAudit(db, {
       user: req.user,
       action: 'user.deactivate',
       entityType: 'user',
@@ -352,18 +353,18 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = userRow(db, id);
+    const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
     const data = validate(resetPasswordSchema, req.body);
-    db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+    await db.run('UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3', [
       hashPassword(data.newPassword),
       nowIso(),
       id,
-    );
+    ]);
     if (id !== req.user.id) {
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+      await db.run('DELETE FROM sessions WHERE user_id = $1', [id]);
     }
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'user.reset_password',
       entityType: 'user',

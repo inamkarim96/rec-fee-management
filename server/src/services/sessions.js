@@ -20,38 +20,37 @@ import {
 
 export const SESSION_STATUSES = ['planned', 'active', 'closed'];
 
-export function sessionRow(db, id) {
-  return db.prepare('SELECT * FROM academic_sessions WHERE id = ?').get(Number(id)) ?? null;
+export async function sessionRow(db, id) {
+  return (await db.get('SELECT * FROM academic_sessions WHERE id = $1', [Number(id)])) ?? null;
 }
 
-export function requireSession(db, id) {
-  const row = sessionRow(db, id);
+export async function requireSession(db, id) {
+  const row = await sessionRow(db, id);
   if (!row) throw new HttpError(404, 'SESSION_NOT_FOUND', 'Academic session not found.');
   return row;
 }
 
-export function currentSession(db) {
-  return db.prepare('SELECT * FROM academic_sessions WHERE is_current = 1 LIMIT 1').get() ?? null;
+export async function currentSession(db) {
+  return (await db.get('SELECT * FROM academic_sessions WHERE is_current = 1 LIMIT 1')) ?? null;
 }
 
-export function sessionForDate(db, date) {
+export async function sessionForDate(db, date) {
   return (
-    db
-      .prepare(
-        `SELECT * FROM academic_sessions
-         WHERE start_date <= ? AND end_date >= ?
-         ORDER BY is_current DESC, start_date DESC LIMIT 1`,
-      )
-      .get(date, date) ?? null
+    (await db.get(
+      `SELECT * FROM academic_sessions
+       WHERE start_date <= $1 AND end_date >= $2
+       ORDER BY is_current DESC, start_date DESC LIMIT 1`,
+      [date, date],
+    )) ?? null
   );
 }
 
-export function sessionForPeriod(db, period) {
-  return sessionForDate(db, monthStart(period)) ?? currentSession(db);
+export async function sessionForPeriod(db, period) {
+  return (await sessionForDate(db, monthStart(period))) ?? (await currentSession(db));
 }
 
-export function sessionLabel(db, id) {
-  return sessionRow(db, id)?.name ?? null;
+export async function sessionLabel(db, id) {
+  return (await sessionRow(db, id))?.name ?? null;
 }
 
 export function serializeSession(row) {
@@ -71,20 +70,18 @@ export function serializeSession(row) {
   };
 }
 
-export function listSessions(db) {
-  const rows = db
-    .prepare(
-      `SELECT s.*,
-         (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id) AS enrolled_students,
-         (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id AND e.status = 'enrolled') AS active_students,
-         (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o WHERE o.session_id = s.id) AS expected_paisa,
-         (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p WHERE p.session_id = s.id AND p.status = 'posted') AS collected_paisa,
-         (SELECT COUNT(*) FROM promotion_records pr WHERE pr.from_session_id = s.id AND pr.status = 'applied') AS promoted_out,
-         (SELECT COUNT(*) FROM promotion_records pr WHERE pr.to_session_id = s.id AND pr.status = 'applied') AS promoted_in
-       FROM academic_sessions s
-       ORDER BY s.start_date DESC, s.id DESC`,
-    )
-    .all();
+export async function listSessions(db) {
+  const rows = await db.all(
+    `SELECT s.*,
+       (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id) AS enrolled_students,
+       (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id AND e.status = 'enrolled') AS active_students,
+       (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o WHERE o.session_id = s.id) AS expected_paisa,
+       (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p WHERE p.session_id = s.id AND p.status = 'posted') AS collected_paisa,
+       (SELECT COUNT(*) FROM promotion_records pr WHERE pr.from_session_id = s.id AND pr.status = 'applied') AS promoted_out,
+       (SELECT COUNT(*) FROM promotion_records pr WHERE pr.to_session_id = s.id AND pr.status = 'applied') AS promoted_in
+     FROM academic_sessions s
+     ORDER BY s.start_date DESC, s.id DESC`,
+  );
   return rows.map((row) => ({
     ...serializeSession(row),
     enrolledStudents: row.enrolled_students,
@@ -117,31 +114,31 @@ function validateDates(startDate, endDate) {
   }
 }
 
-function clearCurrent(db) {
-  db.prepare('UPDATE academic_sessions SET is_current = 0 WHERE is_current = 1').run();
+async function clearCurrent(db) {
+  await db.run('UPDATE academic_sessions SET is_current = 0 WHERE is_current = 1');
 }
 
-export function createSession(db, data, user) {
+export async function createSession(db, data, user) {
   const name = String(data.name || '').trim();
   if (!name) throw new HttpError(422, 'NAME_REQUIRED', 'Session name is required.');
   validateDates(data.startDate, data.endDate);
-  const duplicate = db
-    .prepare('SELECT id FROM academic_sessions WHERE name = ? COLLATE NOCASE')
-    .get(name);
+  const duplicate = await db.get(
+    'SELECT id FROM academic_sessions WHERE LOWER(name) = LOWER($1)',
+    [name],
+  );
   if (duplicate) {
     throw new HttpError(409, 'SESSION_EXISTS', 'A session with this name already exists.');
   }
   const ts = nowIso();
-  const makeCurrent = Boolean(data.isCurrent) || !currentSession(db);
-  const tx = db.transaction(() => {
-    if (makeCurrent) clearCurrent(db);
-    const result = db
-      .prepare(
-        `INSERT INTO academic_sessions
-          (name, start_date, end_date, status, is_current, notes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+  const makeCurrent = Boolean(data.isCurrent) || !(await currentSession(db));
+  const id = await db.transaction(async (tx) => {
+    if (makeCurrent) await clearCurrent(tx);
+    const result = await tx.run(
+      `INSERT INTO academic_sessions
+        (name, start_date, end_date, status, is_current, notes, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id`,
+      [
         name,
         data.startDate,
         data.endDate,
@@ -150,58 +147,61 @@ export function createSession(db, data, user) {
         data.notes || null,
         ts,
         ts,
-      );
+      ],
+    );
     return Number(result.lastInsertRowid);
   });
-  const id = tx();
   return sessionRow(db, id);
 }
 
-export function updateSession(db, id, data) {
-  const old = requireSession(db, id);
+export async function updateSession(db, id, data) {
+  const old = await requireSession(db, id);
   const name = data.name === undefined ? old.name : String(data.name).trim();
   if (!name) throw new HttpError(422, 'NAME_REQUIRED', 'Session name is required.');
   const startDate = data.startDate ?? old.start_date;
   const endDate = data.endDate ?? old.end_date;
   validateDates(startDate, endDate);
-  const duplicate = db
-    .prepare('SELECT id FROM academic_sessions WHERE name = ? COLLATE NOCASE AND id != ?')
-    .get(name, id);
+  const duplicate = await db.get(
+    'SELECT id FROM academic_sessions WHERE LOWER(name) = LOWER($1) AND id != $2',
+    [name, id],
+  );
   if (duplicate) {
     throw new HttpError(409, 'SESSION_EXISTS', 'A session with this name already exists.');
   }
-  db.prepare(
-    `UPDATE academic_sessions SET name = ?, start_date = ?, end_date = ?, notes = ?, updated_at = ?
-     WHERE id = ?`,
-  ).run(name, startDate, endDate, data.notes === undefined ? old.notes : data.notes || null, nowIso(), id);
+  await db.run(
+    `UPDATE academic_sessions SET name = $1, start_date = $2, end_date = $3, notes = $4, updated_at = $5
+     WHERE id = $6`,
+    [name, startDate, endDate, data.notes === undefined ? old.notes : data.notes || null, nowIso(), id],
+  );
   return sessionRow(db, id);
 }
 
-export function activateSession(db, id) {
-  const old = requireSession(db, id);
+export async function activateSession(db, id) {
+  const old = await requireSession(db, id);
   if (old.status === 'closed') {
     throw new HttpError(422, 'SESSION_CLOSED', 'A closed session cannot be reactivated.');
   }
   const ts = nowIso();
-  const tx = db.transaction(() => {
-    clearCurrent(db);
-    db.prepare(
-      `UPDATE academic_sessions SET is_current = 1, status = 'active', updated_at = ? WHERE id = ?`,
-    ).run(ts, id);
+  await db.transaction(async (tx) => {
+    await clearCurrent(tx);
+    await tx.run(
+      `UPDATE academic_sessions SET is_current = 1, status = 'active', updated_at = $1 WHERE id = $2`,
+      [ts, id],
+    );
   });
-  tx();
   return sessionRow(db, id);
 }
 
-export function closeSession(db, id, user, reason = null) {
-  const old = requireSession(db, id);
+export async function closeSession(db, id, user, reason = null) {
+  const old = await requireSession(db, id);
   if (old.status === 'closed') {
     throw new HttpError(409, 'SESSION_ALREADY_CLOSED', 'This session is already closed.');
   }
   if (old.is_current) {
-    const other = db
-      .prepare('SELECT id FROM academic_sessions WHERE id != ? AND status = ? LIMIT 1')
-      .get(id, 'active');
+    const other = await db.get(
+      'SELECT id FROM academic_sessions WHERE id != $1 AND status = $2 LIMIT 1',
+      [id, 'active'],
+    );
     if (!other) {
       throw new HttpError(
         422,
@@ -210,50 +210,58 @@ export function closeSession(db, id, user, reason = null) {
       );
     }
   }
-  db.prepare(
+  await db.run(
     `UPDATE academic_sessions
-     SET status = 'closed', is_current = 0, closed_at = ?, closed_by = ?, updated_at = ?
-     WHERE id = ?`,
-  ).run(nowIso(), user?.id ?? null, nowIso(), id);
+     SET status = 'closed', is_current = 0, closed_at = $1, closed_by = $2, updated_at = $3
+     WHERE id = $4`,
+    [nowIso(), user?.id ?? null, nowIso(), id],
+  );
   return sessionRow(db, id);
 }
 
 /** Create or refresh the enrollment of a student in a session. */
-export function upsertEnrollment(db, { studentId, sessionId, classId, status = 'enrolled', date }) {
+export async function upsertEnrollment(
+  db,
+  { studentId, sessionId, classId, status = 'enrolled', date },
+) {
   const ts = nowIso();
-  db.prepare(
+  await db.run(
     `INSERT INTO student_enrollments
       (student_id, session_id, class_id, status, enrolled_on, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(student_id, session_id) DO UPDATE SET
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (student_id, session_id) DO UPDATE SET
        class_id = excluded.class_id,
        status = excluded.status,
        enrolled_on = excluded.enrolled_on,
        completed_on = NULL,
        outcome = NULL,
        updated_at = excluded.updated_at`,
-  ).run(studentId, sessionId, classId, status, date, ts, ts);
-  return db
-    .prepare('SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?')
-    .get(studentId, sessionId);
+    [studentId, sessionId, classId, status, date, ts, ts],
+  );
+  return db.get(
+    'SELECT * FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+    [studentId, sessionId],
+  );
 }
 
 /**
  * Ensure a student has an enrollment for the session covering the given date.
  * Used when a student is created, transferred or reactivated.
  */
-export function ensureEnrollmentForDate(db, studentId, classId, date) {
-  const session = sessionForDate(db, date) ?? currentSession(db);
+export async function ensureEnrollmentForDate(db, studentId, classId, date) {
+  const session = (await sessionForDate(db, date)) ?? (await currentSession(db));
   if (!session || !classId) return null;
-  const existing = db
-    .prepare('SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?')
-    .get(studentId, session.id);
+  const existing = await db.get(
+    'SELECT * FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+    [studentId, session.id],
+  );
   if (existing) {
     if (existing.class_id !== classId) {
-      db.prepare(
-        `UPDATE student_enrollments SET class_id = ?, updated_at = ?
-         WHERE id = ? AND status = 'enrolled'`,
-      ).run(classId, nowIso(), existing.id);
+      await db.run(
+        `UPDATE student_enrollments SET class_id = $1, updated_at = $2
+         WHERE id = $3 AND status = 'enrolled'`,
+        [classId, nowIso(), existing.id],
+      );
     }
     return existing;
   }
@@ -265,101 +273,97 @@ export function ensureEnrollmentForDate(db, studentId, classId, date) {
   });
 }
 
-export function closeEnrollmentForDate(db, studentId, date, outcome) {
-  db.prepare(
+export async function closeEnrollmentForDate(db, studentId, date, outcome) {
+  await db.run(
     `UPDATE student_enrollments
-     SET status = 'completed', completed_on = ?, outcome = ?, updated_at = ?
-     WHERE student_id = ? AND status = 'enrolled'`,
-  ).run(date, outcome, nowIso(), studentId);
+     SET status = 'completed', completed_on = $1, outcome = $2, updated_at = $3
+     WHERE student_id = $4 AND status = 'enrolled'`,
+    [date, outcome, nowIso(), studentId],
+  );
 }
 
-export function studentEnrollments(db, studentId) {
-  return db
-    .prepare(
-      `SELECT e.*, s.name AS session_name, s.start_date, s.end_date, c.name AS class_name
-       FROM student_enrollments e
-       JOIN academic_sessions s ON s.id = e.session_id
-       JOIN classes c ON c.id = e.class_id
-       WHERE e.student_id = ?
-       ORDER BY s.start_date ASC, e.id ASC`,
-    )
-    .all(studentId)
-    .map((row) => ({
-      id: row.id,
-      sessionId: row.session_id,
-      sessionName: row.session_name,
-      sessionStartDate: row.start_date,
-      sessionEndDate: row.end_date,
-      classId: row.class_id,
-      className: row.class_name,
-      status: row.status,
-      enrolledOn: row.enrolled_on,
-      completedOn: row.completed_on,
-      outcome: row.outcome,
-    }));
+export async function studentEnrollments(db, studentId) {
+  const rows = await db.all(
+    `SELECT e.*, s.name AS session_name, s.start_date, s.end_date, c.name AS class_name
+     FROM student_enrollments e
+     JOIN academic_sessions s ON s.id = e.session_id
+     JOIN classes c ON c.id = e.class_id
+     WHERE e.student_id = $1
+     ORDER BY s.start_date ASC, e.id ASC`,
+    [studentId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    sessionId: row.session_id,
+    sessionName: row.session_name,
+    sessionStartDate: row.start_date,
+    sessionEndDate: row.end_date,
+    classId: row.class_id,
+    className: row.class_name,
+    status: row.status,
+    enrolledOn: row.enrolled_on,
+    completedOn: row.completed_on,
+    outcome: row.outcome,
+  }));
 }
 
-export function sessionStudents(db, sessionId, { classId } = {}) {
-  const where = ['e.session_id = ?'];
+export async function sessionStudents(db, sessionId, { classId } = {}) {
+  const where = ['e.session_id = $1'];
   const params = [Number(sessionId)];
   if (classId) {
-    where.push('e.class_id = ?');
     params.push(Number(classId));
+    where.push(`e.class_id = $${params.length}`);
   }
-  return db
-    .prepare(
-      `SELECT e.*, s.registration_no, s.name, s.father_name, s.contact, s.status AS student_status,
-              s.admission_date, c.name AS class_name
-       FROM student_enrollments e
-       JOIN students s ON s.id = e.student_id
-       JOIN classes c ON c.id = e.class_id
-       WHERE ${where.join(' AND ')}
-       ORDER BY c.sort_order, s.name COLLATE NOCASE`,
-    )
-    .all(...params)
-    .map((row) => ({
-      studentId: row.student_id,
-      registrationNo: row.registration_no,
-      name: row.name,
-      fatherName: row.father_name,
-      contact: row.contact,
-      studentStatus: row.student_status,
-      admissionDate: row.admission_date,
-      classId: row.class_id,
-      className: row.class_name,
-      enrollmentStatus: row.status,
-      enrolledOn: row.enrolled_on,
-      completedOn: row.completed_on,
-      outcome: row.outcome,
-    }));
+  const rows = await db.all(
+    `SELECT e.*, s.registration_no, s.name, s.father_name, s.contact, s.status AS student_status,
+            s.admission_date, c.name AS class_name
+     FROM student_enrollments e
+     JOIN students s ON s.id = e.student_id
+     JOIN classes c ON c.id = e.class_id
+     WHERE ${where.join(' AND ')}
+     ORDER BY c.sort_order, LOWER(s.name)`,
+    params,
+  );
+  return rows.map((row) => ({
+    studentId: row.student_id,
+    registrationNo: row.registration_no,
+    name: row.name,
+    fatherName: row.father_name,
+    contact: row.contact,
+    studentStatus: row.student_status,
+    admissionDate: row.admission_date,
+    classId: row.class_id,
+    className: row.class_name,
+    enrollmentStatus: row.status,
+    enrolledOn: row.enrolled_on,
+    completedOn: row.completed_on,
+    outcome: row.outcome,
+  }));
 }
 
-export function sessionSummary(db, sessionId) {
-  const session = requireSession(db, sessionId);
-  const counts = db
-    .prepare(
-      `SELECT COUNT(*) AS total,
-              SUM(CASE WHEN status = 'enrolled' THEN 1 ELSE 0 END) AS enrolled,
-              SUM(CASE WHEN outcome = 'promoted' THEN 1 ELSE 0 END) AS promoted,
-              SUM(CASE WHEN outcome = 'repeated' THEN 1 ELSE 0 END) AS repeated,
-              SUM(CASE WHEN outcome = 'graduated' THEN 1 ELSE 0 END) AS graduated,
-              SUM(CASE WHEN outcome = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn
-       FROM student_enrollments WHERE session_id = ?`,
-    )
-    .get(Number(sessionId));
-  const money = db
-    .prepare(
-      `SELECT
-         COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS expected,
-         COALESCE((SELECT SUM(amount_paisa) FROM payments WHERE session_id = ? AND status = 'posted'), 0) AS collected,
-         COALESCE((SELECT SUM(tuition_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS tuition,
-         COALESCE((SELECT SUM(transport_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS transport,
-         COALESCE((SELECT SUM(other_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS other,
-         COALESCE((SELECT SUM(discount_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS discount,
-         COALESCE((SELECT SUM(tuition_paisa + transport_paisa + other_paisa - discount_paisa) FROM fee_obligations WHERE session_id = ?), 0) AS net
-      `,
-    )
-    .get(
+export async function sessionSummary(db, sessionId) {
+  const session = await requireSession(db, sessionId);
+  const counts = await db.get(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN status = 'enrolled' THEN 1 ELSE 0 END) AS enrolled,
+            SUM(CASE WHEN outcome = 'promoted' THEN 1 ELSE 0 END) AS promoted,
+            SUM(CASE WHEN outcome = 'repeated' THEN 1 ELSE 0 END) AS repeated,
+            SUM(CASE WHEN outcome = 'graduated' THEN 1 ELSE 0 END) AS graduated,
+            SUM(CASE WHEN outcome = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn
+     FROM student_enrollments WHERE session_id = $1`,
+    [Number(sessionId)],
+  );
+  const money = await db.get(
+    `SELECT
+       COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations WHERE session_id = $1), 0) AS expected,
+       COALESCE((SELECT SUM(amount_paisa) FROM payments WHERE session_id = $2 AND status = 'posted'), 0) AS collected,
+       COALESCE((SELECT SUM(tuition_paisa) FROM fee_obligations WHERE session_id = $3), 0) AS tuition,
+       COALESCE((SELECT SUM(transport_paisa) FROM fee_obligations WHERE session_id = $4), 0) AS transport,
+       COALESCE((SELECT SUM(other_paisa) FROM fee_obligations WHERE session_id = $5), 0) AS other,
+       COALESCE((SELECT SUM(discount_paisa) FROM fee_obligations WHERE session_id = $6), 0) AS discount,
+       COALESCE((SELECT SUM(tuition_paisa + transport_paisa + other_paisa - discount_paisa) FROM fee_obligations WHERE session_id = $7), 0) AS net
+    `,
+    [
       Number(sessionId),
       Number(sessionId),
       Number(sessionId),
@@ -367,21 +371,22 @@ export function sessionSummary(db, sessionId) {
       Number(sessionId),
       Number(sessionId),
       Number(sessionId),
-    );
-  const byClass = db
-    .prepare(
+    ],
+  );
+  const byClass = (
+    await db.all(
       `SELECT c.id, c.name, c.sort_order, COUNT(e.id) AS students
        FROM classes c LEFT JOIN student_enrollments e
-         ON e.class_id = c.id AND e.session_id = ?
+         ON e.class_id = c.id AND e.session_id = $1
        GROUP BY c.id ORDER BY c.sort_order, c.name`,
+      [Number(sessionId)],
     )
-    .all(Number(sessionId))
-    .map((row) => ({
-      classId: row.id,
-      className: row.name,
-      sortOrder: row.sort_order,
-      students: row.students,
-    }));
+  ).map((row) => ({
+    classId: row.id,
+    className: row.name,
+    sortOrder: row.sort_order,
+    students: row.students,
+  }));
   return {
     session: serializeSession(session),
     counts: {

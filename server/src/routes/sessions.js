@@ -52,7 +52,7 @@ router.get(
   requirePermission('sessions.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json({ rows: listSessions(db) });
+    res.json({ rows: await listSessions(db) });
   }),
 );
 
@@ -61,7 +61,7 @@ router.get(
   requirePermission('sessions.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const summary = sessionSummary(db, Number(req.params.id));
+    const summary = await sessionSummary(db, Number(req.params.id));
     res.json(summary);
   }),
 );
@@ -71,8 +71,8 @@ router.get(
   requirePermission('sessions.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const session = requireSession(db, req.params.id);
-    const rows = sessionStudents(db, session.id, {
+    const session = await requireSession(db, req.params.id);
+    const rows = await sessionStudents(db, session.id, {
       classId: req.query.classId ? Number(req.query.classId) : undefined,
     });
     res.json({ session: serializeSession(session), rows, total: rows.length });
@@ -84,8 +84,8 @@ router.get(
   requirePermission('sessions.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const session = requireSession(db, req.params.id);
-    res.json(buildSessionReport(db, session.id));
+    const session = await requireSession(db, req.params.id);
+    res.json(await buildSessionReport(db, session.id));
   }),
 );
 
@@ -101,15 +101,15 @@ router.get(
       throw new HttpError(422, 'INVALID_FORMAT', 'Format must be pdf, excel or csv.');
     }
     const db = getDb();
-    const session = requireSession(db, req.params.id);
-    const report = { kind: 'session', ...buildSessionReport(db, session.id) };
+    const session = await requireSession(db, req.params.id);
+    const report = { kind: 'session', ...(await buildSessionReport(db, session.id)) };
     const model = buildReportDocument(report, {
-      orgName: getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+      orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
       generatedBy: req.user.fullName,
       generatedAt: nowIso(),
     });
     const base = model.filename.replace(/[^A-Za-z0-9._-]/g, '-');
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'report.export',
       entityType: 'report',
@@ -146,8 +146,8 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(sessionSchema, req.body);
-    const row = createSession(db, data, req.user);
-    writeAudit(db, {
+    const row = await createSession(db, data, req.user);
+    await writeAudit(db, {
       user: req.user,
       action: 'session.create',
       entityType: 'academic_session',
@@ -164,10 +164,10 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = requireSession(db, id);
+    const old = await requireSession(db, id);
     const data = validate(sessionSchema.partial(), req.body);
-    const row = updateSession(db, id, data);
-    writeAudit(db, {
+    const row = await updateSession(db, id, data);
+    await writeAudit(db, {
       user: req.user,
       action: 'session.update',
       entityType: 'academic_session',
@@ -185,9 +185,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = requireSession(db, id);
-    const row = activateSession(db, id);
-    writeAudit(db, {
+    const old = await requireSession(db, id);
+    const row = await activateSession(db, id);
+    await writeAudit(db, {
       user: req.user,
       action: 'session.activate',
       entityType: 'academic_session',
@@ -206,9 +206,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = requireSession(db, id);
-    const row = closeSession(db, id, req.user, req.body?.reason || null);
-    writeAudit(db, {
+    const old = await requireSession(db, id);
+    const row = await closeSession(db, id, req.user, req.body?.reason || null);
+    await writeAudit(db, {
       user: req.user,
       action: 'session.close',
       entityType: 'academic_session',
@@ -232,22 +232,22 @@ router.post(
   requirePermission('promotions.manage'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const session = requireSession(db, req.params.id);
+    const session = await requireSession(db, req.params.id);
     const data = validate(enrollSchema, req.body);
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(data.studentId);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [data.studentId]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const classId = data.classId || student.class_id;
     if (!classId) throw new HttpError(422, 'CLASS_REQUIRED', 'Select a class for this enrollment.');
-    const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(classId);
+    const klass = await db.get('SELECT * FROM classes WHERE id = $1', [classId]);
     if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
-    const enrollment = upsertEnrollment(db, {
+    const enrollment = await upsertEnrollment(db, {
       studentId: student.id,
       sessionId: session.id,
       classId,
       status: 'enrolled',
       date: data.enrolledOn || session.start_date,
     });
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'session.enroll',
       entityType: 'student',

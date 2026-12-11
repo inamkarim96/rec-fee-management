@@ -12,7 +12,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { page, pageSize } = parsePagination(req.query, { defaultSize: 25 });
-    const result = listAuditLogs(db, {
+    const result = await listAuditLogs(db, {
       page,
       pageSize,
       userId: req.query.userId ? Number(req.query.userId) : undefined,
@@ -49,20 +49,16 @@ router.get(
   requirePermission('audit.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const actions = db
-      .prepare('SELECT action, COUNT(*) AS count FROM audit_logs GROUP BY action ORDER BY action')
-      .all();
-    const entityTypes = db
-      .prepare(
-        'SELECT entity_type, COUNT(*) AS count FROM audit_logs GROUP BY entity_type ORDER BY entity_type',
-      )
-      .all();
-    const users = db
-      .prepare(
-        `SELECT DISTINCT user_id, user_name FROM audit_logs
-         WHERE user_id IS NOT NULL ORDER BY user_name`,
-      )
-      .all();
+    const actions = await db.all(
+      'SELECT action, COUNT(*) AS count FROM audit_logs GROUP BY action ORDER BY action',
+    );
+    const entityTypes = await db.all(
+      'SELECT entity_type, COUNT(*) AS count FROM audit_logs GROUP BY entity_type ORDER BY entity_type',
+    );
+    const users = await db.all(
+      `SELECT DISTINCT user_id, user_name FROM audit_logs
+       WHERE user_id IS NOT NULL ORDER BY user_name`,
+    );
     res.json({ actions, entityTypes, users });
   }),
 );
@@ -72,7 +68,7 @@ router.get(
   requirePermission('audit.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const row = db.prepare('SELECT * FROM audit_logs WHERE id = ?').get(Number(req.params.id));
+    const row = await db.get('SELECT * FROM audit_logs WHERE id = $1', [Number(req.params.id)]);
     if (!row) throw new HttpError(404, 'AUDIT_NOT_FOUND', 'Audit record not found.');
     res.json({
       id: row.id,

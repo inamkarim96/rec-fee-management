@@ -35,38 +35,36 @@ import { sessionForPeriod } from './sessions.js';
 export const FEE_CATEGORIES = ['tuition', 'transport', 'other'];
 export const PRORATION_POLICIES = ['full_month', 'daily'];
 
-export function classAtDate(db, studentId, date) {
+export async function classAtDate(db, studentId, date) {
   return (
-    db
-      .prepare(
-        `SELECT c.id, c.name, c.code
-         FROM student_class_history h
-         JOIN classes c ON c.id = h.class_id
-         WHERE h.student_id = ? AND h.start_date <= ?
-           AND (h.end_date IS NULL OR h.end_date > ?)
-         ORDER BY h.start_date DESC, h.id DESC
-         LIMIT 1`,
-      )
-      .get(studentId, date, date) ?? null
+    (await db.get(
+      `SELECT c.id, c.name, c.code
+       FROM student_class_history h
+       JOIN classes c ON c.id = h.class_id
+       WHERE h.student_id = $1 AND h.start_date <= $2
+         AND (h.end_date IS NULL OR h.end_date > $3)
+       ORDER BY h.start_date DESC, h.id DESC
+       LIMIT 1`,
+      [studentId, date, date],
+    )) ?? null
   );
 }
 
-function lastKnownClassForPeriod(db, student, period) {
+async function lastKnownClassForPeriod(db, student, period) {
   const end = monthEnd(period);
-  const current = classAtDate(db, student.id, end);
+  const current = await classAtDate(db, student.id, end);
   if (current) return current;
   return (
-    db
-      .prepare(
-        `SELECT c.id, c.name, c.code
-         FROM student_class_history h
-         JOIN classes c ON c.id = h.class_id
-         WHERE h.student_id = ? AND h.start_date <= ?
-         ORDER BY h.start_date DESC, h.id DESC LIMIT 1`,
-      )
-      .get(student.id, end) ??
+    (await db.get(
+      `SELECT c.id, c.name, c.code
+       FROM student_class_history h
+       JOIN classes c ON c.id = h.class_id
+       WHERE h.student_id = $1 AND h.start_date <= $2
+       ORDER BY h.start_date DESC, h.id DESC LIMIT 1`,
+      [student.id, end],
+    )) ??
     (student.class_id
-      ? db.prepare('SELECT id, name, code FROM classes WHERE id = ?').get(student.class_id)
+      ? await db.get('SELECT id, name, code FROM classes WHERE id = $1', [student.class_id])
       : null)
   );
 }
@@ -83,42 +81,40 @@ function mapRule(row, source) {
   };
 }
 
-export function resolveRuleByScope(db, { scope, studentId, classId, category, period }) {
+export async function resolveRuleByScope(db, { scope, studentId, classId, category, period }) {
   if (scope === 'student' && studentId) {
-    const row = db
-      .prepare(
-        `SELECT * FROM fee_structures
-         WHERE scope = 'student' AND student_id = ? AND category = ?
-           AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
-         ORDER BY effective_from DESC, id DESC LIMIT 1`,
-      )
-      .get(studentId, category, period, period);
+    const row = await db.get(
+      `SELECT * FROM fee_structures
+       WHERE scope = 'student' AND student_id = $1 AND category = $2
+         AND effective_from <= $3 AND (effective_to IS NULL OR effective_to >= $4)
+       ORDER BY effective_from DESC, id DESC LIMIT 1`,
+      [studentId, category, period, period],
+    );
     return row ? mapRule(row, 'student') : null;
   }
   if (scope === 'class' && classId) {
-    const row = db
-      .prepare(
-        `SELECT * FROM fee_structures
-         WHERE scope = 'class' AND class_id = ? AND category = ?
-           AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
-         ORDER BY effective_from DESC, id DESC LIMIT 1`,
-      )
-      .get(classId, category, period, period);
+    const row = await db.get(
+      `SELECT * FROM fee_structures
+       WHERE scope = 'class' AND class_id = $1 AND category = $2
+         AND effective_from <= $3 AND (effective_to IS NULL OR effective_to >= $4)
+       ORDER BY effective_from DESC, id DESC LIMIT 1`,
+      [classId, category, period, period],
+    );
     return row ? mapRule(row, 'class') : null;
   }
   return null;
 }
 
-export function resolveFeeRule(db, { studentId, classId, category, period }) {
+export async function resolveFeeRule(db, { studentId, classId, category, period }) {
   return (
-    resolveRuleByScope(db, { scope: 'student', studentId, category, period }) ??
-    resolveRuleByScope(db, { scope: 'class', classId, category, period })
+    (await resolveRuleByScope(db, { scope: 'student', studentId, category, period })) ??
+    (await resolveRuleByScope(db, { scope: 'class', classId, category, period }))
   );
 }
 
 /** Kept for compatibility: resolves the tuition rule only. */
-export function feeConfigFor(db, student, classId, period) {
-  const rule = resolveFeeRule(db, {
+export async function feeConfigFor(db, student, classId, period) {
+  const rule = await resolveFeeRule(db, {
     studentId: student.id,
     classId,
     category: 'tuition',
@@ -154,7 +150,7 @@ export function feeConfigFor(db, student, classId, period) {
       isExempt: false,
     };
   }
-  const fallback = Number(getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
+  const fallback = Number(await getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
   if (fallback > 0) {
     return {
       method: 'monthly',
@@ -168,13 +164,13 @@ export function feeConfigFor(db, student, classId, period) {
   return null;
 }
 
-export function classDayCount(db, classId, period) {
-  return db
-    .prepare(
-      `SELECT COUNT(*) AS c FROM scheduled_class_dates
-       WHERE class_id = ? AND date BETWEEN ? AND ?`,
-    )
-    .get(classId, monthStart(period), monthEnd(period)).c;
+export async function classDayCount(db, classId, period) {
+  const row = await db.get(
+    `SELECT COUNT(*) AS c FROM scheduled_class_dates
+     WHERE class_id = $1 AND date BETWEEN $2 AND $3`,
+    [classId, monthStart(period), monthEnd(period)],
+  );
+  return row.c;
 }
 
 export function cutoffPeriodFor(student) {
@@ -197,8 +193,8 @@ function daysBetweenInclusive(start, end) {
   return Math.floor((b - a) / 86400000) + 1;
 }
 
-export function prorationFor(db, student, period) {
-  const policy = getSetting(db, 'proration_policy', 'full_month');
+export async function prorationFor(db, student, period) {
+  const policy = await getSetting(db, 'proration_policy', 'full_month');
   if (policy !== 'daily') return null;
   const start = monthStart(period);
   const end = monthEnd(period);
@@ -231,13 +227,14 @@ function applyProration(amount, proration) {
   return Math.round(amount * proration.factor);
 }
 
-function tuitionResolution(db, student, classId, period) {
-  const rule = resolveRuleByScope(db, {
-    scope: 'student',
-    studentId: student.id,
-    category: 'tuition',
-    period,
-  }) ?? resolveRuleByScope(db, { scope: 'class', classId, category: 'tuition', period });
+async function tuitionResolution(db, student, classId, period) {
+  const rule =
+    (await resolveRuleByScope(db, {
+      scope: 'student',
+      studentId: student.id,
+      category: 'tuition',
+      period,
+    })) ?? (await resolveRuleByScope(db, { scope: 'class', classId, category: 'tuition', period }));
   if (rule) {
     return {
       method: rule.method,
@@ -269,7 +266,7 @@ function tuitionResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  const fallback = Number(getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
+  const fallback = Number(await getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
   return {
     method: 'monthly',
     ratePaisa: fallback,
@@ -280,8 +277,8 @@ function tuitionResolution(db, student, classId, period) {
   };
 }
 
-function transportResolution(db, student, classId, period) {
-  const studentRule = resolveRuleByScope(db, {
+async function transportResolution(db, student, classId, period) {
+  const studentRule = await resolveRuleByScope(db, {
     scope: 'student',
     studentId: student.id,
     category: 'transport',
@@ -318,7 +315,7 @@ function transportResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  const classRule = resolveRuleByScope(db, {
+  const classRule = await resolveRuleByScope(db, {
     scope: 'class',
     classId,
     category: 'transport',
@@ -334,7 +331,7 @@ function transportResolution(db, student, classId, period) {
       structureId: classRule.id,
     };
   }
-  const fallback = Number(getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
+  const fallback = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
   return {
     applicable: fallback > 0,
     ratePaisa: fallback,
@@ -345,13 +342,14 @@ function transportResolution(db, student, classId, period) {
   };
 }
 
-function otherResolution(db, student, classId, period) {
-  const rule = resolveRuleByScope(db, {
-    scope: 'student',
-    studentId: student.id,
-    category: 'other',
-    period,
-  }) ?? resolveRuleByScope(db, { scope: 'class', classId, category: 'other', period });
+async function otherResolution(db, student, classId, period) {
+  const rule =
+    (await resolveRuleByScope(db, {
+      scope: 'student',
+      studentId: student.id,
+      category: 'other',
+      period,
+    })) ?? (await resolveRuleByScope(db, { scope: 'class', classId, category: 'other', period }));
   if (!rule) {
     return {
       applicable: false,
@@ -377,15 +375,15 @@ function otherResolution(db, student, classId, period) {
  * Resolve all fee components for a student/class/period.
  * The returned amountPaisa always equals tuition + transport + other - discount.
  */
-export function feeComponentsFor(db, student, classId, period) {
-  const tuition = tuitionResolution(db, student, classId, period);
-  const transport = transportResolution(db, student, classId, period);
-  const other = otherResolution(db, student, classId, period);
+export async function feeComponentsFor(db, student, classId, period) {
+  const tuition = await tuitionResolution(db, student, classId, period);
+  const transport = await transportResolution(db, student, classId, period);
+  const other = await otherResolution(db, student, classId, period);
 
   let tuitionPaisa = tuition.ratePaisa;
   let classDays = null;
   if (tuition.method === 'class_day') {
-    classDays = classDayCount(db, classId, period);
+    classDays = await classDayCount(db, classId, period);
     if (classDays === 0) tuitionPaisa = 0;
     else tuitionPaisa = tuition.ratePaisa * classDays;
   }
@@ -400,7 +398,7 @@ export function feeComponentsFor(db, student, classId, period) {
   if (other.applicable && !other.isExempt) discountPaisa += other.discountPaisa;
   discountPaisa = Math.min(discountPaisa, gross);
 
-  const proration = prorationFor(db, student, period);
+  const proration = await prorationFor(db, student, period);
   if (proration && proration.factor < 1) {
     tuitionPaisa = applyProration(tuitionPaisa, proration);
     transportPaisa = applyProration(transportPaisa, proration);
@@ -408,7 +406,7 @@ export function feeComponentsFor(db, student, classId, period) {
     discountPaisa = applyProration(discountPaisa, proration);
   }
   const amountPaisa = Math.max(0, tuitionPaisa + transportPaisa + otherPaisa - discountPaisa);
-  const session = sessionForPeriod(db, period);
+  const session = await sessionForPeriod(db, period);
   return {
     method: tuition.method,
     amountPaisa,
@@ -451,16 +449,16 @@ export function feeComponentsFor(db, student, classId, period) {
   };
 }
 
-export function computeObligationsForStudent(db, student) {
+export async function computeObligationsForStudent(db, student) {
   const cutoff = cutoffPeriodFor(student);
   const admissionPeriod = periodOf(student.admission_date);
   if (admissionPeriod > cutoff) return { cutoff, obligations: [] };
 
   const obligations = [];
   for (const period of periodsBetween(admissionPeriod, cutoff)) {
-    const klass = lastKnownClassForPeriod(db, student, period);
+    const klass = await lastKnownClassForPeriod(db, student, period);
     if (!klass) continue;
-    const config = feeComponentsFor(db, student, klass.id, period);
+    const config = await feeComponentsFor(db, student, klass.id, period);
     if (config.amountPaisa <= 0) continue;
     obligations.push({
       period,
@@ -483,35 +481,15 @@ export function computeObligationsForStudent(db, student) {
  * Rebuild obligations for one student. Periods before the current month that
  * already have an obligation are preserved unless `force` is true.
  */
-export function rebuildStudentObligations(db, studentId, { force = false } = {}) {
-  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+export async function rebuildStudentObligations(db, studentId, { force = false } = {}) {
+  const student = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
   if (!student) return;
-  const { cutoff, obligations } = computeObligationsForStudent(db, student);
-  const existing = db
-    .prepare('SELECT * FROM fee_obligations WHERE student_id = ?')
-    .all(studentId);
+  const { cutoff, obligations } = await computeObligationsForStudent(db, student);
+  const existing = await db.all('SELECT * FROM fee_obligations WHERE student_id = $1', [studentId]);
   const existingByPeriod = new Map(existing.map((row) => [row.period, row]));
   const currentPeriod = currentPeriodPKT();
   const keep = new Set(obligations.map((o) => o.period));
-  const run = db.transaction(() => {
-    const upsert = db.prepare(
-      `INSERT INTO fee_obligations
-        (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
-         session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(student_id, period) DO UPDATE SET
-         class_id = excluded.class_id,
-         method = excluded.method,
-         amount_due_paisa = excluded.amount_due_paisa,
-         detail = excluded.detail,
-         generated_at = excluded.generated_at,
-         session_id = excluded.session_id,
-         tuition_paisa = excluded.tuition_paisa,
-         transport_paisa = excluded.transport_paisa,
-         other_paisa = excluded.other_paisa,
-         discount_paisa = excluded.discount_paisa,
-         proration = excluded.proration`,
-    );
+  await db.transaction(async (tx) => {
     const ts = nowIso();
     for (const o of obligations) {
       const frozen =
@@ -519,98 +497,118 @@ export function rebuildStudentObligations(db, studentId, { force = false } = {})
         o.period < currentPeriod &&
         existingByPeriod.has(o.period);
       if (frozen) continue;
-      upsert.run(
-        studentId,
-        o.classId,
-        o.period,
-        o.method,
-        o.amountPaisa,
-        JSON.stringify(o.detail),
-        ts,
-        o.sessionId,
-        o.tuitionPaisa,
-        o.transportPaisa,
-        o.otherPaisa,
-        o.discountPaisa,
-        o.detail?.proration ? JSON.stringify(o.detail.proration) : null,
+      await tx.run(
+        `INSERT INTO fee_obligations
+          (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
+           session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (student_id, period) DO UPDATE SET
+           class_id = excluded.class_id,
+           method = excluded.method,
+           amount_due_paisa = excluded.amount_due_paisa,
+           detail = excluded.detail,
+           generated_at = excluded.generated_at,
+           session_id = excluded.session_id,
+           tuition_paisa = excluded.tuition_paisa,
+           transport_paisa = excluded.transport_paisa,
+           other_paisa = excluded.other_paisa,
+           discount_paisa = excluded.discount_paisa,
+           proration = excluded.proration`,
+        [
+          studentId,
+          o.classId,
+          o.period,
+          o.method,
+          o.amountPaisa,
+          JSON.stringify(o.detail),
+          ts,
+          o.sessionId,
+          o.tuitionPaisa,
+          o.transportPaisa,
+          o.otherPaisa,
+          o.discountPaisa,
+          o.detail?.proration ? JSON.stringify(o.detail.proration) : null,
+        ],
       );
     }
-    const del = db.prepare('DELETE FROM fee_obligations WHERE student_id = ? AND period = ?');
     for (const row of existing) {
-      if (!keep.has(row.period)) del.run(studentId, row.period);
+      if (!keep.has(row.period)) {
+        await tx.run('DELETE FROM fee_obligations WHERE student_id = $1 AND period = $2', [
+          studentId,
+          row.period,
+        ]);
+      }
     }
-    db.prepare(
-      `UPDATE students SET obligations_stale = 0, obligations_through = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(cutoff, ts, studentId);
+    await tx.run(
+      `UPDATE students SET obligations_stale = 0, obligations_through = $1, updated_at = $2
+       WHERE id = $3`,
+      [cutoff, ts, studentId],
+    );
   });
-  run();
 }
 
-export function ensureStudentObligations(db, studentId) {
-  const student = db
-    .prepare(
-      `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
-       FROM students WHERE id = ?`,
-    )
-    .get(studentId);
+export async function ensureStudentObligations(db, studentId) {
+  const student = await db.get(
+    `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
+     FROM students WHERE id = $1`,
+    [studentId],
+  );
   if (!student) return;
   const cutoff = cutoffPeriodFor(student);
   if (student.obligations_stale || student.obligations_through !== cutoff) {
-    rebuildStudentObligations(db, studentId);
+    await rebuildStudentObligations(db, studentId);
   }
 }
 
-export function ensureAllObligations(db) {
-  const students = db
-    .prepare(
-      `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
-       FROM students`,
-    )
-    .all();
+export async function ensureAllObligations(db) {
+  const students = await db.all(
+    `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
+     FROM students`,
+  );
   for (const s of students) {
     const cutoff = cutoffPeriodFor(s);
     if (s.obligations_stale || s.obligations_through !== cutoff) {
-      rebuildStudentObligations(db, s.id);
+      await rebuildStudentObligations(db, s.id);
     }
   }
 }
 
-export function markClassObligationsStale(db, classId) {
-  db.prepare(
+export async function markClassObligationsStale(db, classId) {
+  await db.run(
     `UPDATE students SET obligations_stale = 1
-     WHERE class_id = ?
-        OR id IN (SELECT student_id FROM student_class_history WHERE class_id = ?)`,
-  ).run(classId, classId);
+     WHERE class_id = $1
+        OR id IN (SELECT student_id FROM student_class_history WHERE class_id = $2)`,
+    [classId, classId],
+  );
 }
 
-export function markAllObligationsStale(db) {
-  db.prepare('UPDATE students SET obligations_stale = 1').run();
+export async function markAllObligationsStale(db) {
+  await db.run('UPDATE students SET obligations_stale = 1');
 }
 
-export function markStudentObligationsStale(db, studentId) {
-  db.prepare('UPDATE students SET obligations_stale = 1 WHERE id = ?').run(studentId);
+export async function markStudentObligationsStale(db, studentId) {
+  await db.run('UPDATE students SET obligations_stale = 1 WHERE id = $1', [studentId]);
 }
 
 /** Sum of expected fees through the given period (inclusive). */
-export function expectedThrough(db, studentId, period) {
-  ensureStudentObligations(db, studentId);
-  return db
-    .prepare(
-      `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total
-       FROM fee_obligations WHERE student_id = ? AND period <= ?`,
-    )
-    .get(studentId, period).total;
+export async function expectedThrough(db, studentId, period) {
+  await ensureStudentObligations(db, studentId);
+  const row = await db.get(
+    `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total
+     FROM fee_obligations WHERE student_id = $1 AND period <= $2`,
+    [studentId, period],
+  );
+  return row.total;
 }
 
 /** Sum of valid (non-reversed, non-corrected) payments through a date. */
-export function paidThrough(db, studentId, date) {
-  return db
-    .prepare(
-      `SELECT COALESCE(SUM(amount_paisa), 0) AS total
-       FROM payments WHERE student_id = ? AND status = 'posted' AND payment_date <= ?`,
-    )
-    .get(studentId, date).total;
+export async function paidThrough(db, studentId, date) {
+  const row = await db.get(
+    `SELECT COALESCE(SUM(amount_paisa), 0) AS total
+     FROM payments WHERE student_id = $1 AND status = 'posted' AND payment_date <= $2`,
+    [studentId, date],
+  );
+  return row.total;
 }
 
 export function paymentStatusFor(expectedPaisa, paidPaisa) {
@@ -674,21 +672,20 @@ export function allocatePaymentPool(obligations, amountPaisa) {
   return result;
 }
 
-export function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {}) {
-  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+export async function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {}) {
+  const student = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
   if (!student) return null;
-  ensureStudentObligations(db, studentId);
+  await ensureStudentObligations(db, studentId);
   const asOfPeriod = periodOf(asOfDate);
-  const obligationRows = db
-    .prepare(
-      `SELECT fo.*, c.name AS class_name FROM fee_obligations fo
-       JOIN classes c ON c.id = fo.class_id
-       WHERE fo.student_id = ? AND fo.period <= ?
-       ORDER BY fo.period ASC`,
-    )
-    .all(studentId, asOfPeriod);
+  const obligationRows = await db.all(
+    `SELECT fo.*, c.name AS class_name FROM fee_obligations fo
+     JOIN classes c ON c.id = fo.class_id
+     WHERE fo.student_id = $1 AND fo.period <= $2
+     ORDER BY fo.period ASC`,
+    [studentId, asOfPeriod],
+  );
   const expectedPaisa = obligationRows.reduce((acc, row) => acc + row.amount_due_paisa, 0);
-  const paidPaisa = paidThrough(db, studentId, asOfDate);
+  const paidPaisa = await paidThrough(db, studentId, asOfDate);
   const allocation = allocatePaymentPool(obligationRows, paidPaisa);
   const components = obligationRows.reduce(
     (acc, row) => {
@@ -717,14 +714,15 @@ export function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {})
   const currentPeriod = periodOf(asOfDate);
   const currentMonthObligation = obligations.find((o) => o.period === currentPeriod) ?? null;
   const currentMonthExpectedPaisa = currentMonthObligation?.amountPaisa ?? 0;
-  const currentMonthPaidPaisa = db
-    .prepare(
+  const currentMonthPaidPaisa = (
+    await db.get(
       `SELECT COALESCE(SUM(amount_paisa), 0) AS total
        FROM payments
-       WHERE student_id = ? AND status = 'posted'
-         AND payment_date BETWEEN ? AND ?`,
+       WHERE student_id = $1 AND status = 'posted'
+         AND payment_date BETWEEN $2 AND $3`,
+      [studentId, monthStart(currentPeriod), asOfDate],
     )
-    .get(studentId, monthStart(currentPeriod), asOfDate).total;
+  ).total;
 
   // Compute net expected and remaining amounts per component across obligations.
   const netExpectedByComp = obligationRows.reduce(
@@ -752,10 +750,10 @@ export function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {})
 
   const previewClassId = currentMonthObligation?.classId ?? student.class_id;
   const previewTransport = previewClassId
-    ? transportResolution(db, student, previewClassId, currentPeriod)
+    ? await transportResolution(db, student, previewClassId, currentPeriod)
     : null;
   const classOrDefaultTransport = previewClassId
-    ? transportResolution(
+    ? await transportResolution(
         db,
         { ...student, transport_enabled: 1, transport_fee_paisa: null },
         previewClassId,
@@ -801,7 +799,7 @@ export function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {})
       defaultRatePaisa:
         classOrDefaultTransport?.applicable && !classOrDefaultTransport.isExempt
           ? classOrDefaultTransport.ratePaisa
-          : Number(getSetting(db, 'default_transport_fee_paisa', '0')) || 0,
+          : Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0,
       isExempt: Boolean(previewTransport?.isExempt),
       source: previewTransport?.source ?? 'none',
     },
@@ -815,7 +813,7 @@ export function studentFinancials(db, studentId, { asOfDate = todayPKT() } = {})
  * session report and class-wise report so tuition/transport are reported
  * separately and consistently.
  */
-export function feeComponentTotals(
+export async function feeComponentTotals(
   db,
   { fromPeriod, toPeriod, fromDate, toDate, classId, studentId, sessionId } = {},
 ) {
@@ -823,67 +821,43 @@ export function feeComponentTotals(
   const endPeriod = toPeriod || (toDate ? periodOf(toDate) : null);
   const where = [];
   const params = [];
-  if (startPeriod) {
-    where.push('period >= ?');
-    params.push(startPeriod);
-  }
-  if (endPeriod) {
-    where.push('period <= ?');
-    params.push(endPeriod);
-  }
-  if (classId) {
-    where.push('class_id = ?');
-    params.push(Number(classId));
-  }
-  if (studentId) {
-    where.push('student_id = ?');
-    params.push(Number(studentId));
-  }
-  if (sessionId) {
-    where.push('session_id = ?');
-    params.push(Number(sessionId));
-  }
-  const obligations = db
-    .prepare(
-      `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
-              transport_paisa, other_paisa, discount_paisa
-       FROM fee_obligations
-       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-       ORDER BY student_id, period, id`,
-    )
-    .all(...params);
+  const ph = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (startPeriod) where.push(`period >= ${ph(startPeriod)}`);
+  if (endPeriod) where.push(`period <= ${ph(endPeriod)}`);
+  if (classId) where.push(`class_id = ${ph(Number(classId))}`);
+  if (studentId) where.push(`student_id = ${ph(Number(studentId))}`);
+  if (sessionId) where.push(`session_id = ${ph(Number(sessionId))}`);
+  const obligations = await db.all(
+    `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
+            transport_paisa, other_paisa, discount_paisa
+     FROM fee_obligations
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+     ORDER BY student_id, period, id`,
+    params,
+  );
 
   const payWhere = ["status = 'posted'"];
   const payParams = [];
-  if (startPeriod) {
-    payWhere.push('payment_date >= ?');
-    payParams.push(monthStart(startPeriod));
-  }
-  if (endPeriod) {
-    payWhere.push('payment_date <= ?');
-    payParams.push(monthEnd(endPeriod));
-  }
-  if (classId) {
-    payWhere.push('class_id = ?');
-    payParams.push(Number(classId));
-  }
-  if (studentId) {
-    payWhere.push('student_id = ?');
-    payParams.push(Number(studentId));
-  }
-  if (sessionId) {
-    payWhere.push('session_id = ?');
-    payParams.push(Number(sessionId));
-  }
-  const payments = db
-    .prepare(
-      `SELECT student_id, periodOfPayment AS period, SUM(amount_paisa) AS paid
-       FROM (
-         SELECT student_id, substr(payment_date, 1, 7) AS periodOfPayment, amount_paisa
-         FROM payments WHERE ${payWhere.join(' AND ')}
-       ) GROUP BY student_id, period`,
-    )
-    .all(...payParams);
+  const payPh = (value) => {
+    payParams.push(value);
+    return `$${payParams.length}`;
+  };
+  if (startPeriod) payWhere.push(`payment_date >= ${payPh(monthStart(startPeriod))}`);
+  if (endPeriod) payWhere.push(`payment_date <= ${payPh(monthEnd(endPeriod))}`);
+  if (classId) payWhere.push(`class_id = ${payPh(Number(classId))}`);
+  if (studentId) payWhere.push(`student_id = ${payPh(Number(studentId))}`);
+  if (sessionId) payWhere.push(`session_id = ${payPh(Number(sessionId))}`);
+  const payments = await db.all(
+    `SELECT student_id, periodOfPayment AS period, SUM(amount_paisa) AS paid
+     FROM (
+       SELECT student_id, substr(payment_date, 1, 7) AS periodOfPayment, amount_paisa
+       FROM payments WHERE ${payWhere.join(' AND ')}
+     ) AS p GROUP BY student_id, periodOfPayment`,
+    payParams,
+  );
 
   const obligationGroups = new Map();
   const totals = {
@@ -934,47 +908,45 @@ export function feeComponentTotals(
   return totals;
 }
 
-export function generateMonthlyObligations(db, { period, user, notes } = {}) {
+export async function generateMonthlyObligations(db, { period, user, notes } = {}) {
   if (!isValidPeriod(period)) {
     throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month (YYYY-MM).');
   }
-  const tx = db.transaction(() => {
-    ensureAllObligations(db);
-    const summary = db
-      .prepare(
-        `SELECT COUNT(*) AS obligations, COUNT(DISTINCT student_id) AS students,
-                COALESCE(SUM(amount_due_paisa), 0) AS total,
-                COALESCE(SUM(tuition_paisa), 0) AS tuition,
-                COALESCE(SUM(transport_paisa), 0) AS transport,
-                COALESCE(SUM(other_paisa), 0) AS other,
-                COALESCE(SUM(discount_paisa), 0) AS discount
-         FROM fee_obligations WHERE period = ?`,
-      )
-      .get(period);
-    const session = sessionForPeriod(db, period);
-    const ts = nowIso();
-    const result = db
-      .prepare(
-        `INSERT INTO fee_generation_runs
-          (period, session_id, students_count, obligations_count, total_paisa,
-           generated_by, created_at, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+  await ensureAllObligations(db);
+  const ts = nowIso();
+  const { id, summary, session } = await db.transaction(async (tx) => {
+    const summaryRow = await tx.get(
+      `SELECT COUNT(*) AS obligations, COUNT(DISTINCT student_id) AS students,
+              COALESCE(SUM(amount_due_paisa), 0) AS total,
+              COALESCE(SUM(tuition_paisa), 0) AS tuition,
+              COALESCE(SUM(transport_paisa), 0) AS transport,
+              COALESCE(SUM(other_paisa), 0) AS other,
+              COALESCE(SUM(discount_paisa), 0) AS discount
+       FROM fee_obligations WHERE period = $1`,
+      [period],
+    );
+    const sessionRow = await sessionForPeriod(tx, period);
+    const result = await tx.run(
+      `INSERT INTO fee_generation_runs
+        (period, session_id, students_count, obligations_count, total_paisa,
+         generated_by, created_at, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id`,
+      [
         period,
-        session?.id ?? null,
-        summary.students,
-        summary.obligations,
-        summary.total,
+        sessionRow?.id ?? null,
+        summaryRow.students,
+        summaryRow.obligations,
+        summaryRow.total,
         user?.id ?? null,
         ts,
         notes || null,
-      );
-    return { id: Number(result.lastInsertRowid), summary, session };
+      ],
+    );
+    return { id: Number(result.lastInsertRowid), summary: summaryRow, session: sessionRow };
   });
-  const { id, summary, session } = tx();
   if (user) {
-    writeAuditSafe(db, {
+    await writeAuditSafe(db, {
       user,
       action: 'fees.generate',
       entityType: 'fee_obligations',
@@ -1012,10 +984,10 @@ export function generateMonthlyObligations(db, { period, user, notes } = {}) {
 import { writeAudit as writeAuditSafe } from '../audit.js';
 
 /** Validate a student's class at a given date. */
-export function assertStudentClassAtDate(db, studentId, classId, date) {
-  const klass = classAtDate(db, studentId, date);
+export async function assertStudentClassAtDate(db, studentId, classId, date) {
+  const klass = await classAtDate(db, studentId, date);
   if (!klass) {
-    const student = db.prepare('SELECT admission_date FROM students WHERE id = ?').get(studentId);
+    const student = await db.get('SELECT admission_date FROM students WHERE id = $1', [studentId]);
     if (student && date < student.admission_date) {
       return {
         ok: false,

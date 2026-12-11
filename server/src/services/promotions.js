@@ -16,37 +16,35 @@ import { requireSession, serializeSession, sessionRow } from './sessions.js';
 
 export const PROMOTION_DECISIONS = ['promote', 'repeat', 'graduate', 'withdraw'];
 
-export function nextClassFor(db, classId) {
-  const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(Number(classId));
+export async function nextClassFor(db, classId) {
+  const klass = await db.get('SELECT * FROM classes WHERE id = $1', [Number(classId)]);
   if (!klass) return null;
   if (klass.next_class_id) {
-    const next = db.prepare('SELECT * FROM classes WHERE id = ?').get(klass.next_class_id);
+    const next = await db.get('SELECT * FROM classes WHERE id = $1', [klass.next_class_id]);
     if (next) return next;
   }
   return (
-    db
-      .prepare(
-        `SELECT * FROM classes
-         WHERE (sort_order > ?) OR (sort_order = ? AND id > ?)
-         ORDER BY sort_order ASC, id ASC LIMIT 1`,
-      )
-      .get(klass.sort_order, klass.sort_order, klass.id) ?? null
+    (await db.get(
+      `SELECT * FROM classes
+       WHERE (sort_order > $1) OR (sort_order = $2 AND id > $3)
+       ORDER BY sort_order ASC, id ASC LIMIT 1`,
+      [klass.sort_order, klass.sort_order, klass.id],
+    )) ?? null
   );
 }
 
-function alreadyPromoted(db, studentId, toSessionId) {
-  return db
-    .prepare(
-      `SELECT pr.*, b.status AS batch_status FROM promotion_records pr
-       JOIN promotion_batches b ON b.id = pr.batch_id
-       WHERE pr.student_id = ? AND pr.to_session_id = ? AND pr.status = 'applied'`,
-    )
-    .get(studentId, Number(toSessionId));
+async function alreadyPromoted(db, studentId, toSessionId) {
+  return db.get(
+    `SELECT pr.*, b.status AS batch_status FROM promotion_records pr
+     JOIN promotion_batches b ON b.id = pr.batch_id
+     WHERE pr.student_id = $1 AND pr.to_session_id = $2 AND pr.status = 'applied'`,
+    [studentId, Number(toSessionId)],
+  );
 }
 
-export function promotionPreview(db, { fromSessionId, toSessionId }) {
-  const from = requireSession(db, fromSessionId);
-  const to = requireSession(db, toSessionId);
+export async function promotionPreview(db, { fromSessionId, toSessionId }) {
+  const from = await requireSession(db, fromSessionId);
+  const to = await requireSession(db, toSessionId);
   if (from.id === to.id) {
     throw new HttpError(422, 'SAME_SESSION', 'Choose two different academic sessions.');
   }
@@ -57,30 +55,31 @@ export function promotionPreview(db, { fromSessionId, toSessionId }) {
       'The target session must start after the source session.',
     );
   }
-  const rows = db
-    .prepare(
-      `SELECT e.id AS enrollment_id, e.student_id, e.class_id, e.status AS enrollment_status,
-              s.registration_no, s.name, s.father_name, s.status AS student_status,
-              c.name AS class_name, c.sort_order, c.is_final, c.next_class_id
-       FROM student_enrollments e
-       JOIN students s ON s.id = e.student_id
-       JOIN classes c ON c.id = e.class_id
-       WHERE e.session_id = ? AND e.status = 'enrolled'
-         AND s.status = 'active'
-       ORDER BY c.sort_order, s.name COLLATE NOCASE`,
-    )
-    .all(from.id);
+  const rows = await db.all(
+    `SELECT e.id AS enrollment_id, e.student_id, e.class_id, e.status AS enrollment_status,
+            s.registration_no, s.name, s.father_name, s.status AS student_status,
+            c.name AS class_name, c.sort_order, c.is_final, c.next_class_id
+     FROM student_enrollments e
+     JOIN students s ON s.id = e.student_id
+     JOIN classes c ON c.id = e.class_id
+     WHERE e.session_id = $1 AND e.status = 'enrolled'
+       AND s.status = 'active'
+     ORDER BY c.sort_order, LOWER(s.name)`,
+    [from.id],
+  );
 
-  const preview = rows.map((row) => {
-    const existing = alreadyPromoted(db, row.student_id, to.id);
+  const preview = [];
+  for (const row of rows) {
+    const existing = await alreadyPromoted(db, row.student_id, to.id);
     const next = row.next_class_id
-      ? db.prepare('SELECT * FROM classes WHERE id = ?').get(row.next_class_id)
-      : nextClassFor(db, row.class_id);
+      ? await db.get('SELECT * FROM classes WHERE id = $1', [row.next_class_id])
+      : await nextClassFor(db, row.class_id);
     const final = Boolean(row.is_final) || !next;
-    const enrolledInTarget = db
-      .prepare('SELECT id FROM student_enrollments WHERE student_id = ? AND session_id = ?')
-      .get(row.student_id, to.id);
-    return {
+    const enrolledInTarget = await db.get(
+      'SELECT id FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+      [row.student_id, to.id],
+    );
+    preview.push({
       studentId: row.student_id,
       registrationNo: row.registration_no,
       studentName: row.name,
@@ -102,8 +101,8 @@ export function promotionPreview(db, { fromSessionId, toSessionId }) {
           : final
             ? 'Final class — eligible for graduation.'
             : null,
-    };
-  });
+    });
+  }
 
   return {
     fromSession: serializeSession(from),
@@ -119,35 +118,36 @@ export function promotionPreview(db, { fromSessionId, toSessionId }) {
   };
 }
 
-function closeOpenHistory(db, studentId, date) {
-  db.prepare(
-    `UPDATE student_class_history SET end_date = ?
-     WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
-  ).run(date, studentId, date);
+async function closeOpenHistory(db, studentId, date) {
+  await db.run(
+    `UPDATE student_class_history SET end_date = $1
+     WHERE student_id = $2 AND end_date IS NULL AND start_date < $3`,
+    [date, studentId, date],
+  );
 }
 
-function reopenHistory(db, studentId, classId, date) {
-  const row = db
-    .prepare(
-      `SELECT id FROM student_class_history
-       WHERE student_id = ? AND class_id = ? AND end_date = ?
-       ORDER BY start_date DESC, id DESC LIMIT 1`,
-    )
-    .get(studentId, classId, date);
+async function reopenHistory(db, studentId, classId, date) {
+  const row = await db.get(
+    `SELECT id FROM student_class_history
+     WHERE student_id = $1 AND class_id = $2 AND end_date = $3
+     ORDER BY start_date DESC, id DESC LIMIT 1`,
+    [studentId, classId, date],
+  );
   if (row) {
-    db.prepare('UPDATE student_class_history SET end_date = NULL WHERE id = ?').run(row.id);
+    await db.run('UPDATE student_class_history SET end_date = NULL WHERE id = $1', [row.id]);
     return;
   }
-  db.prepare(
+  await db.run(
     `INSERT INTO student_class_history
       (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-     VALUES (?, ?, ?, NULL, 'Reopened after promotion revert', NULL, ?)`,
-  ).run(studentId, classId, date, nowIso());
+     VALUES ($1, $2, $3, NULL, 'Reopened after promotion revert', NULL, $4)`,
+    [studentId, classId, date, nowIso()],
+  );
 }
 
-export function applyPromotions(db, input, user) {
-  const from = requireSession(db, input.fromSessionId);
-  const to = requireSession(db, input.toSessionId);
+export async function applyPromotions(db, input, user) {
+  const from = await requireSession(db, input.fromSessionId);
+  const to = await requireSession(db, input.toSessionId);
   if (from.id === to.id) {
     throw new HttpError(422, 'SAME_SESSION', 'Choose two different academic sessions.');
   }
@@ -171,26 +171,25 @@ export function applyPromotions(db, input, user) {
   }
 
   const ts = nowIso();
-  const tx = db.transaction(() => {
-    const batchResult = db
-      .prepare(
-        `INSERT INTO promotion_batches
-          (from_session_id, to_session_id, status, notes, created_by, created_at, applied_by, applied_at)
-         VALUES (?, ?, 'applied', ?, ?, ?, ?, ?)`,
-      )
-      .run(from.id, to.id, input.notes || null, user.id, ts, user.id, ts);
+  const result = await db.transaction(async (tx) => {
+    const batchResult = await tx.run(
+      `INSERT INTO promotion_batches
+        (from_session_id, to_session_id, status, notes, created_by, created_at, applied_by, applied_at)
+       VALUES ($1, $2, 'applied', $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [from.id, to.id, input.notes || null, user.id, ts, user.id, ts],
+    );
     const batchId = Number(batchResult.lastInsertRowid);
     const created = [];
 
     for (const inputRow of rows) {
       const studentId = Number(inputRow.studentId);
-      const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+      const student = await tx.get('SELECT * FROM students WHERE id = $1', [studentId]);
       if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', `Student ${studentId} not found.`);
-      const enrollment = db
-        .prepare(
-          'SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?',
-        )
-        .get(studentId, from.id);
+      const enrollment = await tx.get(
+        'SELECT * FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+        [studentId, from.id],
+      );
       if (!enrollment) {
         throw new HttpError(
           422,
@@ -205,7 +204,7 @@ export function applyPromotions(db, input, user) {
           `${student.name}'s enrollment in ${from.name} is already closed.`,
         );
       }
-      const existing = alreadyPromoted(db, studentId, to.id);
+      const existing = await alreadyPromoted(tx, studentId, to.id);
       if (existing) {
         throw new HttpError(
           409,
@@ -216,7 +215,7 @@ export function applyPromotions(db, input, user) {
       }
 
       const decision = inputRow.decision || 'promote';
-      const fromClass = db.prepare('SELECT * FROM classes WHERE id = ?').get(enrollment.class_id);
+      const fromClass = await tx.get('SELECT * FROM classes WHERE id = $1', [enrollment.class_id]);
       let toClass = null;
       if (decision === 'promote' || decision === 'repeat') {
         if (decision === 'repeat') {
@@ -230,8 +229,8 @@ export function applyPromotions(db, input, user) {
             );
           }
           toClass = inputRow.toClassId
-            ? db.prepare('SELECT * FROM classes WHERE id = ?').get(Number(inputRow.toClassId))
-            : nextClassFor(db, enrollment.class_id);
+            ? await tx.get('SELECT * FROM classes WHERE id = $1', [Number(inputRow.toClassId)])
+            : await nextClassFor(tx, enrollment.class_id);
           if (!toClass) {
             throw new HttpError(
               422,
@@ -245,14 +244,13 @@ export function applyPromotions(db, input, user) {
         }
       }
 
-      const record = db
-        .prepare(
-          `INSERT INTO promotion_records
-            (batch_id, student_id, from_session_id, to_session_id, from_class_id, to_class_id,
-             decision, status, reason, created_at, applied_at, applied_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'applied', ?, ?, ?, ?)`,
-        )
-        .run(
+      const record = await tx.run(
+        `INSERT INTO promotion_records
+          (batch_id, student_id, from_session_id, to_session_id, from_class_id, to_class_id,
+           decision, status, reason, created_at, applied_at, applied_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'applied', $8, $9, $10, $11)
+         RETURNING id`,
+        [
           batchId,
           studentId,
           from.id,
@@ -264,7 +262,8 @@ export function applyPromotions(db, input, user) {
           ts,
           ts,
           user.id,
-        );
+        ],
+      );
       const recordId = Number(record.lastInsertRowid);
 
       const outcome =
@@ -279,48 +278,53 @@ export function applyPromotions(db, input, user) {
         ? from.end_date
         : addDays(to.start_date, -1);
 
-      db.prepare(
+      await tx.run(
         `UPDATE student_enrollments
-         SET status = 'completed', completed_on = ?, outcome = ?, updated_at = ?
-         WHERE id = ?`,
-      ).run(completedOn, outcome, ts, enrollment.id);
+         SET status = 'completed', completed_on = $1, outcome = $2, updated_at = $3
+         WHERE id = $4`,
+        [completedOn, outcome, ts, enrollment.id],
+      );
 
       if (decision === 'promote' || decision === 'repeat') {
-        db.prepare(
+        await tx.run(
           `INSERT INTO student_enrollments
             (student_id, session_id, class_id, status, enrolled_on, created_at, updated_at)
-           VALUES (?, ?, ?, 'enrolled', ?, ?, ?)`,
-        ).run(studentId, to.id, toClass.id, to.start_date, ts, ts);
+           VALUES ($1, $2, $3, 'enrolled', $4, $5, $6)`,
+          [studentId, to.id, toClass.id, to.start_date, ts, ts],
+        );
 
-        closeOpenHistory(db, studentId, addDays(to.start_date, -1));
-        db.prepare(
+        await closeOpenHistory(tx, studentId, addDays(to.start_date, -1));
+        await tx.run(
           `INSERT INTO student_class_history
             (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-           VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-        ).run(
-          studentId,
-          toClass.id,
-          to.start_date,
-          decision === 'repeat'
-            ? `Repeated ${toClass.name} in ${to.name}`
-            : `Promoted to ${toClass.name} for ${to.name}`,
-          user.id,
-          ts,
+           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+          [
+            studentId,
+            toClass.id,
+            to.start_date,
+            decision === 'repeat'
+              ? `Repeated ${toClass.name} in ${to.name}`
+              : `Promoted to ${toClass.name} for ${to.name}`,
+            user.id,
+            ts,
+          ],
         );
-        db.prepare(
+        await tx.run(
           `UPDATE students
-           SET class_id = ?, status = 'active', status_date = NULL, obligations_stale = 1, updated_at = ?
-           WHERE id = ?`,
-        ).run(toClass.id, ts, studentId);
+           SET class_id = $1, status = 'active', status_date = NULL, obligations_stale = 1, updated_at = $2
+           WHERE id = $3`,
+          [toClass.id, ts, studentId],
+        );
       } else {
-        closeOpenHistory(db, studentId, completedOn);
-        db.prepare(
-          `UPDATE students SET status = ?, status_date = ?, obligations_stale = 1, updated_at = ?
-           WHERE id = ?`,
-        ).run(decision === 'graduate' ? 'graduated' : 'withdrawn', completedOn, ts, studentId);
+        await closeOpenHistory(tx, studentId, completedOn);
+        await tx.run(
+          `UPDATE students SET status = $1, status_date = $2, obligations_stale = 1, updated_at = $3
+           WHERE id = $4`,
+          [decision === 'graduate' ? 'graduated' : 'withdrawn', completedOn, ts, studentId],
+        );
       }
 
-      writeAudit(db, {
+      await writeAudit(tx, {
         user,
         action:
           decision === 'graduate'
@@ -366,9 +370,8 @@ export function applyPromotions(db, input, user) {
     return { batchId, created };
   });
 
-  const result = tx();
   return {
-    batch: getBatch(db, result.batchId),
+    batch: await getBatch(db, result.batchId),
     records: result.created,
     summary: {
       total: result.created.length,
@@ -380,21 +383,20 @@ export function applyPromotions(db, input, user) {
   };
 }
 
-export function getBatch(db, batchId) {
-  const row = db
-    .prepare(
-      `SELECT b.*, fs.name AS from_session_name, ts.name AS to_session_name,
-              u.full_name AS created_by_name, au.full_name AS applied_by_name,
-              ru.full_name AS reverted_by_name
-       FROM promotion_batches b
-       JOIN academic_sessions fs ON fs.id = b.from_session_id
-       JOIN academic_sessions ts ON ts.id = b.to_session_id
-       LEFT JOIN users u ON u.id = b.created_by
-       LEFT JOIN users au ON au.id = b.applied_by
-       LEFT JOIN users ru ON ru.id = b.reverted_by
-       WHERE b.id = ?`,
-    )
-    .get(Number(batchId));
+export async function getBatch(db, batchId) {
+  const row = await db.get(
+    `SELECT b.*, fs.name AS from_session_name, ts.name AS to_session_name,
+            u.full_name AS created_by_name, au.full_name AS applied_by_name,
+            ru.full_name AS reverted_by_name
+     FROM promotion_batches b
+     JOIN academic_sessions fs ON fs.id = b.from_session_id
+     JOIN academic_sessions ts ON ts.id = b.to_session_id
+     LEFT JOIN users u ON u.id = b.created_by
+     LEFT JOIN users au ON au.id = b.applied_by
+     LEFT JOIN users ru ON ru.id = b.reverted_by
+     WHERE b.id = $1`,
+    [Number(batchId)],
+  );
   if (!row) throw new HttpError(404, 'BATCH_NOT_FOUND', 'Promotion batch not found.');
   return {
     id: row.id,
@@ -413,28 +415,33 @@ export function getBatch(db, batchId) {
   };
 }
 
-export function listBatches(db) {
-  return db
-    .prepare(
-      `SELECT b.id FROM promotion_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT 100`,
-    )
-    .all()
-    .map((row) => getBatch(db, row.id));
+export async function listBatches(db) {
+  const rows = await db.all(
+    `SELECT b.id FROM promotion_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT 100`,
+  );
+  const out = [];
+  for (const row of rows) {
+    out.push(await getBatch(db, row.id));
+  }
+  return out;
 }
 
-export function promotionHistory(db, { studentId, sessionId, limit = 200 } = {}) {
+export async function promotionHistory(db, { studentId, sessionId, limit = 200 } = {}) {
   const where = [];
   const params = [];
-  if (studentId) {
-    where.push('pr.student_id = ?');
-    params.push(Number(studentId));
-  }
+  const ph = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (studentId) where.push(`pr.student_id = ${ph(Number(studentId))}`);
   if (sessionId) {
-    where.push('(pr.from_session_id = ? OR pr.to_session_id = ?)');
-    params.push(Number(sessionId), Number(sessionId));
+    const a = ph(Number(sessionId));
+    const b = ph(Number(sessionId));
+    where.push(`(pr.from_session_id = ${a} OR pr.to_session_id = ${b})`);
   }
-  return db
-    .prepare(
+  const limitParam = `$${params.length + 1}`;
+  return (
+    await db.all(
       `SELECT pr.*, s.registration_no, s.name AS student_name,
               fs.name AS from_session_name, ts.name AS to_session_name,
               fc.name AS from_class_name, tc.name AS to_class_name,
@@ -449,58 +456,58 @@ export function promotionHistory(db, { studentId, sessionId, limit = 200 } = {})
        JOIN promotion_batches b ON b.id = pr.batch_id
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
        ORDER BY pr.applied_at DESC, pr.id DESC
-       LIMIT ?`,
+       LIMIT ${limitParam}`,
+      [...params, Math.min(500, Math.max(1, Number(limit) || 200))],
     )
-    .all(...params, Math.min(500, Math.max(1, Number(limit) || 200)))
-    .map((row) => ({
-      id: row.id,
-      batchId: row.batch_id,
-      batchStatus: row.batch_status,
-      studentId: row.student_id,
-      studentName: row.student_name,
-      registrationNo: row.registration_no,
-      fromSessionId: row.from_session_id,
-      fromSessionName: row.from_session_name,
-      toSessionId: row.to_session_id,
-      toSessionName: row.to_session_name,
-      fromClassId: row.from_class_id,
-      fromClassName: row.from_class_name,
-      toClassId: row.to_class_id,
-      toClassName: row.to_class_name,
-      decision: row.decision,
-      status: row.status,
-      reason: row.reason,
-      appliedAt: row.applied_at,
-      appliedByName: row.applied_by_name,
-      revertedAt: row.reverted_at,
-    }));
+  ).map((row) => ({
+    id: row.id,
+    batchId: row.batch_id,
+    batchStatus: row.batch_status,
+    studentId: row.student_id,
+    studentName: row.student_name,
+    registrationNo: row.registration_no,
+    fromSessionId: row.from_session_id,
+    fromSessionName: row.from_session_name,
+    toSessionId: row.to_session_id,
+    toSessionName: row.to_session_name,
+    fromClassId: row.from_class_id,
+    fromClassName: row.from_class_name,
+    toClassId: row.to_class_id,
+    toClassName: row.to_class_name,
+    decision: row.decision,
+    status: row.status,
+    reason: row.reason,
+    appliedAt: row.applied_at,
+    appliedByName: row.applied_by_name,
+    revertedAt: row.reverted_at,
+  }));
 }
 
-export function revertBatch(db, batchId, user, reason) {
-  const batch = db.prepare('SELECT * FROM promotion_batches WHERE id = ?').get(Number(batchId));
+export async function revertBatch(db, batchId, user, reason) {
+  const batch = await db.get('SELECT * FROM promotion_batches WHERE id = $1', [Number(batchId)]);
   if (!batch) throw new HttpError(404, 'BATCH_NOT_FOUND', 'Promotion batch not found.');
   if (batch.status !== 'applied') {
     throw new HttpError(409, 'BATCH_NOT_REVERTIBLE', 'Only applied batches can be reverted.');
   }
-  const records = db
-    .prepare("SELECT * FROM promotion_records WHERE batch_id = ? AND status = 'applied'")
-    .all(Number(batchId));
+  const records = await db.all(
+    "SELECT * FROM promotion_records WHERE batch_id = $1 AND status = 'applied'",
+    [Number(batchId)],
+  );
   if (records.length === 0) {
     throw new HttpError(409, 'NOTHING_TO_REVERT', 'This batch has no applied records.');
   }
-  const toSession = sessionRow(db, batch.to_session_id);
-  const fromSession = sessionRow(db, batch.from_session_id);
+  const toSession = await sessionRow(db, batch.to_session_id);
+  const fromSession = await sessionRow(db, batch.from_session_id);
   const ts = nowIso();
 
-  const tx = db.transaction(() => {
+  await db.transaction(async (tx) => {
     for (const record of records) {
-      const payment = db
-        .prepare(
-          `SELECT id FROM payments
-           WHERE student_id = ? AND status = 'posted' AND payment_date >= ?
-           LIMIT 1`,
-        )
-        .get(record.student_id, toSession.start_date);
+      const payment = await tx.get(
+        `SELECT id FROM payments
+         WHERE student_id = $1 AND status = 'posted' AND payment_date >= $2
+         LIMIT 1`,
+        [record.student_id, toSession.start_date],
+      );
       if (payment) {
         throw new HttpError(
           409,
@@ -509,51 +516,58 @@ export function revertBatch(db, batchId, user, reason) {
           { studentId: record.student_id, paymentId: payment.id },
         );
       }
-      const student = db.prepare('SELECT * FROM students WHERE id = ?').get(record.student_id);
-      const newEnrollment = db
-        .prepare('SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?')
-        .get(record.student_id, batch.to_session_id);
+      const student = await tx.get('SELECT * FROM students WHERE id = $1', [record.student_id]);
+      const newEnrollment = await tx.get(
+        'SELECT * FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+        [record.student_id, batch.to_session_id],
+      );
       if (newEnrollment) {
-        db.prepare('DELETE FROM student_enrollments WHERE id = ?').run(newEnrollment.id);
+        await tx.run('DELETE FROM student_enrollments WHERE id = $1', [newEnrollment.id]);
       }
-      const oldEnrollment = db
-        .prepare('SELECT * FROM student_enrollments WHERE student_id = ? AND session_id = ?')
-        .get(record.student_id, batch.from_session_id);
+      const oldEnrollment = await tx.get(
+        'SELECT * FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
+        [record.student_id, batch.from_session_id],
+      );
       if (oldEnrollment) {
-        db.prepare(
+        await tx.run(
           `UPDATE student_enrollments
-           SET status = 'enrolled', completed_on = NULL, outcome = NULL, updated_at = ?
-           WHERE id = ?`,
-        ).run(ts, oldEnrollment.id);
+           SET status = 'enrolled', completed_on = NULL, outcome = NULL, updated_at = $1
+           WHERE id = $2`,
+          [ts, oldEnrollment.id],
+        );
       }
       // Remove the class-history row created by the promotion. The promotion
       // itself is preserved in promotion_records with status "reverted", so
       // deleting the phantom membership keeps class history truthful.
-      db.prepare(
+      await tx.run(
         `DELETE FROM student_class_history
-         WHERE student_id = ? AND end_date IS NULL AND start_date = ? AND class_id = ?`,
-      ).run(record.student_id, toSession.start_date, record.to_class_id);
+         WHERE student_id = $1 AND end_date IS NULL AND start_date = $2 AND class_id = $3`,
+        [record.student_id, toSession.start_date, record.to_class_id],
+      );
       if (record.from_class_id) {
-        reopenHistory(
-          db,
+        await reopenHistory(
+          tx,
           record.student_id,
           record.from_class_id,
           addDays(toSession.start_date, -1),
         );
-        db.prepare(
-          `UPDATE students SET class_id = ?, status = 'active', status_date = NULL,
-             obligations_stale = 1, updated_at = ? WHERE id = ?`,
-        ).run(record.from_class_id, ts, record.student_id);
+        await tx.run(
+          `UPDATE students SET class_id = $1, status = 'active', status_date = NULL,
+             obligations_stale = 1, updated_at = $2 WHERE id = $3`,
+          [record.from_class_id, ts, record.student_id],
+        );
       } else {
-        db.prepare(
+        await tx.run(
           `UPDATE students SET status = 'active', status_date = NULL, obligations_stale = 1,
-             updated_at = ? WHERE id = ?`,
-        ).run(ts, record.student_id);
+             updated_at = $1 WHERE id = $2`,
+          [ts, record.student_id],
+        );
       }
-      db.prepare(
-        `UPDATE promotion_records SET status = 'reverted', reverted_at = ? WHERE id = ?`,
-      ).run(ts, record.id);
-      writeAudit(db, {
+      await tx.run(
+        `UPDATE promotion_records SET status = 'reverted', reverted_at = $1 WHERE id = $2`,
+        [ts, record.id],
+      );
+      await writeAudit(tx, {
         user,
         action: 'promotion.revert',
         entityType: 'student',
@@ -573,10 +587,10 @@ export function revertBatch(db, batchId, user, reason) {
         reason: reason || 'Promotion batch reverted by administrator',
       });
     }
-    db.prepare(
-      `UPDATE promotion_batches SET status = 'reverted', reverted_by = ?, reverted_at = ? WHERE id = ?`,
-    ).run(user.id, ts, Number(batchId));
+    await tx.run(
+      `UPDATE promotion_batches SET status = 'reverted', reverted_by = $1, reverted_at = $2 WHERE id = $3`,
+      [user.id, ts, Number(batchId)],
+    );
   });
-  tx();
   return getBatch(db, batchId);
 }

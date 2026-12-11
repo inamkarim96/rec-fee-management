@@ -23,19 +23,19 @@ router.get(
   requirePermission('classes.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    ensureAllObligations(db);
+    await ensureAllObligations(db);
     const today = todayPKT();
     const period = currentPeriodPKT();
     const activeOnly = req.query.activeOnly === '1' || req.query.activeOnly === 'true';
-    const rows = db
-      .prepare(
+    const rows = (
+      await db.all(
         `SELECT c.*,
            (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.status = 'active') AS total_students,
            (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS all_students,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
-             WHERE p.class_id = c.id AND p.status = 'posted' AND p.payment_date BETWEEN ? AND ?) AS month_collection,
+             WHERE p.class_id = c.id AND p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2) AS month_collection,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
-             WHERE p.class_id = c.id AND p.status = 'posted' AND p.payment_date = ?) AS today_collection,
+             WHERE p.class_id = c.id AND p.status = 'posted' AND p.payment_date = $3) AS today_collection,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
              WHERE p.class_id = c.id AND p.status = 'posted') AS overall_collection,
            (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
@@ -43,26 +43,26 @@ router.get(
          FROM classes c
          ${activeOnly ? 'WHERE c.active = 1' : ''}
          ORDER BY c.sort_order, c.name`,
+        [monthStart(period), monthEnd(period), today],
       )
-      .all(monthStart(period), monthEnd(period), today)
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        code: c.code,
-        description: c.description,
-        active: Boolean(c.active),
-        sortOrder: c.sort_order,
-        nextClassId: c.next_class_id ?? null,
-        isFinal: Boolean(c.is_final),
-        totalStudents: c.total_students,
-        allStudents: c.all_students,
-        monthCollectionPaisa: c.month_collection,
-        todayCollectionPaisa: c.today_collection,
-        overallCollectionPaisa: c.overall_collection,
-        overallExpectedPaisa: c.overall_expected,
-        outstandingPaisa: Math.max(0, c.overall_expected - c.overall_collection),
-        createdAt: c.created_at,
-      }));
+    ).map((c) => ({
+      id: c.id,
+      name: c.name,
+      code: c.code,
+      description: c.description,
+      active: Boolean(c.active),
+      sortOrder: c.sort_order,
+      nextClassId: c.next_class_id ?? null,
+      isFinal: Boolean(c.is_final),
+      totalStudents: c.total_students,
+      allStudents: c.all_students,
+      monthCollectionPaisa: c.month_collection,
+      todayCollectionPaisa: c.today_collection,
+      overallCollectionPaisa: c.overall_collection,
+      overallExpectedPaisa: c.overall_expected,
+      outstandingPaisa: Math.max(0, c.overall_expected - c.overall_collection),
+      createdAt: c.created_at,
+    }));
     res.json({ rows, today, month: period });
   }),
 );
@@ -83,24 +83,23 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(classSchema, req.body);
-    const existing = db
-      .prepare('SELECT id FROM classes WHERE name = ? COLLATE NOCASE')
-      .get(data.name);
+    const existing = await db.get('SELECT id FROM classes WHERE LOWER(name) = LOWER($1)', [
+      data.name,
+    ]);
     if (existing) {
       throw new HttpError(409, 'CLASS_EXISTS', 'A class with this name already exists.');
     }
     const ts = nowIso();
     if (data.nextClassId) {
-      const next = db.prepare('SELECT id FROM classes WHERE id = ?').get(data.nextClassId);
+      const next = await db.get('SELECT id FROM classes WHERE id = $1', [data.nextClassId]);
       if (!next) throw new HttpError(404, 'NEXT_CLASS_NOT_FOUND', 'The next class was not found.');
     }
-    const result = db
-      .prepare(
-        `INSERT INTO classes
-          (name, code, description, active, sort_order, next_class_id, is_final, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const result = await db.run(
+      `INSERT INTO classes
+        (name, code, description, active, sort_order, next_class_id, is_final, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
+      [
         data.name,
         data.code || null,
         data.description || null,
@@ -110,16 +109,17 @@ router.post(
         data.isFinal ? 1 : 0,
         ts,
         ts,
-      );
+      ],
+    );
     const id = Number(result.lastInsertRowid);
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'class.create',
       entityType: 'class',
       entityId: id,
       newValues: { name: data.name, code: data.code, active: data.active !== false },
     });
-    res.status(201).json(db.prepare('SELECT * FROM classes WHERE id = ?').get(id));
+    res.status(201).json(await db.get('SELECT * FROM classes WHERE id = $1', [id]));
   }),
 );
 
@@ -129,13 +129,14 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = db.prepare('SELECT * FROM classes WHERE id = ?').get(id);
+    const old = await db.get('SELECT * FROM classes WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
     const data = validate(classSchema.partial(), req.body);
     if (data.name) {
-      const duplicate = db
-        .prepare('SELECT id FROM classes WHERE name = ? COLLATE NOCASE AND id != ?')
-        .get(data.name, id);
+      const duplicate = await db.get(
+        'SELECT id FROM classes WHERE LOWER(name) = LOWER($1) AND id != $2',
+        [data.name, id],
+      );
       if (duplicate) {
         throw new HttpError(409, 'CLASS_EXISTS', 'A class with this name already exists.');
       }
@@ -144,7 +145,7 @@ router.put(
       if (Number(data.nextClassId) === id) {
         throw new HttpError(422, 'INVALID_NEXT_CLASS', 'A class cannot be its own next class.');
       }
-      const next = db.prepare('SELECT id FROM classes WHERE id = ?').get(data.nextClassId);
+      const next = await db.get('SELECT id FROM classes WHERE id = $1', [data.nextClassId]);
       if (!next) throw new HttpError(404, 'NEXT_CLASS_NOT_FOUND', 'The next class was not found.');
     }
     const updated = {
@@ -157,22 +158,23 @@ router.put(
         data.nextClassId === undefined ? old.next_class_id : data.nextClassId || null,
       isFinal: data.isFinal === undefined ? old.is_final : data.isFinal ? 1 : 0,
     };
-    db.prepare(
-      `UPDATE classes SET name = ?, code = ?, description = ?, sort_order = ?, active = ?,
-         next_class_id = ?, is_final = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(
-      updated.name,
-      updated.code,
-      updated.description,
-      updated.sortOrder,
-      updated.active,
-      updated.nextClassId,
-      updated.isFinal,
-      nowIso(),
-      id,
+    await db.run(
+      `UPDATE classes SET name = $1, code = $2, description = $3, sort_order = $4, active = $5,
+         next_class_id = $6, is_final = $7, updated_at = $8
+       WHERE id = $9`,
+      [
+        updated.name,
+        updated.code,
+        updated.description,
+        updated.sortOrder,
+        updated.active,
+        updated.nextClassId,
+        updated.isFinal,
+        nowIso(),
+        id,
+      ],
     );
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'class.update',
       entityType: 'class',
@@ -194,7 +196,7 @@ router.put(
         isFinal: Boolean(updated.isFinal),
       },
     });
-    res.json(db.prepare('SELECT * FROM classes WHERE id = ?').get(id));
+    res.json(await db.get('SELECT * FROM classes WHERE id = $1', [id]));
   }),
 );
 
@@ -204,10 +206,10 @@ router.delete(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = db.prepare('SELECT * FROM classes WHERE id = ?').get(id);
+    const old = await db.get('SELECT * FROM classes WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
-    db.prepare('UPDATE classes SET active = 0, updated_at = ? WHERE id = ?').run(nowIso(), id);
-    writeAudit(db, {
+    await db.run('UPDATE classes SET active = 0, updated_at = $1 WHERE id = $2', [nowIso(), id]);
+    await writeAudit(db, {
       user: req.user,
       action: 'class.deactivate',
       entityType: 'class',
@@ -225,7 +227,7 @@ router.get(
   requirePermission('classes.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const detail = buildClassDetail(db, Number(req.params.id), {
+    const detail = await buildClassDetail(db, Number(req.params.id), {
       date: req.query.date || todayPKT(),
       month: req.query.month || currentPeriodPKT(),
     });

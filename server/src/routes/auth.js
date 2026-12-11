@@ -33,16 +33,15 @@ router.post(
     const key = `${req.ip}:${username.toLowerCase()}`;
     checkLoginRateLimit(key);
 
-    const row = db
-      .prepare(
-        `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions
-         FROM users u JOIN roles r ON r.id = u.role_id
-         WHERE u.username = ? COLLATE NOCASE`,
-      )
-      .get(username);
+    const row = await db.get(
+      `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions
+       FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE LOWER(u.username) = LOWER($1)`,
+      [username],
+    );
 
     if (!row || !row.active || !verifyPassword(password, row.password_hash)) {
-      writeAudit(db, {
+      await writeAudit(db, {
         user: null,
         action: 'auth.login_failed',
         entityType: 'auth',
@@ -53,11 +52,11 @@ router.post(
     }
 
     clearLoginRateLimit(key);
-    const { token, expires } = createSession(db, row.id, req.headers['user-agent'] || '');
-    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), row.id);
+    const { token, expires } = await createSession(db, row.id, req.headers['user-agent'] || '');
+    await db.run('UPDATE users SET last_login_at = $1 WHERE id = $2', [nowIso(), row.id]);
     setSessionCookie(res, token, expires);
-    const user = findUserById(db, row.id);
-    writeAudit(db, {
+    const user = await findUserById(db, row.id);
+    await writeAudit(db, {
       user,
       action: 'auth.login',
       entityType: 'auth',
@@ -67,7 +66,7 @@ router.post(
     res.json({
       user,
       permissions: ALL_PERMISSIONS,
-      orgName: getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+      orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
     });
   }),
 );
@@ -76,7 +75,7 @@ router.post(
   '/logout',
   asyncHandler(async (req, res) => {
     const db = getDb();
-    destroySession(db, req.cookies?.[SESSION_COOKIE]);
+    await destroySession(db, req.cookies?.[SESSION_COOKIE]);
     clearSessionCookie(res);
     res.json({ ok: true });
   }),
@@ -90,8 +89,8 @@ router.get(
     res.json({
       user: req.user,
       permissions: ALL_PERMISSIONS,
-      orgName: getSetting(db, 'org_name', 'REC Islamabad (JK)'),
-      currency: getSetting(db, 'currency', 'PKR'),
+      orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+      currency: await getSetting(db, 'currency', 'PKR'),
     });
   }),
 );
@@ -107,16 +106,16 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { currentPassword, newPassword } = validate(changePasswordSchema, req.body);
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    const row = await db.get('SELECT * FROM users WHERE id = $1', [req.user.id]);
     if (!verifyPassword(currentPassword, row.password_hash)) {
       throw new HttpError(400, 'INVALID_PASSWORD', 'Current password is incorrect.');
     }
-    db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+    await db.run('UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3', [
       hashPassword(newPassword),
       nowIso(),
       req.user.id,
-    );
-    writeAudit(db, {
+    ]);
+    await writeAudit(db, {
       user: req.user,
       action: 'auth.change_password',
       entityType: 'user',

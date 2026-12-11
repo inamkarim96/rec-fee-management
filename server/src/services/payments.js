@@ -25,43 +25,42 @@ function methodLabel(method) {
   return { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' }[method] ?? method;
 }
 
-function nextDocumentNumber(db, type, paymentDate) {
+async function nextDocumentNumber(db, type, paymentDate) {
   const year = paymentDate.slice(0, 4);
-  const seq = nextCounter(db, `${type}_${year}`);
+  const seq = await nextCounter(db, `${type}_${year}`);
   if (type === 'txn') {
-    const prefix = getSetting(db, 'transaction_prefix', 'TXN');
+    const prefix = await getSetting(db, 'transaction_prefix', 'TXN');
     return `${prefix}-${year}-${padNumber(seq)}`;
   }
-  const prefix = getSetting(db, 'receipt_prefix', 'RCP');
+  const prefix = await getSetting(db, 'receipt_prefix', 'RCP');
   return `${prefix}-${year}-${padNumber(seq)}`;
 }
 
-function organizationName(db) {
+async function organizationName(db) {
   return getSetting(db, 'org_name', 'REC Islamabad (JK)');
 }
 
-function getPaymentRow(db, id) {
-  return db
-    .prepare(
-      `SELECT p.*, s.name AS student_name, s.registration_no, s.father_name,
-              c.name AS class_name, sess.name AS session_name, u.full_name AS entered_by_name,
-              r.id AS receipt_id, r.receipt_no, r.status AS receipt_status,
-              rev.reason AS reversal_reason, rev.created_at AS reversal_created_at,
-              ru.full_name AS reversed_by_name,
-              repl.id AS replacement_id, repl.transaction_no AS replacement_transaction_no
-       FROM payments p
-       JOIN students s ON s.id = p.student_id
-       JOIN classes c ON c.id = p.class_id
-       LEFT JOIN academic_sessions sess ON sess.id = p.session_id
-       JOIN users u ON u.id = p.entered_by
-       LEFT JOIN receipts r ON r.payment_id = p.id
-       LEFT JOIN payment_reversals rev ON rev.payment_id = p.id
-       LEFT JOIN users ru ON ru.id = rev.reversed_by
-       LEFT JOIN payment_corrections pc ON pc.original_payment_id = p.id
-       LEFT JOIN payments repl ON repl.id = pc.replacement_payment_id
-       WHERE p.id = ?`,
-    )
-    .get(id);
+async function getPaymentRow(db, id) {
+  return db.get(
+    `SELECT p.*, s.name AS student_name, s.registration_no, s.father_name,
+            c.name AS class_name, sess.name AS session_name, u.full_name AS entered_by_name,
+            r.id AS receipt_id, r.receipt_no, r.status AS receipt_status,
+            rev.reason AS reversal_reason, rev.created_at AS reversal_created_at,
+            ru.full_name AS reversed_by_name,
+            repl.id AS replacement_id, repl.transaction_no AS replacement_transaction_no
+     FROM payments p
+     JOIN students s ON s.id = p.student_id
+     JOIN classes c ON c.id = p.class_id
+     LEFT JOIN academic_sessions sess ON sess.id = p.session_id
+     JOIN users u ON u.id = p.entered_by
+     LEFT JOIN receipts r ON r.payment_id = p.id
+     LEFT JOIN payment_reversals rev ON rev.payment_id = p.id
+     LEFT JOIN users ru ON ru.id = rev.reversed_by
+     LEFT JOIN payment_corrections pc ON pc.original_payment_id = p.id
+     LEFT JOIN payments repl ON repl.id = pc.replacement_payment_id
+     WHERE p.id = $1`,
+    [id],
+  );
 }
 
 export function serializePayment(row) {
@@ -101,26 +100,25 @@ export function serializePayment(row) {
   };
 }
 
-export function getPayment(db, id) {
-  const row = getPaymentRow(db, id);
+export async function getPayment(db, id) {
+  const row = await getPaymentRow(db, id);
   if (!row) throw new HttpError(404, 'PAYMENT_NOT_FOUND', 'Payment not found.');
   return serializePayment(row);
 }
 
-export function getReceipt(db, idOrNo) {
-  const row = db
-    .prepare(
-      `SELECT r.*, p.transaction_no, p.status AS payment_status, p.reversed_at,
-              s.name AS student_name, s.registration_no, s.father_name,
-              c.name AS class_name, u.full_name AS entered_by_name
-       FROM receipts r
-       JOIN payments p ON p.id = r.payment_id
-       JOIN students s ON s.id = p.student_id
-       JOIN classes c ON c.id = p.class_id
-       JOIN users u ON u.id = p.entered_by
-       WHERE r.id = ? OR r.receipt_no = ?`,
-    )
-    .get(String(idOrNo), String(idOrNo));
+export async function getReceipt(db, idOrNo) {
+  const row = await db.get(
+    `SELECT r.*, p.transaction_no, p.status AS payment_status, p.reversed_at,
+            s.name AS student_name, s.registration_no, s.father_name,
+            c.name AS class_name, u.full_name AS entered_by_name
+     FROM receipts r
+     JOIN payments p ON p.id = r.payment_id
+     JOIN students s ON s.id = p.student_id
+     JOIN classes c ON c.id = p.class_id
+     JOIN users u ON u.id = p.entered_by
+     WHERE r.id::text = $1 OR r.receipt_no = $2`,
+    [String(idOrNo), String(idOrNo)],
+  );
   if (!row) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'Receipt not found.');
   return {
     id: row.id,
@@ -139,10 +137,10 @@ export function getReceipt(db, idOrNo) {
   };
 }
 
-function validateStudentAndClass(db, { studentId, classId, paymentDate }) {
-  const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+async function validateStudentAndClass(db, { studentId, classId, paymentDate }) {
+  const student = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
   if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
-  const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(classId);
+  const klass = await db.get('SELECT * FROM classes WHERE id = $1', [classId]);
   if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
   if (paymentDate > todayPKT()) {
     throw new HttpError(422, 'FUTURE_PAYMENT_DATE', 'Payment date cannot be in the future.');
@@ -154,7 +152,7 @@ function validateStudentAndClass(db, { studentId, classId, paymentDate }) {
       `Payment date is before the student's admission date (${student.admission_date}).`,
     );
   }
-  const check = assertStudentClassAtDate(db, studentId, classId, paymentDate);
+  const check = await assertStudentClassAtDate(db, studentId, classId, paymentDate);
   if (!check.ok) {
     throw new HttpError(422, 'CLASS_MISMATCH', check.message, {
       actualClass: check.actualClass ?? null,
@@ -163,54 +161,51 @@ function validateStudentAndClass(db, { studentId, classId, paymentDate }) {
   return { student, klass };
 }
 
-function findExistingByIdempotencyKey(db, key) {
+async function findExistingByIdempotencyKey(db, key) {
   if (!key) return null;
-  return db
-    .prepare(
-      `SELECT p.id, r.id AS receipt_id FROM payments p
-       LEFT JOIN receipts r ON r.payment_id = p.id
-       WHERE p.idempotency_key = ?`,
-    )
-    .get(key);
+  return db.get(
+    `SELECT p.id, r.id AS receipt_id FROM payments p
+     LEFT JOIN receipts r ON r.payment_id = p.id
+     WHERE p.idempotency_key = $1`,
+    [key],
+  );
 }
 
-function findPossibleDuplicate(db, { studentId, amountPaisa, paymentDate, method }) {
+async function findPossibleDuplicate(db, { studentId, amountPaisa, paymentDate, method }) {
   const since = new Date(Date.now() - 120 * 1000).toISOString();
-  return db
-    .prepare(
-      `SELECT p.*, r.receipt_no FROM payments p
-       LEFT JOIN receipts r ON r.payment_id = p.id
-       WHERE p.student_id = ? AND p.amount_paisa = ? AND p.payment_date = ?
-         AND p.method = ? AND p.status = 'posted' AND p.created_at >= ?
-       ORDER BY p.id DESC LIMIT 1`,
-    )
-    .get(studentId, amountPaisa, paymentDate, method, since);
+  return db.get(
+    `SELECT p.*, r.receipt_no FROM payments p
+     LEFT JOIN receipts r ON r.payment_id = p.id
+     WHERE p.student_id = $1 AND p.amount_paisa = $2 AND p.payment_date = $3
+       AND p.method = $4 AND p.status = 'posted' AND p.created_at >= $5
+     ORDER BY p.id DESC LIMIT 1`,
+    [studentId, amountPaisa, paymentDate, method, since],
+  );
 }
 
 /**
  * Insert a payment + receipt + audit row. Caller must wrap in a transaction.
  */
-function insertPaymentCore(db, data, user, { replacesPaymentId = null } = {}) {
+async function insertPaymentCore(db, data, user, { replacesPaymentId = null } = {}) {
   const { student, klass } = data;
   const ts = nowIso();
-  const transactionNo = nextDocumentNumber(db, 'txn', data.paymentDate);
-  const receiptNo = nextDocumentNumber(db, 'receipt', data.paymentDate);
+  const transactionNo = await nextDocumentNumber(db, 'txn', data.paymentDate);
+  const receiptNo = await nextDocumentNumber(db, 'receipt', data.paymentDate);
 
-  const expectedToDatePaisa = expectedThrough(db, student.id, periodOf(data.paymentDate));
-  const paidBeforePaisa = paidThrough(db, student.id, data.paymentDate);
+  const expectedToDatePaisa = await expectedThrough(db, student.id, periodOf(data.paymentDate));
+  const paidBeforePaisa = await paidThrough(db, student.id, data.paymentDate);
   const previousBalancePaisa = expectedToDatePaisa - paidBeforePaisa;
   const remainingBalancePaisa = previousBalancePaisa - data.amountPaisa;
   const totalPaidToDatePaisa = paidBeforePaisa + data.amountPaisa;
-  const session = sessionForDate(db, data.paymentDate);
+  const session = await sessionForDate(db, data.paymentDate);
 
-  const result = db
-    .prepare(
-      `INSERT INTO payments
-        (transaction_no, student_id, class_id, session_id, payment_date, amount_paisa, method,
-         reference, remarks, status, idempotency_key, entered_by, created_at, replaces_payment_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?)`,
-    )
-    .run(
+  const result = await db.run(
+    `INSERT INTO payments
+      (transaction_no, student_id, class_id, session_id, payment_date, amount_paisa, method,
+       reference, remarks, status, idempotency_key, entered_by, created_at, replaces_payment_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'posted', $10, $11, $12, $13)
+     RETURNING id`,
+    [
       transactionNo,
       student.id,
       klass.id,
@@ -224,11 +219,12 @@ function insertPaymentCore(db, data, user, { replacesPaymentId = null } = {}) {
       user.id,
       ts,
       replacesPaymentId,
-    );
+    ],
+  );
   const paymentId = Number(result.lastInsertRowid);
 
   const snapshot = {
-    organizationName: organizationName(db),
+    organizationName: await organizationName(db),
     receiptNo,
     transactionNo,
     studentName: student.name,
@@ -254,14 +250,14 @@ function insertPaymentCore(db, data, user, { replacesPaymentId = null } = {}) {
     replacesReceiptNo: data.replacesReceiptNo || null,
   };
 
-  const receiptResult = db
-    .prepare(
-      `INSERT INTO receipts (receipt_no, payment_id, snapshot, status, created_at)
-       VALUES (?, ?, ?, 'active', ?)`,
-    )
-    .run(receiptNo, paymentId, JSON.stringify(snapshot), ts);
+  const receiptResult = await db.run(
+    `INSERT INTO receipts (receipt_no, payment_id, snapshot, status, created_at)
+     VALUES ($1, $2, $3, 'active', $4)
+     RETURNING id`,
+    [receiptNo, paymentId, JSON.stringify(snapshot), ts],
+  );
 
-  writeAudit(db, {
+  await writeAudit(db, {
     user,
     action: replacesPaymentId ? 'payment.correct' : 'payment.create',
     entityType: 'payment',
@@ -284,19 +280,19 @@ function insertPaymentCore(db, data, user, { replacesPaymentId = null } = {}) {
   return { paymentId, receiptId: Number(receiptResult.lastInsertRowid), transactionNo, receiptNo };
 }
 
-export function createPayment(db, input, user) {
-  const { student, klass } = validateStudentAndClass(db, input);
-  const existing = findExistingByIdempotencyKey(db, input.idempotencyKey);
+export async function createPayment(db, input, user) {
+  const { student, klass } = await validateStudentAndClass(db, input);
+  const existing = await findExistingByIdempotencyKey(db, input.idempotencyKey);
   if (existing) {
     return {
       duplicate: true,
-      payment: getPayment(db, existing.id),
-      receipt: getReceipt(db, existing.receipt_id),
+      payment: await getPayment(db, existing.id),
+      receipt: await getReceipt(db, existing.receipt_id),
     };
   }
-  ensureStudentObligations(db, student.id);
+  await ensureStudentObligations(db, student.id);
   if (!input.confirmDuplicate) {
-    const possible = findPossibleDuplicate(db, input);
+    const possible = await findPossibleDuplicate(db, input);
     if (possible) {
       throw new HttpError(
         409,
@@ -312,18 +308,20 @@ export function createPayment(db, input, user) {
     }
   }
 
-  const tx = db.transaction(() => insertPaymentCore(db, { ...input, student, klass }, user));
   let created;
   try {
-    created = tx();
+    created = await db.transaction(async (tx) =>
+      insertPaymentCore(tx, { ...input, student, klass }, user),
+    );
   } catch (err) {
-    if (String(err?.code || '').includes('SQLITE_CONSTRAINT') && input.idempotencyKey) {
-      const again = findExistingByIdempotencyKey(db, input.idempotencyKey);
+    const code = String(err?.code || '');
+    if ((code.includes('SQLITE_CONSTRAINT') || code === '23505') && input.idempotencyKey) {
+      const again = await findExistingByIdempotencyKey(db, input.idempotencyKey);
       if (again) {
         return {
           duplicate: true,
-          payment: getPayment(db, again.id),
-          receipt: getReceipt(db, again.receipt_id),
+          payment: await getPayment(db, again.id),
+          receipt: await getReceipt(db, again.receipt_id),
         };
       }
     }
@@ -331,28 +329,28 @@ export function createPayment(db, input, user) {
   }
   return {
     duplicate: false,
-    payment: getPayment(db, created.paymentId),
-    receipt: getReceipt(db, created.receiptId),
+    payment: await getPayment(db, created.paymentId),
+    receipt: await getReceipt(db, created.receiptId),
   };
 }
 
-function voidReceipt(db, paymentId, reason, user) {
-  const receipt = db.prepare('SELECT * FROM receipts WHERE payment_id = ?').get(paymentId);
+async function voidReceipt(db, paymentId, reason, user) {
+  const receipt = await db.get('SELECT * FROM receipts WHERE payment_id = $1', [paymentId]);
   if (!receipt) return;
   const snapshot = JSON.parse(receipt.snapshot);
   snapshot.status = 'void';
   snapshot.voidReason = reason;
   snapshot.voidedAt = nowIso();
   snapshot.voidedBy = user.fullName;
-  db.prepare('UPDATE receipts SET status = ?, snapshot = ? WHERE id = ?').run(
+  await db.run('UPDATE receipts SET status = $1, snapshot = $2 WHERE id = $3', [
     'void',
     JSON.stringify(snapshot),
     receipt.id,
-  );
+  ]);
 }
 
-export function reversePayment(db, paymentId, reason, user) {
-  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
+export async function reversePayment(db, paymentId, reason, user) {
+  const payment = await db.get('SELECT * FROM payments WHERE id = $1', [paymentId]);
   if (!payment) throw new HttpError(404, 'PAYMENT_NOT_FOUND', 'Payment not found.');
   if (payment.status !== 'posted') {
     throw new HttpError(
@@ -362,16 +360,18 @@ export function reversePayment(db, paymentId, reason, user) {
     );
   }
   const ts = nowIso();
-  const tx = db.transaction(() => {
-    db.prepare(
-      `UPDATE payments SET status = 'reversed', reversed_at = ? WHERE id = ?`,
-    ).run(ts, paymentId);
-    db.prepare(
+  await db.transaction(async (tx) => {
+    await tx.run(`UPDATE payments SET status = 'reversed', reversed_at = $1 WHERE id = $2`, [
+      ts,
+      paymentId,
+    ]);
+    await tx.run(
       `INSERT INTO payment_reversals (payment_id, reason, reversed_by, created_at)
-       VALUES (?, ?, ?, ?)`,
-    ).run(paymentId, reason, user.id, ts);
-    voidReceipt(db, paymentId, reason, user);
-    writeAudit(db, {
+       VALUES ($1, $2, $3, $4)`,
+      [paymentId, reason, user.id, ts],
+    );
+    await voidReceipt(tx, paymentId, reason, user);
+    await writeAudit(tx, {
       user,
       action: 'payment.reverse',
       entityType: 'payment',
@@ -386,12 +386,11 @@ export function reversePayment(db, paymentId, reason, user) {
       reason,
     });
   });
-  tx();
   return getPayment(db, paymentId);
 }
 
-export function correctPayment(db, paymentId, input, reason, user) {
-  const original = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
+export async function correctPayment(db, paymentId, input, reason, user) {
+  const original = await db.get('SELECT * FROM payments WHERE id = $1', [paymentId]);
   if (!original) throw new HttpError(404, 'PAYMENT_NOT_FOUND', 'Payment not found.');
   if (original.status !== 'posted') {
     throw new HttpError(
@@ -400,10 +399,10 @@ export function correctPayment(db, paymentId, input, reason, user) {
       `Only posted payments can be corrected. This payment is already ${original.status}.`,
     );
   }
-  const { student, klass } = validateStudentAndClass(db, input);
-  ensureStudentObligations(db, student.id);
+  const { student, klass } = await validateStudentAndClass(db, input);
+  await ensureStudentObligations(db, student.id);
   if (!input.confirmDuplicate) {
-    const possible = findPossibleDuplicate(db, input);
+    const possible = await findPossibleDuplicate(db, input);
     if (possible && possible.id !== paymentId) {
       throw new HttpError(
         409,
@@ -418,28 +417,29 @@ export function correctPayment(db, paymentId, input, reason, user) {
       );
     }
   }
-  const originalReceipt = db
-    .prepare('SELECT receipt_no FROM receipts WHERE payment_id = ?')
-    .get(paymentId);
+  const originalReceipt = await db.get('SELECT receipt_no FROM receipts WHERE payment_id = $1', [
+    paymentId,
+  ]);
   const ts = nowIso();
-  const tx = db.transaction(() => {
-    db.prepare(`UPDATE payments SET status = 'corrected', reversed_at = ? WHERE id = ?`).run(
+  const created = await db.transaction(async (tx) => {
+    await tx.run(`UPDATE payments SET status = 'corrected', reversed_at = $1 WHERE id = $2`, [
       ts,
       paymentId,
-    );
-    voidReceipt(db, paymentId, `Corrected: ${reason}`, user);
-    const created = insertPaymentCore(
-      db,
+    ]);
+    await voidReceipt(tx, paymentId, `Corrected: ${reason}`, user);
+    const newPayment = await insertPaymentCore(
+      tx,
       { ...input, student, klass, replacesReceiptNo: originalReceipt?.receipt_no ?? null },
       user,
       { replacesPaymentId: paymentId },
     );
-    db.prepare(
+    await tx.run(
       `INSERT INTO payment_corrections
         (original_payment_id, replacement_payment_id, reason, corrected_by, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(paymentId, created.paymentId, reason, user.id, ts);
-    writeAudit(db, {
+       VALUES ($1, $2, $3, $4, $5)`,
+      [paymentId, newPayment.paymentId, reason, user.id, ts],
+    );
+    await writeAudit(tx, {
       user,
       action: 'payment.correct',
       entityType: 'payment',
@@ -457,8 +457,8 @@ export function correctPayment(db, paymentId, input, reason, user) {
       },
       newValues: {
         status: 'corrected',
-        replacementPaymentId: created.paymentId,
-        replacementTransactionNo: created.transactionNo,
+        replacementPaymentId: newPayment.paymentId,
+        replacementTransactionNo: newPayment.transactionNo,
         studentId: student.id,
         classId: klass.id,
         paymentDate: input.paymentDate,
@@ -469,17 +469,16 @@ export function correctPayment(db, paymentId, input, reason, user) {
       },
       reason,
     });
-    return created;
+    return newPayment;
   });
-  const created = tx();
   return {
-    original: getPayment(db, paymentId),
-    replacement: getPayment(db, created.paymentId),
-    receipt: getReceipt(db, created.receiptId),
+    original: await getPayment(db, paymentId),
+    replacement: await getPayment(db, created.paymentId),
+    receipt: await getReceipt(db, created.receiptId),
   };
 }
 
-export function listPayments(db, filters = {}) {
+export async function listPayments(db, filters = {}) {
   const {
     page = 1,
     pageSize = 20,
@@ -495,45 +494,26 @@ export function listPayments(db, filters = {}) {
   } = filters;
   const where = [];
   const params = [];
-  if (date) {
-    where.push('p.payment_date = ?');
-    params.push(date);
-  }
-  if (from) {
-    where.push('p.payment_date >= ?');
-    params.push(from);
-  }
-  if (to) {
-    where.push('p.payment_date <= ?');
-    params.push(to);
-  }
-  if (studentId) {
-    where.push('p.student_id = ?');
-    params.push(studentId);
-  }
-  if (classId) {
-    where.push('p.class_id = ?');
-    params.push(classId);
-  }
-  if (method) {
-    where.push('p.method = ?');
-    params.push(method);
-  }
-  if (status && status !== 'all') {
-    where.push('p.status = ?');
-    params.push(status);
-  }
+  const ph = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (date) where.push(`p.payment_date = ${ph(date)}`);
+  if (from) where.push(`p.payment_date >= ${ph(from)}`);
+  if (to) where.push(`p.payment_date <= ${ph(to)}`);
+  if (studentId) where.push(`p.student_id = ${ph(studentId)}`);
+  if (classId) where.push(`p.class_id = ${ph(classId)}`);
+  if (method) where.push(`p.method = ${ph(method)}`);
+  if (status && status !== 'all') where.push(`p.status = ${ph(status)}`);
   if (search) {
-    where.push(
-      '(s.name LIKE ? OR s.registration_no LIKE ? OR s.father_name LIKE ? OR p.transaction_no LIKE ? OR r.receipt_no LIKE ?)',
-    );
     const q = `%${search}%`;
-    params.push(q, q, q, q, q);
+    where.push(
+      `(s.name ILIKE ${ph(q)} OR s.registration_no ILIKE ${ph(q)} OR s.father_name ILIKE ${ph(q)} OR p.transaction_no ILIKE ${ph(q)} OR r.receipt_no ILIKE ${ph(q)})`,
+    );
   }
   if (studentSearch) {
-    where.push('(s.name LIKE ? OR s.registration_no LIKE ?)');
     const q = `%${studentSearch}%`;
-    params.push(q, q);
+    where.push(`(s.name ILIKE ${ph(q)} OR s.registration_no ILIKE ${ph(q)})`);
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const base = `FROM payments p
@@ -542,50 +522,41 @@ export function listPayments(db, filters = {}) {
     LEFT JOIN academic_sessions sess ON sess.id = p.session_id
     JOIN users u ON u.id = p.entered_by
     LEFT JOIN receipts r ON r.payment_id = p.id`;
-  const total = db.prepare(`SELECT COUNT(*) AS c ${base} ${clause}`).get(...params).c;
-  const sum = db
-    .prepare(`SELECT COALESCE(SUM(p.amount_paisa), 0) AS s ${base} ${clause}`)
-    .get(...params).s;
-  const rows = db
-    .prepare(
+  const total = (await db.get(`SELECT COUNT(*) AS c ${base} ${clause}`, params)).c;
+  const sum = (
+    await db.get(`SELECT COALESCE(SUM(p.amount_paisa), 0) AS s ${base} ${clause}`, params)
+  ).s;
+  const rows = (
+    await db.all(
       `SELECT p.*, s.name AS student_name, s.registration_no, s.father_name,
               c.name AS class_name, sess.name AS session_name, u.full_name AS entered_by_name,
               r.id AS receipt_id, r.receipt_no, r.status AS receipt_status
        ${base} ${clause}
        ORDER BY p.payment_date DESC, p.id DESC
-       LIMIT ? OFFSET ?`,
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
     )
-    .all(...params, pageSize, (page - 1) * pageSize)
-    .map(serializePayment);
+  ).map(serializePayment);
   return { rows, total, sumPaisa: sum, page, pageSize, totalPages: Math.ceil(total / pageSize) };
 }
 
-export function paymentLedgerForStudent(db, studentId, filters = {}) {
+export async function paymentLedgerForStudent(db, studentId, filters = {}) {
   const { from, to, month, year, page = 1, pageSize = 50 } = filters;
-  const where = ['p.student_id = ?'];
-  const params = [studentId];
-  if (from) {
-    where.push('p.payment_date >= ?');
-    params.push(from);
-  }
-  if (to) {
-    where.push('p.payment_date <= ?');
-    params.push(to);
-  }
-  if (month) {
-    where.push("substr(p.payment_date, 1, 7) = ?");
-    params.push(month);
-  }
-  if (year) {
-    where.push("substr(p.payment_date, 1, 4) = ?");
-    params.push(String(year));
-  }
+  const where = [];
+  const params = [];
+  const ph = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  where.push(`p.student_id = ${ph(studentId)}`);
+  if (from) where.push(`p.payment_date >= ${ph(from)}`);
+  if (to) where.push(`p.payment_date <= ${ph(to)}`);
+  if (month) where.push(`substr(p.payment_date, 1, 7) = ${ph(month)}`);
+  if (year) where.push(`substr(p.payment_date, 1, 4) = ${ph(String(year))}`);
   const clause = `WHERE ${where.join(' AND ')}`;
-  const total = db
-    .prepare(`SELECT COUNT(*) AS c FROM payments p ${clause}`)
-    .get(...params).c;
-  const rows = db
-    .prepare(
+  const total = (await db.get(`SELECT COUNT(*) AS c FROM payments p ${clause}`, params)).c;
+  const rows = (
+    await db.all(
       `SELECT p.*, r.id AS receipt_id, r.receipt_no, r.status AS receipt_status,
               sess.name AS session_name, u.full_name AS entered_by_name
        FROM payments p
@@ -594,86 +565,75 @@ export function paymentLedgerForStudent(db, studentId, filters = {}) {
        JOIN users u ON u.id = p.entered_by
        ${clause}
        ORDER BY p.payment_date DESC, p.id DESC
-       LIMIT ? OFFSET ?`,
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
     )
-    .all(...params, pageSize, (page - 1) * pageSize)
-    .map(serializePayment);
-  const sum = db
-    .prepare(
+  ).map(serializePayment);
+  const sum = (
+    await db.get(
       `SELECT COALESCE(SUM(amount_paisa), 0) AS s FROM payments p
        ${clause} AND status = 'posted'`,
+      params,
     )
-    .get(...params).s;
+  ).s;
   return { rows, total, sumPaisa: sum, page, pageSize, totalPages: Math.ceil(total / pageSize) };
 }
 
-export function listReceipts(db, filters = {}) {
+export async function listReceipts(db, filters = {}) {
   const { page = 1, pageSize = 20, search, from, to, studentId, classId, status } = filters;
   const where = [];
   const params = [];
+  const ph = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
   if (search) {
-    where.push(
-      '(r.receipt_no LIKE ? OR p.transaction_no LIKE ? OR s.name LIKE ? OR s.registration_no LIKE ?)',
-    );
     const q = `%${search}%`;
-    params.push(q, q, q, q);
+    where.push(
+      `(r.receipt_no ILIKE ${ph(q)} OR p.transaction_no ILIKE ${ph(q)} OR s.name ILIKE ${ph(q)} OR s.registration_no ILIKE ${ph(q)})`,
+    );
   }
-  if (from) {
-    where.push('p.payment_date >= ?');
-    params.push(from);
-  }
-  if (to) {
-    where.push('p.payment_date <= ?');
-    params.push(to);
-  }
-  if (studentId) {
-    where.push('p.student_id = ?');
-    params.push(studentId);
-  }
-  if (classId) {
-    where.push('p.class_id = ?');
-    params.push(classId);
-  }
-  if (status && status !== 'all') {
-    where.push('r.status = ?');
-    params.push(status);
-  }
+  if (from) where.push(`p.payment_date >= ${ph(from)}`);
+  if (to) where.push(`p.payment_date <= ${ph(to)}`);
+  if (studentId) where.push(`p.student_id = ${ph(studentId)}`);
+  if (classId) where.push(`p.class_id = ${ph(classId)}`);
+  if (status && status !== 'all') where.push(`r.status = ${ph(status)}`);
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const base = `FROM receipts r
     JOIN payments p ON p.id = r.payment_id
     JOIN students s ON s.id = p.student_id
     JOIN classes c ON c.id = p.class_id`;
-  const total = db.prepare(`SELECT COUNT(*) AS c ${base} ${clause}`).get(...params).c;
-  const rows = db
-    .prepare(
+  const total = (await db.get(`SELECT COUNT(*) AS c ${base} ${clause}`, params)).c;
+  const rows = (
+    await db.all(
       `SELECT r.id, r.receipt_no, r.status, r.created_at, p.transaction_no, p.payment_date,
               p.amount_paisa, p.method, p.status AS payment_status,
               s.name AS student_name, s.registration_no, c.name AS class_name
        ${base} ${clause}
-       ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`,
+       ORDER BY r.created_at DESC, r.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
     )
-    .all(...params, pageSize, (page - 1) * pageSize)
-    .map((r) => ({
-      id: r.id,
-      receiptNo: r.receipt_no,
-      status: r.status,
-      createdAt: r.created_at,
-      transactionNo: r.transaction_no,
-      paymentDate: r.payment_date,
-      amountPaisa: r.amount_paisa,
-      amount: formatPaisa(r.amount_paisa, { symbol: true }),
-      method: r.method,
-      methodLabel: methodLabel(r.method),
-      paymentStatus: r.payment_status,
-      studentName: r.student_name,
-      registrationNo: r.registration_no,
-      className: r.class_name,
-    }));
+  ).map((r) => ({
+    id: r.id,
+    receiptNo: r.receipt_no,
+    status: r.status,
+    createdAt: r.created_at,
+    transactionNo: r.transaction_no,
+    paymentDate: r.payment_date,
+    amountPaisa: r.amount_paisa,
+    amount: formatPaisa(r.amount_paisa, { symbol: true }),
+    method: r.method,
+    methodLabel: methodLabel(r.method),
+    paymentStatus: r.payment_status,
+    studentName: r.student_name,
+    registrationNo: r.registration_no,
+    className: r.class_name,
+  }));
   return { rows, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
 }
 
-export function paymentSummaryForStudent(db, studentId, asOfDate = todayPKT()) {
-  const financials = studentFinancials(db, studentId, { asOfDate });
+export async function paymentSummaryForStudent(db, studentId, asOfDate = todayPKT()) {
+  const financials = await studentFinancials(db, studentId, { asOfDate });
   return {
     ...financials,
     status: paymentStatusFor(financials.expectedPaisa, financials.paidPaisa),

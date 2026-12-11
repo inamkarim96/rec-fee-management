@@ -106,7 +106,7 @@ function scoreField(rawTarget, rawQuery) {
  * Filters active students in the selected class/session and ranks matches across
  * name, registration number, and father's name with spacing and spelling tolerance.
  */
-export function searchStudentOptions(
+export async function searchStudentOptions(
   db,
   {
     search = '',
@@ -118,21 +118,26 @@ export function searchStudentOptions(
     limit = 30,
   } = {},
 ) {
-  const effectiveSessionId = sessionId || (activeSessionOnly ? currentSession(db)?.id ?? null : null);
+  const effectiveSessionId =
+    sessionId || (activeSessionOnly ? ((await currentSession(db))?.id ?? null) : null);
   const cappedLimit = Math.min(60, Math.max(1, Number(limit) || 30));
 
   const where = ["s.status = 'active'"];
   const params = [];
+  const placeholder = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
   let sessionJoin = '';
   let displayClassId = 's.class_id';
   let sessionSelect = 'NULL AS session_id, NULL AS session_name';
 
   if (effectiveSessionId) {
-    sessionJoin =
-      "JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ? AND e.status = 'enrolled' LEFT JOIN academic_sessions sess ON sess.id = e.session_id";
+    sessionJoin = `JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ${placeholder(
+      Number(effectiveSessionId),
+    )} AND e.status = 'enrolled' LEFT JOIN academic_sessions sess ON sess.id = e.session_id`;
     displayClassId = 'e.class_id';
     sessionSelect = 'e.session_id AS session_id, sess.name AS session_name';
-    params.push(Number(effectiveSessionId));
   } else {
     sessionJoin =
       "LEFT JOIN academic_sessions sess ON sess.is_current = 1";
@@ -140,26 +145,24 @@ export function searchStudentOptions(
   }
 
   if (classId) {
-    where.push(`${displayClassId} = ?`);
-    params.push(Number(classId));
+    where.push(`${displayClassId} = ${placeholder(Number(classId))}`);
   }
   if (transportOnly) {
     where.push('s.transport_enabled = 1');
   }
 
-  const candidates = db
-    .prepare(
-      `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
-              s.transport_enabled, s.transport_fee_paisa,
-              ${displayClassId} AS class_id, c.name AS class_name,
-              ${sessionSelect}
-       FROM students s
-       ${sessionJoin}
-       LEFT JOIN classes c ON c.id = ${displayClassId}
-       WHERE ${where.join(' AND ')}
-       ORDER BY s.name COLLATE NOCASE`,
-    )
-    .all(...params);
+  const candidates = await db.all(
+    `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
+            s.transport_enabled, s.transport_fee_paisa,
+            ${displayClassId} AS class_id, c.name AS class_name,
+            ${sessionSelect}
+     FROM students s
+     ${sessionJoin}
+     LEFT JOIN classes c ON c.id = ${displayClassId}
+     WHERE ${where.join(' AND ')}
+     ORDER BY LOWER(s.name)`,
+    params,
+  );
 
   const qSearch = String(search || '').trim();
   const qFather = String(fatherName || '').trim();

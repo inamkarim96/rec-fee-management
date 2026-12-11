@@ -96,8 +96,8 @@ function studentSnapshot(s) {
   };
 }
 
-function requireClass(db, classId, { mustBeActive = false } = {}) {
-  const klass = db.prepare('SELECT * FROM classes WHERE id = ?').get(classId);
+async function requireClass(db, classId, { mustBeActive = false } = {}) {
+  const klass = await db.get('SELECT * FROM classes WHERE id = $1', [classId]);
   if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
   if (mustBeActive && !klass.active) {
     throw new HttpError(422, 'CLASS_INACTIVE', 'This class is inactive. Select an active class.');
@@ -105,14 +105,15 @@ function requireClass(db, classId, { mustBeActive = false } = {}) {
   return klass;
 }
 
-function assertRegistrationFree(db, registrationNo, excludeId = null) {
+async function assertRegistrationFree(db, registrationNo, excludeId = null) {
   const duplicate = excludeId
-    ? db
-        .prepare('SELECT id FROM students WHERE registration_no = ? COLLATE NOCASE AND id != ?')
-        .get(registrationNo, excludeId)
-    : db
-        .prepare('SELECT id FROM students WHERE registration_no = ? COLLATE NOCASE')
-        .get(registrationNo);
+    ? await db.get('SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1) AND id != $2', [
+        registrationNo,
+        excludeId,
+      ])
+    : await db.get('SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1)', [
+        registrationNo,
+      ]);
   if (duplicate) {
     throw new HttpError(
       409,
@@ -122,7 +123,7 @@ function assertRegistrationFree(db, registrationNo, excludeId = null) {
   }
 }
 
-function insertStudentRecord(db, data, user, ts) {
+async function insertStudentRecord(db, data, user, ts) {
   const monthlyFee = parseOptionalMoney(data.monthlyFee) ?? null;
   const classDayRate = parseOptionalMoney(data.classDayRate) ?? null;
   const transportFee = parseOptionalMoney(data.transportFee) ?? null;
@@ -132,15 +133,14 @@ function insertStudentRecord(db, data, user, ts) {
     status === 'active'
       ? null
       : data.statusDate || data.admissionDate || todayPKT();
-  const result = db
-    .prepare(
-      `INSERT INTO students
-        (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
-         monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
-         status, status_date, notes, obligations_stale, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-    )
-    .run(
+  const result = await db.run(
+    `INSERT INTO students
+      (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
+       monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
+       status, status_date, notes, obligations_stale, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 1, $15, $16)
+     RETURNING id`,
+    [
       data.registrationNo,
       data.name,
       data.fatherName,
@@ -157,23 +157,25 @@ function insertStudentRecord(db, data, user, ts) {
       data.notes || null,
       ts,
       ts,
-    );
+    ],
+  );
   const id = Number(result.lastInsertRowid);
-  db.prepare(
+  await db.run(
     `INSERT INTO student_class_history
       (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-     VALUES (?, ?, ?, NULL, 'Initial admission', ?, ?)`,
-  ).run(id, data.classId, data.admissionDate, user.id, ts);
-  ensureEnrollmentForDate(db, id, data.classId, data.admissionDate);
+     VALUES ($1, $2, $3, NULL, 'Initial admission', $4, $5)`,
+    [id, data.classId, data.admissionDate, user.id, ts],
+  );
+  await ensureEnrollmentForDate(db, id, data.classId, data.admissionDate);
   if (status !== 'active') {
-    closeEnrollmentForDate(db, id, statusDate, status);
+    await closeEnrollmentForDate(db, id, statusDate, status);
   }
   return id;
 }
 
-function handleStudentOptions(req, res) {
+async function handleStudentOptions(req, res) {
   const db = getDb();
-  const rows = searchStudentOptions(db, {
+  const rows = await searchStudentOptions(db, {
     search: String(req.query.search || ''),
     fatherName: String(req.query.fatherName || ''),
     classId: req.query.classId ? Number(req.query.classId) : null,
@@ -193,7 +195,7 @@ router.get(
   requirePermission('students.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    ensureAllObligations(db);
+    await ensureAllObligations(db);
     const { page, pageSize, offset } = parsePagination(req.query, { defaultSize: 20 });
     const search = String(req.query.search || '').trim();
     const classId = req.query.classId ? Number(req.query.classId) : null;
@@ -201,37 +203,37 @@ router.get(
     const status = String(req.query.status || 'all');
     const where = [];
     const params = [];
+    const ph = (value) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
 
     const enrollmentJoin = sessionId
-      ? 'JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ?'
+      ? `JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ${ph(sessionId)}`
       : '';
     const classJoin = sessionId
       ? 'LEFT JOIN classes c ON c.id = e.class_id'
       : 'LEFT JOIN classes c ON c.id = s.class_id';
     const classColumn = sessionId ? 'e.class_id' : 's.class_id';
-    if (sessionId) params.push(sessionId);
 
     if (search) {
-      where.push(
-        '(s.name LIKE ? OR s.registration_no LIKE ? OR s.father_name LIKE ? OR s.contact LIKE ?)',
-      );
       const q = `%${search}%`;
-      params.push(q, q, q, q);
+      where.push(
+        `(s.name ILIKE ${ph(q)} OR s.registration_no ILIKE ${ph(q)} OR s.father_name ILIKE ${ph(q)} OR s.contact ILIKE ${ph(q)})`,
+      );
     }
     if (classId) {
-      where.push(`${classColumn} = ?`);
-      params.push(classId);
+      where.push(`${classColumn} = ${ph(classId)}`);
     }
     if (status !== 'all') {
-      where.push('s.status = ?');
-      params.push(status);
+      where.push(`s.status = ${ph(status)}`);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = db
-      .prepare(`SELECT COUNT(*) AS c FROM students s ${enrollmentJoin} ${clause}`)
-      .get(...params).c;
-    const rows = db
-      .prepare(
+    const total = (
+      await db.get(`SELECT COUNT(*) AS c FROM students s ${enrollmentJoin} ${clause}`, params)
+    ).c;
+    const rows = (
+      await db.all(
         `SELECT s.*, c.name AS class_name, ${classColumn} AS display_class_id,
            (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
              WHERE o.student_id = s.id) AS expected_paisa,
@@ -240,46 +242,46 @@ router.get(
            (SELECT COUNT(*) FROM payments p WHERE p.student_id = s.id) AS payment_count
          FROM students s ${enrollmentJoin} ${classJoin}
          ${clause}
-         ORDER BY s.name COLLATE NOCASE
-         LIMIT ? OFFSET ?`,
+         ORDER BY LOWER(s.name)
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, pageSize, offset],
       )
-      .all(...params, pageSize, offset)
-      .map((s) => {
-        const expected = s.expected_paisa;
-        const paid = s.paid_paisa;
-        return {
-          id: s.id,
-          registrationNo: s.registration_no,
-          name: s.name,
-          fatherName: s.father_name,
-          contact: s.contact,
-          admissionDate: s.admission_date,
-          classId: s.display_class_id,
-          className: s.class_name,
-          feeMethod: s.fee_method,
-          monthlyFeePaisa: s.monthly_fee_paisa,
-          classDayRatePaisa: s.class_day_rate_paisa,
-          transportFeePaisa: s.transport_fee_paisa,
-          transportEnabled: Boolean(s.transport_enabled),
-          status: s.status,
-          statusDate: s.status_date,
-          expectedPaisa: expected,
-          paidPaisa: paid,
-          outstandingPaisa: Math.max(0, expected - paid),
-          overpaidPaisa: Math.max(0, paid - expected),
-          paymentCount: s.payment_count,
-          feeStatus:
-            expected === 0 && paid === 0
-              ? 'NO_DUES'
-              : paid > expected
-                ? 'OVERPAID'
-                : paid === expected
-                  ? 'PAID'
-                  : paid > 0
-                    ? 'PARTIAL'
-                    : 'UNPAID',
-        };
-      });
+    ).map((s) => {
+      const expected = s.expected_paisa;
+      const paid = s.paid_paisa;
+      return {
+        id: s.id,
+        registrationNo: s.registration_no,
+        name: s.name,
+        fatherName: s.father_name,
+        contact: s.contact,
+        admissionDate: s.admission_date,
+        classId: s.display_class_id,
+        className: s.class_name,
+        feeMethod: s.fee_method,
+        monthlyFeePaisa: s.monthly_fee_paisa,
+        classDayRatePaisa: s.class_day_rate_paisa,
+        transportFeePaisa: s.transport_fee_paisa,
+        transportEnabled: Boolean(s.transport_enabled),
+        status: s.status,
+        statusDate: s.status_date,
+        expectedPaisa: expected,
+        paidPaisa: paid,
+        outstandingPaisa: Math.max(0, expected - paid),
+        overpaidPaisa: Math.max(0, paid - expected),
+        paymentCount: s.payment_count,
+        feeStatus:
+          expected === 0 && paid === 0
+            ? 'NO_DUES'
+            : paid > expected
+              ? 'OVERPAID'
+              : paid === expected
+                ? 'PAID'
+                : paid > 0
+                  ? 'PARTIAL'
+                  : 'UNPAID',
+      };
+    });
     res.json({ rows, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
   }),
 );
@@ -293,19 +295,19 @@ router.post(
     if (data.admissionDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
     }
-    requireClass(db, data.classId, { mustBeActive: true });
-    assertRegistrationFree(db, data.registrationNo);
+    await requireClass(db, data.classId, { mustBeActive: true });
+    await assertRegistrationFree(db, data.registrationNo);
     if (data.statusDate && data.statusDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_STATUS_DATE', 'Status date cannot be in the future.');
     }
     const ts = nowIso();
-    const tx = db.transaction(() => {
-      const id = insertStudentRecord(db, data, req.user, ts);
-      writeAudit(db, {
+    const id = await db.transaction(async (tx) => {
+      const newId = await insertStudentRecord(tx, data, req.user, ts);
+      await writeAudit(tx, {
         user: req.user,
         action: 'student.create',
         entityType: 'student',
-        entityId: id,
+        entityId: newId,
         newValues: {
           registrationNo: data.registrationNo,
           name: data.name,
@@ -316,13 +318,12 @@ router.post(
           transportEnabled: Boolean(data.transportEnabled),
         },
       });
-      return id;
+      return newId;
     });
-    const id = tx();
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [id]);
     res.status(201).json({
       student,
-      financials: studentFinancials(db, id),
+      financials: await studentFinancials(db, id),
     });
   }),
 );
@@ -472,7 +473,7 @@ router.post(
         'The file must include "Registration No" and "Student Name" columns.',
       );
     }
-    const classes = db.prepare('SELECT id, name, code FROM classes').all();
+    const classes = await db.all('SELECT id, name, code FROM classes');
     const classByName = new Map(classes.map((c) => [c.name.trim().toLowerCase(), c]));
     const classByCode = new Map(
       classes.filter((c) => c.code).map((c) => [String(c.code).trim().toLowerCase(), c]),
@@ -503,7 +504,7 @@ router.post(
         if (admissionDate > todayPKT()) {
           throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
         }
-        assertRegistrationFree(db, registrationNo);
+        await assertRegistrationFree(db, registrationNo);
         const status = STUDENT_STATUSES.includes(String(record.status ?? '').trim().toLowerCase())
           ? String(record.status).trim().toLowerCase()
           : 'active';
@@ -522,9 +523,10 @@ router.post(
           status,
           notes: record.notes ? String(record.notes).trim() : null,
         };
-        const tx = db.transaction(() => insertStudentRecord(db, data, req.user, ts));
-        const id = tx();
-        writeAudit(db, {
+        const id = await db.transaction(async (tx) =>
+          insertStudentRecord(tx, data, req.user, ts),
+        );
+        await writeAudit(db, {
           user: req.user,
           action: 'student.import',
           entityType: 'student',
@@ -539,8 +541,8 @@ router.post(
     res.status(created.length ? 201 : 422).json({
       total: rows.length - 1,
       createdCount: created.length,
-      errorCount: errors.length,
       created,
+      errorCount: errors.length,
       errors,
     });
   }),
@@ -552,9 +554,9 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const statement = buildStudentStatement(db, id);
+    const statement = await buildStudentStatement(db, id);
     if (!statement) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
-    const ledger = paymentLedgerForStudent(db, id, { page: 1, pageSize: 20 });
+    const ledger = await paymentLedgerForStudent(db, id, { page: 1, pageSize: 20 });
     res.json({
       student: statement.student,
       financials: {
@@ -566,8 +568,8 @@ router.get(
       },
       obligations: statement.obligations,
       classHistory: statement.classHistory,
-      enrollments: studentEnrollments(db, id),
-      promotions: promotionHistory(db, { studentId: id, limit: 100 }),
+      enrollments: await studentEnrollments(db, id),
+      promotions: await promotionHistory(db, { studentId: id, limit: 100 }),
       payments: ledger.rows,
       paymentTotal: ledger.total,
       paymentPages: ledger.totalPages,
@@ -584,21 +586,21 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const old = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    const old = await db.get('SELECT * FROM students WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const data = validate(studentUpdate, req.body);
 
-    if (data.registrationNo) assertRegistrationFree(db, data.registrationNo, id);
+    if (data.registrationNo) await assertRegistrationFree(db, data.registrationNo, id);
     if (data.admissionDate && data.admissionDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
     }
-    if (data.classId) requireClass(db, data.classId);
+    if (data.classId) await requireClass(db, data.classId);
     if (data.admissionDate) {
-      const earliest = db
-        .prepare(
-          `SELECT MIN(payment_date) AS d FROM payments WHERE student_id = ? AND status = 'posted'`,
-        )
-        .get(id).d;
+      const earliestRow = await db.get(
+        `SELECT MIN(payment_date) AS d FROM payments WHERE student_id = $1 AND status = 'posted'`,
+        [id],
+      );
+      const earliest = earliestRow.d;
       if (earliest && data.admissionDate > earliest) {
         throw new HttpError(
           422,
@@ -633,7 +635,7 @@ router.put(
     }
 
     const ts = nowIso();
-    const tx = db.transaction(() => {
+    await db.transaction(async (tx) => {
       const nextStatus = data.status ?? old.status;
       const nextStatusDate =
         nextStatus === 'active'
@@ -641,57 +643,56 @@ router.put(
           : statusChanged
             ? data.statusDate || todayPKT()
             : old.status_date;
-      db.prepare(
+      await tx.run(
         `UPDATE students SET
-           registration_no = ?, name = ?, father_name = ?, contact = ?, admission_date = ?,
-           class_id = ?, fee_method = ?, monthly_fee_paisa = ?, class_day_rate_paisa = ?,
-           transport_fee_paisa = ?, transport_enabled = ?, status = ?, status_date = ?,
-           notes = ?, updated_at = ?, obligations_stale = ?
-         WHERE id = ?`,
-      ).run(
-        data.registrationNo ?? old.registration_no,
-        data.name ?? old.name,
-        data.fatherName ?? old.father_name,
-        data.contact === undefined ? old.contact : data.contact || null,
-        data.admissionDate ?? old.admission_date,
-        data.classId ?? old.class_id,
-        data.feeMethod ?? old.fee_method,
-        monthlyFee === undefined ? old.monthly_fee_paisa : monthlyFee,
-        classDayRate === undefined ? old.class_day_rate_paisa : classDayRate,
-        transportFee === undefined ? old.transport_fee_paisa : transportFee,
-        data.transportEnabled === undefined
-          ? old.transport_enabled
-          : data.transportEnabled
-            ? 1
-            : 0,
-        nextStatus,
-        nextStatusDate,
-        data.notes === undefined ? old.notes : data.notes || null,
-        ts,
-        feeChanged || admissionChanged || classChanged || statusChanged ? 1 : old.obligations_stale,
-        id,
+           registration_no = $1, name = $2, father_name = $3, contact = $4, admission_date = $5,
+           class_id = $6, fee_method = $7, monthly_fee_paisa = $8, class_day_rate_paisa = $9,
+           transport_fee_paisa = $10, transport_enabled = $11, status = $12, status_date = $13,
+           notes = $14, updated_at = $15, obligations_stale = $16
+         WHERE id = $17`,
+        [
+          data.registrationNo ?? old.registration_no,
+          data.name ?? old.name,
+          data.fatherName ?? old.father_name,
+          data.contact === undefined ? old.contact : data.contact || null,
+          data.admissionDate ?? old.admission_date,
+          data.classId ?? old.class_id,
+          data.feeMethod ?? old.fee_method,
+          monthlyFee === undefined ? old.monthly_fee_paisa : monthlyFee,
+          classDayRate === undefined ? old.class_day_rate_paisa : classDayRate,
+          transportFee === undefined ? old.transport_fee_paisa : transportFee,
+          data.transportEnabled === undefined
+            ? old.transport_enabled
+            : data.transportEnabled
+              ? 1
+              : 0,
+          nextStatus,
+          nextStatusDate,
+          data.notes === undefined ? old.notes : data.notes || null,
+          ts,
+          feeChanged || admissionChanged || classChanged || statusChanged ? 1 : old.obligations_stale,
+          id,
+        ],
       );
       if (admissionChanged) {
-        const earliest = db
-          .prepare(
-            `SELECT id FROM student_class_history WHERE student_id = ?
-             ORDER BY start_date ASC, id ASC LIMIT 1`,
-          )
-          .get(id);
+        const earliest = await tx.get(
+          `SELECT id FROM student_class_history WHERE student_id = $1
+           ORDER BY start_date ASC, id ASC LIMIT 1`,
+          [id],
+        );
         if (earliest) {
-          db.prepare('UPDATE student_class_history SET start_date = ? WHERE id = ?').run(
+          await tx.run('UPDATE student_class_history SET start_date = $1 WHERE id = $2', [
             data.admissionDate,
             earliest.id,
-          );
+          ]);
         }
       }
       if (classChanged) {
-        const open = db
-          .prepare(
-            `SELECT * FROM student_class_history WHERE student_id = ? AND end_date IS NULL
-             ORDER BY start_date DESC LIMIT 1`,
-          )
-          .get(id);
+        const open = await tx.get(
+          `SELECT * FROM student_class_history WHERE student_id = $1 AND end_date IS NULL
+           ORDER BY start_date DESC LIMIT 1`,
+          [id],
+        );
         if (open && transferDate <= open.start_date) {
           throw new HttpError(
             422,
@@ -699,33 +700,35 @@ router.put(
             `Class change date must be after the current class start date (${open.start_date}).`,
           );
         }
-        db.prepare(
-          `UPDATE student_class_history SET end_date = ?
-           WHERE student_id = ? AND end_date IS NULL`,
-        ).run(transferDate, id);
-        db.prepare(
+        await tx.run(
+          `UPDATE student_class_history SET end_date = $1
+           WHERE student_id = $2 AND end_date IS NULL`,
+          [transferDate, id],
+        );
+        await tx.run(
           `INSERT INTO student_class_history
             (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-           VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-        ).run(
-          id,
-          data.classId,
-          transferDate,
-          req.body?.reason || 'Class updated via student edit',
-          req.user.id,
-          ts,
+           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+          [
+            id,
+            data.classId,
+            transferDate,
+            req.body?.reason || 'Class updated via student edit',
+            req.user.id,
+            ts,
+          ],
         );
-        ensureEnrollmentForDate(db, id, data.classId, transferDate);
+        await ensureEnrollmentForDate(tx, id, data.classId, transferDate);
       }
       if (statusChanged) {
         if (nextStatus === 'active') {
-          ensureEnrollmentForDate(db, id, data.classId ?? old.class_id, todayPKT());
+          await ensureEnrollmentForDate(tx, id, data.classId ?? old.class_id, todayPKT());
         } else {
-          closeEnrollmentForDate(db, id, nextStatusDate || todayPKT(), nextStatus);
+          await closeEnrollmentForDate(tx, id, nextStatusDate || todayPKT(), nextStatus);
         }
       }
-      const updated = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
-      writeAudit(db, {
+      const updated = await tx.get('SELECT * FROM students WHERE id = $1', [id]);
+      await writeAudit(tx, {
         user: req.user,
         action: 'student.update',
         entityType: 'student',
@@ -735,10 +738,9 @@ router.put(
         reason: req.body?.reason || null,
       });
     });
-    tx();
     res.json({
-      student: db.prepare('SELECT * FROM students WHERE id = ?').get(id),
-      financials: studentFinancials(db, id),
+      student: await db.get('SELECT * FROM students WHERE id = $1', [id]),
+      financials: await studentFinancials(db, id),
     });
   }),
 );
@@ -755,7 +757,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [id]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     if (student.status !== 'active') {
       throw new HttpError(422, 'STUDENT_NOT_ACTIVE', 'Only active students can be transferred.');
@@ -770,13 +772,12 @@ router.post(
     if (data.classId === student.class_id) {
       throw new HttpError(422, 'SAME_CLASS', 'Student is already in this class.');
     }
-    requireClass(db, data.classId, { mustBeActive: true });
-    const open = db
-      .prepare(
-        `SELECT * FROM student_class_history WHERE student_id = ? AND end_date IS NULL
-         ORDER BY start_date DESC LIMIT 1`,
-      )
-      .get(id);
+    await requireClass(db, data.classId, { mustBeActive: true });
+    const open = await db.get(
+      `SELECT * FROM student_class_history WHERE student_id = $1 AND end_date IS NULL
+       ORDER BY start_date DESC LIMIT 1`,
+      [id],
+    );
     if (open && data.date <= open.start_date) {
       throw new HttpError(
         422,
@@ -785,20 +786,23 @@ router.post(
       );
     }
     const ts = nowIso();
-    const tx = db.transaction(() => {
-      db.prepare(
-        `UPDATE student_class_history SET end_date = ? WHERE student_id = ? AND end_date IS NULL`,
-      ).run(data.date, id);
-      db.prepare(
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `UPDATE student_class_history SET end_date = $1 WHERE student_id = $2 AND end_date IS NULL`,
+        [data.date, id],
+      );
+      await tx.run(
         `INSERT INTO student_class_history
           (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-         VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-      ).run(id, data.classId, data.date, data.reason, req.user.id, ts);
-      db.prepare(
-        `UPDATE students SET class_id = ?, obligations_stale = 1, updated_at = ? WHERE id = ?`,
-      ).run(data.classId, ts, id);
-      ensureEnrollmentForDate(db, id, data.classId, data.date);
-      writeAudit(db, {
+         VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+        [id, data.classId, data.date, data.reason, req.user.id, ts],
+      );
+      await tx.run(
+        `UPDATE students SET class_id = $1, obligations_stale = 1, updated_at = $2 WHERE id = $3`,
+        [data.classId, ts, id],
+      );
+      await ensureEnrollmentForDate(tx, id, data.classId, data.date);
+      await writeAudit(tx, {
         user: req.user,
         action: 'student.transfer',
         entityType: 'student',
@@ -808,10 +812,9 @@ router.post(
         reason: data.reason,
       });
     });
-    tx();
     res.json({
       ok: true,
-      student: db.prepare('SELECT * FROM students WHERE id = ?').get(id),
+      student: await db.get('SELECT * FROM students WHERE id = $1', [id]),
     });
   }),
 );
@@ -828,7 +831,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [id]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const data = validate(statusSchema, req.body);
     if (data.date > todayPKT()) {
@@ -838,37 +841,40 @@ router.post(
       throw new HttpError(422, 'STATUS_BEFORE_ADMISSION', 'Status date is before admission.');
     }
     const ts = nowIso();
-    const tx = db.transaction(() => {
+    await db.transaction(async (tx) => {
       if (data.status === 'active') {
-        const open = db
-          .prepare(
-            `SELECT id FROM student_class_history WHERE student_id = ? AND end_date IS NULL LIMIT 1`,
-          )
-          .get(id);
+        const open = await tx.get(
+          `SELECT id FROM student_class_history WHERE student_id = $1 AND end_date IS NULL LIMIT 1`,
+          [id],
+        );
         if (!open && student.class_id) {
-          db.prepare(
+          await tx.run(
             `INSERT INTO student_class_history
               (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-             VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-          ).run(id, student.class_id, data.date, `Reactivated: ${data.reason}`, req.user.id, ts);
+             VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+            [id, student.class_id, data.date, `Reactivated: ${data.reason}`, req.user.id, ts],
+          );
         }
-        db.prepare(
+        await tx.run(
           `UPDATE students SET status = 'active', status_date = NULL,
-             obligations_stale = 1, updated_at = ? WHERE id = ?`,
-        ).run(ts, id);
-        ensureEnrollmentForDate(db, id, student.class_id, data.date);
+             obligations_stale = 1, updated_at = $1 WHERE id = $2`,
+          [ts, id],
+        );
+        await ensureEnrollmentForDate(tx, id, student.class_id, data.date);
       } else {
-        db.prepare(
-          `UPDATE student_class_history SET end_date = ?
-           WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
-        ).run(data.date, id, data.date);
-        db.prepare(
-          `UPDATE students SET status = ?, status_date = ?, obligations_stale = 1, updated_at = ?
-           WHERE id = ?`,
-        ).run(data.status, data.date, ts, id);
-        closeEnrollmentForDate(db, id, data.date, data.status);
+        await tx.run(
+          `UPDATE student_class_history SET end_date = $1
+           WHERE student_id = $2 AND end_date IS NULL AND start_date < $3`,
+          [data.date, id, data.date],
+        );
+        await tx.run(
+          `UPDATE students SET status = $1, status_date = $2, obligations_stale = 1, updated_at = $3
+           WHERE id = $4`,
+          [data.status, data.date, ts, id],
+        );
+        await closeEnrollmentForDate(tx, id, data.date, data.status);
       }
-      writeAudit(db, {
+      await writeAudit(tx, {
         user: req.user,
         action: data.status === 'active' ? 'student.reactivate' : 'student.deactivate',
         entityType: 'student',
@@ -878,7 +884,6 @@ router.post(
         reason: data.reason,
       });
     });
-    tx();
     res.json({ ok: true });
   }),
 );
@@ -889,21 +894,23 @@ router.delete(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+    const student = await db.get('SELECT * FROM students WHERE id = $1', [id]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const date = todayPKT();
     const ts = nowIso();
-    const tx = db.transaction(() => {
-      db.prepare(
-        `UPDATE student_class_history SET end_date = ?
-         WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
-      ).run(date, id, date);
-      db.prepare(
-        `UPDATE students SET status = 'inactive', status_date = ?, obligations_stale = 1,
-           updated_at = ? WHERE id = ?`,
-      ).run(date, ts, id);
-      closeEnrollmentForDate(db, id, date, 'inactive');
-      writeAudit(db, {
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `UPDATE student_class_history SET end_date = $1
+         WHERE student_id = $2 AND end_date IS NULL AND start_date < $3`,
+        [date, id, date],
+      );
+      await tx.run(
+        `UPDATE students SET status = 'inactive', status_date = $1, obligations_stale = 1,
+           updated_at = $2 WHERE id = $3`,
+        [date, ts, id],
+      );
+      await closeEnrollmentForDate(tx, id, date, 'inactive');
+      await writeAudit(tx, {
         user: req.user,
         action: 'student.deactivate',
         entityType: 'student',
@@ -913,7 +920,6 @@ router.delete(
         reason: req.body?.reason || 'Deactivated — historical records retained',
       });
     });
-    tx();
     res.json({
       ok: true,
       deactivated: true,
@@ -928,21 +934,20 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const student = db
-      .prepare(
-        `SELECT s.*, c.name AS class_name FROM students s
-         LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = ?`,
-      )
-      .get(id);
+    const student = await db.get(
+      `SELECT s.*, c.name AS class_name FROM students s
+       LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = $1`,
+      [id],
+    );
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const asOfDate = req.query.date ? String(req.query.date) : todayPKT();
     if (!isValidDateString(asOfDate)) {
       throw new HttpError(422, 'INVALID_DATE', 'Enter a valid date.');
     }
-    const financials = studentFinancials(db, id, { asOfDate });
-    const classOnDate = classAtDate(db, id, asOfDate);
-    const activeSession = sessionForDate(db, asOfDate) ?? currentSession(db);
-    const ledger = paymentLedgerForStudent(db, id, { page: 1, pageSize: 8 });
+    const financials = await studentFinancials(db, id, { asOfDate });
+    const classOnDate = await classAtDate(db, id, asOfDate);
+    const activeSession = (await sessionForDate(db, asOfDate)) ?? (await currentSession(db));
+    const ledger = await paymentLedgerForStudent(db, id, { page: 1, pageSize: 8 });
     res.json({
       student: {
         id: student.id,
@@ -977,10 +982,10 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const student = db.prepare('SELECT id FROM students WHERE id = ?').get(id);
+    const student = await db.get('SELECT id FROM students WHERE id = $1', [id]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const { page, pageSize } = parsePagination(req.query, { defaultSize: 25 });
-    const result = paymentLedgerForStudent(db, id, {
+    const result = await paymentLedgerForStudent(db, id, {
       from: req.query.from || undefined,
       to: req.query.to || undefined,
       month: req.query.month || undefined,
@@ -996,7 +1001,7 @@ router.get(
   requirePermission('students.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const statement = buildStudentStatement(db, Number(req.params.id), {
+    const statement = await buildStudentStatement(db, Number(req.params.id), {
       from: req.query.from || undefined,
       to: req.query.to || undefined,
     });
