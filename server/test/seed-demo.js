@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultDbPath, openDatabase } from '../src/db.js';
+import { openDatabase } from '../src/db.js';
 import {
   classAtDate,
   ensureAllObligations,
@@ -19,30 +18,26 @@ import {
 } from '../src/util.js';
 
 /**
- * Test-only fixture seeder for server/test/scenarios.test.js.
- * Initializes configuration via db/src/seed.js, then populates deterministic
+ * Test-only fixture seeder for server/test/scenarios.test.js (PostgreSQL).
+ * Initializes configuration via db/src/seed.js --reset, then populates deterministic
  * demo students, enrollments, fee overrides, class days and payments.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '..');
 const dbRoot = path.resolve(serverRoot, '..', 'db');
 const reset = process.argv.includes('--reset');
-const dbPath = process.env.DB_PATH || defaultDbPath();
 
-if (reset) {
-  for (const suffix of ['', '-wal', '-shm']) {
-    const file = `${dbPath}${suffix}`;
-    if (fs.existsSync(file)) fs.unlinkSync(file);
-  }
-}
+execFileSync(
+  process.execPath,
+  [path.join(dbRoot, 'src', 'seed.js'), ...(reset ? ['--reset'] : [])],
+  {
+    cwd: dbRoot,
+    env: process.env,
+    stdio: 'pipe',
+  },
+);
 
-execFileSync(process.execPath, [path.join(dbRoot, 'src', 'seed.js')], {
-  cwd: dbRoot,
-  env: { ...process.env, DB_PATH: dbPath },
-  stdio: 'pipe',
-});
-
-const db = openDatabase(dbPath);
+const db = await openDatabase();
 
 let randomState = 20261208;
 function rand() {
@@ -61,49 +56,43 @@ const today = todayPKT();
 const currentPeriod = currentPeriodPKT();
 const ts = nowIso();
 
-const adminRow = db.prepare("SELECT id, full_name, username FROM users WHERE username = 'admin'").get();
+const adminRow = await db.get("SELECT id, full_name, username FROM users WHERE username = 'admin'");
 const admin = {
   id: adminRow.id,
   fullName: adminRow.full_name,
   username: adminRow.username,
 };
-const classes = db.prepare('SELECT * FROM classes ORDER BY sort_order, id').all();
+const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, id');
 const classByName = Object.fromEntries(classes.map((c) => [c.name, c]));
-const session = db.prepare('SELECT * FROM academic_sessions WHERE is_current = 1').get();
+const session = await db.get('SELECT * FROM academic_sessions WHERE is_current = 1');
 
 const monthlyFees = [2500, 2800, 3100, 3400, 3700, 4000, 4300, 4600, 0, 0];
 
-// Base class fee structures. The production seed is configuration-only (fees
-// are entered in Settings), so the demo fixture supplies the tuition rules the
-// demo students and tests depend on. Class structures start six months back so
-// the demo's six-month payment history has fees to pay against.
-const insertClassStructure = db.prepare(
-  `INSERT INTO fee_structures
-    (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
-     effective_from, effective_to, note, created_by, created_at, updated_at)
-   VALUES ('class', ?, NULL, 'tuition', ?, ?, 0, 0, ?, NULL, ?, ?, ?, ?)`,
-);
+// Base class fee structures.
 const structureStart = addMonths(currentPeriod, -6);
-classes.forEach((klass, index) => {
+for (let index = 0; index < classes.length; index += 1) {
+  const klass = classes[index];
   const classDay = index >= 8;
   const amount = classDay ? (index === 8 ? 500 : 550) * 100 : monthlyFees[index] * 100;
-  insertClassStructure.run(
-    klass.id,
-    classDay ? 'class_day' : 'monthly',
-    amount,
-    structureStart,
-    classDay ? 'Per-class-day fee' : 'Class tuition fee',
-    admin.id,
-    ts,
-    ts,
+  await db.run(
+    `INSERT INTO fee_structures
+      (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
+       effective_from, effective_to, note, created_by, created_at, updated_at)
+     VALUES ('class', $1, NULL, 'tuition', $2, $3, 0, 0, $4, NULL, $5, $6, $7, $8)`,
+    [
+      klass.id,
+      classDay ? 'class_day' : 'monthly',
+      amount,
+      structureStart,
+      classDay ? 'Per-class-day fee' : 'Class tuition fee',
+      admin.id,
+      ts,
+      ts,
+    ],
   );
-});
+}
 
 // Scheduled class days for class-day classes.
-const insertClassDay = db.prepare(
-  `INSERT OR IGNORE INTO scheduled_class_dates (class_id, date, label, created_by, created_at)
-   VALUES (?, ?, ?, ?, ?)`,
-);
 for (const klass of [classByName['Class 9'], classByName['Class 10']]) {
   if (!klass) continue;
   for (let offset = -9; offset <= 0; offset += 1) {
@@ -114,12 +103,17 @@ for (const klass of [classByName['Class 9'], classByName['Class 10']]) {
       if (date > today) continue;
       const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
       if (weekday === 1 || weekday === 4) {
-        insertClassDay.run(
-          klass.id,
-          date,
-          weekday === 1 ? 'Monday class' : 'Thursday class',
-          admin.id,
-          ts,
+        await db.run(
+          `INSERT INTO scheduled_class_dates (class_id, date, label, created_by, created_at)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (class_id, date) DO NOTHING`,
+          [
+            klass.id,
+            date,
+            weekday === 1 ? 'Monday class' : 'Thursday class',
+            admin.id,
+            ts,
+          ],
         );
       }
     }
@@ -127,12 +121,13 @@ for (const klass of [classByName['Class 9'], classByName['Class 10']]) {
 }
 
 // Future fee revision for Class 1 from next month.
-db.prepare(
+await db.run(
   `INSERT INTO fee_structures
     (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
      effective_from, effective_to, note, created_by, created_at, updated_at)
-   VALUES ('class', ?, NULL, 'tuition', 'monthly', ?, 0, 0, ?, NULL, 'Annual fee revision', ?, ?, ?)`,
-).run(classByName['Class 1'].id, 2750 * 100, addMonths(currentPeriod, 1), admin.id, ts, ts);
+   VALUES ('class', $1, NULL, 'tuition', 'monthly', $2, 0, 0, $3, NULL, 'Annual fee revision', $4, $5, $6)`,
+  [classByName['Class 1'].id, 2750 * 100, addMonths(currentPeriod, 1), admin.id, ts, ts],
+);
 
 // Demo students, enrollments, payments.
 const givenNames = [
@@ -154,19 +149,6 @@ const fatherNames = [
   'Yasir Ali', 'Sohail Abbas', 'Mansoor Khan', 'Adil Farooq', 'Naeem Butt',
 ];
 
-const insertStudent = db.prepare(
-  `INSERT INTO students
-    (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
-     monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
-     status, status_date, notes, obligations_stale, created_at, updated_at)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?, 1, ?, ?)`,
-);
-const insertHistory = db.prepare(
-  `INSERT INTO student_class_history
-    (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-   VALUES (?, ?, ?, NULL, 'Initial admission', ?, ?)`,
-);
-
 const students = [];
 let seq = 1;
 for (let classIndex = 0; classIndex < classes.length; classIndex += 1) {
@@ -183,24 +165,37 @@ for (let classIndex = 0; classIndex < classes.length; classIndex += 1) {
     const reg = `REC-${admissionYear}-${String(seq).padStart(4, '0')}`;
     const usesTransport = n % 5 === 0;
     const transportFee = usesTransport ? 1500 * 100 : null;
-    const result = insertStudent.run(
-      reg,
-      `${given} ${surname}`,
-      father,
-      `03${randInt(10, 49)}-${randInt(1000000, 9999999)}`,
-      admissionDate,
-      klass.id,
-      classIndex >= 8 ? 'class_day' : 'monthly',
-      null,
-      null,
-      transportFee,
-      usesTransport ? 1 : 0,
-      n === 0 ? 'Sibling discount inquiry' : null,
-      ts,
-      ts,
+    const result = await db.run(
+      `INSERT INTO students
+        (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
+         monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
+         status, status_date, notes, obligations_stale, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', NULL, $12, 1, $13, $14)
+       RETURNING id`,
+      [
+        reg,
+        `${given} ${surname}`,
+        father,
+        `03${randInt(10, 49)}-${randInt(1000000, 9999999)}`,
+        admissionDate,
+        klass.id,
+        classIndex >= 8 ? 'class_day' : 'monthly',
+        null,
+        null,
+        transportFee,
+        usesTransport ? 1 : 0,
+        n === 0 ? 'Sibling discount inquiry' : null,
+        ts,
+        ts,
+      ],
     );
     const id = Number(result.lastInsertRowid);
-    insertHistory.run(id, klass.id, admissionDate, admin.id, ts);
+    await db.run(
+      `INSERT INTO student_class_history
+        (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+       VALUES ($1, $2, $3, NULL, 'Initial admission', $4, $5)`,
+      [id, klass.id, admissionDate, admin.id, ts],
+    );
     students.push({
       id,
       registration_no: reg,
@@ -214,37 +209,37 @@ for (let classIndex = 0; classIndex < classes.length; classIndex += 1) {
   }
 }
 
-function transferStudent(student, newClassId, date, reason) {
-  const open = db
-    .prepare(
-      `SELECT * FROM student_class_history WHERE student_id = ? AND end_date IS NULL
-       ORDER BY start_date DESC LIMIT 1`,
-    )
-    .get(student.id);
+async function transferStudent(student, newClassId, date, reason) {
+  const open = await db.get(
+    `SELECT * FROM student_class_history WHERE student_id = $1 AND end_date IS NULL
+     ORDER BY start_date DESC LIMIT 1`,
+    [student.id],
+  );
   if (open) {
-    db.prepare('UPDATE student_class_history SET end_date = ? WHERE id = ?').run(date, open.id);
+    await db.run('UPDATE student_class_history SET end_date = $1 WHERE id = $2', [date, open.id]);
   }
-  db.prepare(
+  await db.run(
     `INSERT INTO student_class_history
       (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-     VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-  ).run(student.id, newClassId, date, reason, admin.id, ts);
-  db.prepare('UPDATE students SET class_id = ?, obligations_stale = 1 WHERE id = ?').run(
+     VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+    [student.id, newClassId, date, reason, admin.id, ts],
+  );
+  await db.run('UPDATE students SET class_id = $1, obligations_stale = 1 WHERE id = $2', [
     newClassId,
     student.id,
-  );
+  ]);
   student.class_id = newClassId;
 }
 
 const transferDate1 = monthStart(addMonths(currentPeriod, -3));
-transferStudent(
+await transferStudent(
   students[5],
   classByName['Class 2'].id,
   `${transferDate1.slice(0, 8)}10`,
   'Promoted / transferred to Class 2',
 );
 const transferDate2 = monthStart(addMonths(currentPeriod, -2));
-transferStudent(
+await transferStudent(
   students[45],
   classByName['Class 7'].id,
   `${transferDate2.slice(0, 8)}05`,
@@ -254,22 +249,18 @@ transferStudent(
 const leaveDate = monthStart(addMonths(currentPeriod, -2));
 for (const index of [28, 52]) {
   const student = students[index];
-  db.prepare(
-    `UPDATE student_class_history SET end_date = ?
-     WHERE student_id = ? AND end_date IS NULL AND start_date < ?`,
-  ).run(leaveDate, student.id, leaveDate);
-  db.prepare(
-    `UPDATE students SET status = 'inactive', status_date = ?, obligations_stale = 1 WHERE id = ?`,
-  ).run(leaveDate, student.id);
+  await db.run(
+    `UPDATE student_class_history SET end_date = $1
+     WHERE student_id = $2 AND end_date IS NULL AND start_date < $3`,
+    [leaveDate, student.id, leaveDate],
+  );
+  await db.run(
+    `UPDATE students SET status = 'inactive', status_date = $1, obligations_stale = 1 WHERE id = $2`,
+    [leaveDate, student.id],
+  );
   student.status = 'inactive';
 }
 
-const insertStudentStructure = db.prepare(
-  `INSERT INTO fee_structures
-    (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
-     effective_from, effective_to, note, created_by, created_at, updated_at)
-   VALUES ('student', NULL, ?, 'tuition', 'monthly', ?, 0, 0, ?, NULL, ?, ?, ?, ?)`,
-);
 for (const [index, ratio] of [
   [11, 0.75],
   [37, 0.6],
@@ -277,38 +268,44 @@ for (const [index, ratio] of [
   const student = students[index];
   const base = monthlyFees[student.classIndex] * 100;
   if (base <= 0) continue;
-  insertStudentStructure.run(
-    student.id,
-    Math.round(base * ratio),
-    addMonths(currentPeriod, -4),
-    ratio === 0.6 ? 'Merit scholarship — 40% concession' : 'Sibling concession — 25%',
-    admin.id,
-    ts,
-    ts,
+  await db.run(
+    `INSERT INTO fee_structures
+      (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
+       effective_from, effective_to, note, created_by, created_at, updated_at)
+     VALUES ('student', NULL, $1, 'tuition', 'monthly', $2, 0, 0, $3, NULL, $4, $5, $6, $7)`,
+    [
+      student.id,
+      Math.round(base * ratio),
+      addMonths(currentPeriod, -4),
+      ratio === 0.6 ? 'Merit scholarship — 40% concession' : 'Sibling concession — 25%',
+      admin.id,
+      ts,
+      ts,
+    ],
   );
 }
 
-const insertEnrollment = db.prepare(
-  `INSERT INTO student_enrollments
-    (student_id, session_id, class_id, status, enrolled_on, completed_on, outcome, created_at, updated_at)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-);
 for (const student of students) {
   const inactive = student.status === 'inactive';
-  insertEnrollment.run(
-    student.id,
-    session.id,
-    student.class_id,
-    inactive ? 'completed' : 'enrolled',
-    student.admission_date < session.start_date ? session.start_date : student.admission_date,
-    inactive ? leaveDate : null,
-    inactive ? 'withdrawn' : null,
-    ts,
-    ts,
+  await db.run(
+    `INSERT INTO student_enrollments
+      (student_id, session_id, class_id, status, enrolled_on, completed_on, outcome, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      student.id,
+      session.id,
+      student.class_id,
+      inactive ? 'completed' : 'enrolled',
+      student.admission_date < session.start_date ? session.start_date : student.admission_date,
+      inactive ? leaveDate : null,
+      inactive ? 'withdrawn' : null,
+      ts,
+      ts,
+    ],
   );
 }
 
-ensureAllObligations(db);
+await ensureAllObligations(db);
 
 const methodCycle = ['cash', 'bank', 'online', 'cash', 'bank'];
 let paymentCount = 0;
@@ -320,9 +317,10 @@ for (const period of months) {
   const maxDay = isCurrent ? Number(today.slice(8, 10)) : totalDays;
   for (const student of students) {
     if (student.status === 'inactive' && period >= leaveDate.slice(0, 7)) continue;
-    const obligation = db
-      .prepare('SELECT * FROM fee_obligations WHERE student_id = ? AND period = ?')
-      .get(student.id, period);
+    const obligation = await db.get(
+      'SELECT * FROM fee_obligations WHERE student_id = $1 AND period = $2',
+      [student.id, period],
+    );
     if (!obligation) continue;
     if (isCurrent && rand() < 0.45) continue;
     if (!isCurrent && rand() < 0.12) continue;
@@ -352,12 +350,12 @@ for (const period of months) {
     }
     for (let i = 0; i < installments.length && i < dates.length; i += 1) {
       const date = dates[i];
-      const klass = classAtDate(db, student.id, date);
+      const klass = await classAtDate(db, student.id, date);
       if (!klass) continue;
       const amount = installments[i];
       if (amount <= 0) continue;
       try {
-        createPayment(
+        await createPayment(
           db,
           {
             studentId: student.id,
@@ -383,19 +381,19 @@ for (const period of months) {
   }
 }
 
-const postedPayments = db
-  .prepare("SELECT * FROM payments WHERE status = 'posted' ORDER BY id DESC LIMIT 12")
-  .all();
+const postedPayments = await db.all(
+  "SELECT * FROM payments WHERE status = 'posted' ORDER BY id DESC LIMIT 12",
+);
 if (postedPayments.length > 2) {
   const toReverse = postedPayments[0];
-  reversePayment(
+  await reversePayment(
     db,
     toReverse.id,
     'Duplicate entry identified during daily reconciliation — reversed.',
     admin,
   );
   const toCorrect = postedPayments[2];
-  correctPayment(
+  await correctPayment(
     db,
     toCorrect.id,
     {
@@ -414,6 +412,6 @@ if (postedPayments.length > 2) {
   );
 }
 
-markAllObligationsStale(db);
-ensureAllObligations(db);
-db.close();
+await markAllObligationsStale(db);
+await ensureAllObligations(db);
+await db.close();

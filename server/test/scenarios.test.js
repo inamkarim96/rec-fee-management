@@ -2,7 +2,7 @@
  * REC Fee Management — backend scenario test suite
  * ----------------------------------------------------------------------------
  * These 33 scenarios exercise the real Express application against a freshly
- * seeded SQLite database. No mocks: every assertion goes through HTTP, the
+ * seeded PostgreSQL database. No mocks: every assertion goes through HTTP, the
  * financial services and the append-only audit trail.
  *
  * Run with:  npm test        (from the repository root)
@@ -10,22 +10,46 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 
 const serverRoot = process.cwd();
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-fee-test-'));
-const dbPath = path.join(tmpDir, 'test.db');
-process.env.DB_PATH = dbPath;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-fee-pg-test-'));
 process.env.NODE_ENV = 'test';
 
+let pgDataDir = null;
+let pgBinDir = null;
 let app;
 let server;
 let base;
 let util;
 let state = {};
+
+function findPgBin() {
+  const candidates = [
+    'C:\\Program Files\\PostgreSQL\\18\\bin',
+    'C:\\Program Files\\PostgreSQL\\17\\bin',
+    'C:\\Program Files\\PostgreSQL\\16\\bin',
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'pg_ctl.exe'))) return dir;
+  }
+  return '';
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+    srv.on('error', reject);
+  });
+}
 
 function parseJson(text) {
   if (!text) return null;
@@ -110,16 +134,43 @@ function sum(rows, key) {
 }
 
 before(async () => {
+  if (process.env.TEST_DATABASE_URL) {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  } else {
+    pgBinDir = findPgBin();
+    const pgExe = (name) => (pgBinDir ? path.join(pgBinDir, name) : name);
+    const port = await getFreePort();
+    pgDataDir = path.join(tmpDir, 'pgdata');
+    execFileSync(
+      pgExe('initdb'),
+      ['-D', pgDataDir, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-locale'],
+      { stdio: 'pipe' },
+    );
+    execFileSync(
+      pgExe('pg_ctl'),
+      ['-D', pgDataDir, '-l', path.join(tmpDir, 'pg.log'), '-o', `-p ${port}`, '-w', 'start'],
+      { stdio: 'ignore' },
+    );
+    execFileSync(
+      pgExe('createdb'),
+      ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'rec_fee_test'],
+      { stdio: 'pipe' },
+    );
+    process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/rec_fee_test`;
+    process.env.PGSSLMODE = 'disable';
+  }
+
   // Seed a brand-new fixture database in a separate process so the server starts
   // with realistic fixtures for the scenario tests.
-  execFileSync(process.execPath, [path.join(serverRoot, 'test', 'seed-demo.js')], {
+  execFileSync(process.execPath, [path.join(serverRoot, 'test', 'seed-demo.js'), '--reset'], {
     cwd: serverRoot,
-    env: { ...process.env, DB_PATH: dbPath },
+    env: { ...process.env },
     stdio: 'pipe',
   });
 
   const appModule = await import('../src/app.js');
   const dbModule = await import('../src/db.js');
+  await dbModule.ensureDbReady();
   util = await import('../src/util.js');
 
   app = appModule.createApp();
@@ -158,9 +209,17 @@ after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   try {
     const dbModule = await import('../src/db.js');
-    dbModule.closeDb();
+    await dbModule.closeDb();
   } catch {
     // ignore
+  }
+  if (pgDataDir) {
+    try {
+      const pgCtl = pgBinDir ? path.join(pgBinDir, 'pg_ctl') : 'pg_ctl';
+      execFileSync(pgCtl, ['-D', pgDataDir, 'stop', '-m', 'fast'], { stdio: 'pipe' });
+    } catch {
+      // ignore
+    }
   }
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
