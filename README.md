@@ -76,7 +76,7 @@ Add these private environment variables to the API project only:
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL/Neon connection string |
 | `ADMIN_USERNAME` | Initial administrator username |
-| `ADMIN_PASSWORD` | Initial administrator password (8 or more characters) |
+| `ADMIN_PASSWORD` | Initial administrator password (12 or more characters) |
 | `APP_ORIGIN` | `https://rec-fee-management-8hzb.vercel.app` |
 | `NODE_ENV` | `production` |
 | `COOKIE_SECURE` | `true` |
@@ -386,7 +386,7 @@ rec_fee management/
 | `APP_ORIGIN` | — | Allowed frontend origin(s) for CORS and write checks (comma-separated) |
 | `DATABASE_URL` | — | PostgreSQL/Neon connection string |
 | `ADMIN_USERNAME` | — | Initial administrator account username |
-| `ADMIN_PASSWORD` | — | Initial administrator account password; private server variable, 8+ characters |
+| `ADMIN_PASSWORD` | — | Initial administrator account password; private server variable, 12+ characters |
 
 ---
 

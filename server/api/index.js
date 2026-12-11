@@ -11,8 +11,8 @@ async function ensureAdminCredentials(db) {
   if (!username || !password) {
     throw new Error('Set both ADMIN_USERNAME and ADMIN_PASSWORD in the server environment.');
   }
-  if (username.length > 100 || password.length < 8 || password.length > 200) {
-    throw new Error('ADMIN_USERNAME must be at most 100 characters and ADMIN_PASSWORD 8–200 characters.');
+  if (username.length > 100 || password.length < 12 || password.length > 200) {
+    throw new Error('ADMIN_USERNAME must be at most 100 characters and ADMIN_PASSWORD 12–200 characters.');
   }
 
   await db.transaction(async (tx) => {
