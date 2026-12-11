@@ -68,7 +68,7 @@ Use two Vercel projects so the backend domain serves the API and the client doma
 | API project (`rec-fee-management`) | `.` (repository root) | PostgreSQL-backed Express API; `/` returns API status JSON |
 | Client project (`rec-fee-management-8hzb`) | `client` | Vite frontend; `/api/*` is forwarded to the API project |
 
-The root project does not build or serve the client. The client deployment uses its `client/vercel.json` rewrite. PostgreSQL/Neon stores persistent application data.
+The root project builds only the API deployment status page in `public/`; it does not build or serve the client. The client deployment uses its `client/vercel.json` rewrite. PostgreSQL/Neon stores persistent application data.
 
 Add these private environment variables to the API project only:
 

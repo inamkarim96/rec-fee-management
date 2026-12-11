@@ -7,9 +7,7 @@ export default async function handler(req, res) {
     if (originalApiPath !== null) {
       url.searchParams.delete('__api_path');
       const query = url.searchParams.toString();
-      const route = originalApiPath === '__root__'
-        ? '/'
-        : `/api/${originalApiPath.replace(/^\/+/, '')}`;
+      const route = `/api/${originalApiPath.replace(/^\/+/, '')}`;
       req.url = `${route}${query ? `?${query}` : ''}`;
     }
 

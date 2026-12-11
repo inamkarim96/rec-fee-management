@@ -2,13 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "env -u NPM_CONFIG_OMIT -u npm_config_omit -u NPM_CONFIG_PRODUCTION -u npm_config_production npm ci --include=dev --no-audit --no-fund",
+  "buildCommand": "npm run build:api",
+  "outputDirectory": "public",
   "functions": {
     "api/index.js": {
       "maxDuration": 30
     }
   },
   "rewrites": [
-    { "source": "/", "destination": "/api/index?__api_path=__root__" },
     { "source": "/api/:path*", "destination": "/api/index?__api_path=:path*" }
   ],
   "headers": [

@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build:api": "node -e \"console.log('API-only Vercel deployment')\"",
     "kill-node": "taskkill /IM node.exe /F",
     "check-node": "tasklist | findstr node",
     "build": "npm run build -w client",
