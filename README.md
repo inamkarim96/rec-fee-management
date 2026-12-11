@@ -61,23 +61,30 @@ Open **http://localhost:3001**.
 
 ### Deploy on Vercel
 
-Deploy this repository as one Vercel project with the project root set to the repository root. The root `vercel.json` builds the Vite client and routes `/api/*` to the serverless Express API. PostgreSQL/Neon stores persistent application data.
+Use two Vercel projects so the backend domain serves the API and the client domain serves the UI:
 
-Add these private environment variables to the Vercel project:
+| Project | Root Directory | Purpose |
+| --- | --- | --- |
+| API project (`rec-fee-management`) | `.` (repository root) | PostgreSQL-backed Express API; `/` returns API status JSON |
+| Client project (`rec-fee-management-8hzb`) | `client` | Vite frontend; `/api/*` is forwarded to the API project |
+
+The root project does not build or serve the client. The client deployment uses its `client/vercel.json` rewrite. PostgreSQL/Neon stores persistent application data.
+
+Add these private environment variables to the API project only:
 
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL/Neon connection string |
 | `ADMIN_USERNAME` | Initial administrator username |
-| `ADMIN_PASSWORD` | Initial administrator password (12 or more characters) |
-| `APP_ORIGIN` | Allowed site origins, comma-separated if using the root and client domains |
+| `ADMIN_PASSWORD` | Initial administrator password (8 or more characters) |
+| `APP_ORIGIN` | `https://rec-fee-management-8hzb.vercel.app` |
 | `NODE_ENV` | `production` |
 | `COOKIE_SECURE` | `true` |
 | `COOKIE_SAME_SITE` | `lax` for same-origin API calls |
 
 On its first API request, the server initializes the admin account from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. That bootstrap runs once per database. Later password changes should be made through the app’s user management. Do not add admin secrets to variables with a `VITE_` prefix; those are exposed in the browser bundle.
 
-The separate client project, if used, should have its root set to `client`; its `/api/*` rewrite forwards requests to the root project. The browser continues to call the same-origin `/api` path.
+The browser calls `/api` on the client domain. Vercel forwards those requests to the API project while keeping the browser on the client domain.
 
 The `.env.example`, `server/.env.example`, and `client/.env.example` files list the supported local and deployment variables.
 
@@ -379,7 +386,7 @@ rec_fee management/
 | `APP_ORIGIN` | — | Allowed frontend origin(s) for CORS and write checks (comma-separated) |
 | `DATABASE_URL` | — | PostgreSQL/Neon connection string |
 | `ADMIN_USERNAME` | — | Initial administrator account username |
-| `ADMIN_PASSWORD` | — | Initial administrator account password; private server variable, 12+ characters |
+| `ADMIN_PASSWORD` | — | Initial administrator account password; private server variable, 8+ characters |
 
 ---
 
