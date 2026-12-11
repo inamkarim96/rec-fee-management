@@ -15,7 +15,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { page, pageSize } = parsePagination(req.query, { defaultSize: 20 });
-    const result = listReceipts(db, {
+    const result = await listReceipts(db, {
       page,
       pageSize,
       search: req.query.search || undefined,
@@ -34,7 +34,7 @@ router.get(
   requirePermission('receipts.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json(getReceipt(db, req.params.id));
+    res.json(await getReceipt(db, req.params.id));
   }),
 );
 
@@ -43,10 +43,10 @@ router.get(
   requirePermission('receipts.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const receipt = getReceipt(db, req.params.id);
+    const receipt = await getReceipt(db, req.params.id);
     const model = buildReceiptDocument(receipt);
     const buffer = await renderReceiptPdf(model);
-    writeAudit(db, {
+    await writeAudit(db, {
       user: req.user,
       action: 'receipt.print',
       entityType: 'receipt',

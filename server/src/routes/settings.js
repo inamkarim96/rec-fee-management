@@ -37,8 +37,11 @@ const DEFAULTS = {
 
 const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
 
-function allSettings(db) {
-  const values = Object.fromEntries(KEYS.map((key) => [key, getSetting(db, key, DEFAULTS[key])]));
+async function allSettings(db) {
+  const values = {};
+  for (const key of KEYS) {
+    values[key] = await getSetting(db, key, DEFAULTS[key]);
+  }
   for (const key of MONEY_KEYS) {
     values[key] = Number(values[key]) || 0;
   }
@@ -48,10 +51,10 @@ function allSettings(db) {
 router.get(
   '/',
   requireAuth,
-  (req, res) => {
+  asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json({ settings: allSettings(db) });
-  },
+    res.json({ settings: await allSettings(db) });
+  }),
 );
 
 const settingsSchema = z.object({
@@ -88,7 +91,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(settingsSchema, req.body);
-    const oldValues = allSettings(db);
+    const oldValues = await allSettings(db);
     const changed = {};
     for (const [key, value] of Object.entries(data)) {
       if (!KEYS.includes(key)) continue;
@@ -99,20 +102,20 @@ router.put(
             : '0'
           : String(value);
       if (String(oldValues[key]) === String(normalized)) continue;
-      setSetting(db, key, normalized, req.user.id);
+      await setSetting(db, key, normalized, req.user.id);
       changed[key] = normalized;
     }
     if (Object.keys(changed).length) {
-      writeAudit(db, {
+      await writeAudit(db, {
         user: req.user,
         action: 'settings.update',
         entityType: 'settings',
         entityId: 'system',
         oldValues,
-        newValues: allSettings(db),
+        newValues: await allSettings(db),
       });
     }
-    res.json({ settings: allSettings(db), changed });
+    res.json({ settings: await allSettings(db), changed });
   }),
 );
 

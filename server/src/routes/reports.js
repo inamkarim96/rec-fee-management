@@ -48,12 +48,12 @@ async function respond(req, res, report, format) {
   ensureExport(req);
   const db = getDb();
   const model = buildReportDocument(report, {
-    orgName: getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+    orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
     generatedBy: req.user.fullName,
     generatedAt: nowIso(),
   });
   const base = model.filename.replace(/[^A-Za-z0-9._-]/g, '-');
-  writeAudit(db, {
+  await writeAudit(db, {
     user: req.user,
     action: 'report.export',
     entityType: 'report',
@@ -102,7 +102,7 @@ router.get(
     if (method && !['cash', 'bank', 'online', 'other'].includes(method)) {
       throw new HttpError(422, 'INVALID_METHOD', 'Invalid payment method filter.');
     }
-    const report = buildDailyReport(db, {
+    const report = await buildDailyReport(db, {
       date,
       classId,
       method,
@@ -123,7 +123,7 @@ router.get(
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month (YYYY-MM).');
     }
-    const report = buildMonthlyReport(db, {
+    const report = await buildMonthlyReport(db, {
       month,
       classId: req.query.classId ? Number(req.query.classId) : undefined,
       search: req.query.search || undefined,
@@ -147,7 +147,7 @@ router.get(
     if (from > to) {
       throw new HttpError(422, 'INVALID_RANGE', 'The start date cannot be after the end date.');
     }
-    const report = buildClassWiseReport(db, {
+    const report = await buildClassWiseReport(db, {
       from,
       to,
       classId: req.query.classId ? Number(req.query.classId) : undefined,
@@ -163,7 +163,7 @@ router.get(
   requirePermission('reports.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const statement = buildStudentStatement(db, Number(req.params.id), {
+    const statement = await buildStudentStatement(db, Number(req.params.id), {
       from: req.query.from || undefined,
       to: req.query.to || undefined,
     });

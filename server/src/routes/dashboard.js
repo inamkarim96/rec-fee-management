@@ -9,11 +9,7 @@ import {
   isValidPeriod,
   todayPKT,
 } from '../util.js';
-import {
-  buildClassDetail,
-  buildDashboardOverview,
-  globalSearch,
-} from '../services/reports.js';
+import { buildClassDetail, buildDashboardOverview } from '../services/reports.js';
 
 const router = express.Router();
 
@@ -30,11 +26,13 @@ router.get(
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month.');
     }
-    res.json(buildDashboardOverview(db, {
-      date,
-      month,
-      sessionId: req.query.sessionId ? Number(req.query.sessionId) : undefined,
-    }));
+    res.json(
+      await buildDashboardOverview(db, {
+        date,
+        month,
+        sessionId: req.query.sessionId ? Number(req.query.sessionId) : undefined,
+      }),
+    );
   }),
 );
 
@@ -48,7 +46,7 @@ router.get(
     if (!isValidDateString(date) || !isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_FILTER', 'Enter a valid date and month.');
     }
-    const detail = buildClassDetail(db, Number(req.params.id), { date, month });
+    const detail = await buildClassDetail(db, Number(req.params.id), { date, month });
     if (!detail) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
     res.json(detail);
   }),

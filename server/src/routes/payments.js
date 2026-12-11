@@ -62,7 +62,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(paymentSchema, req.body);
-    const result = createPayment(db, paymentInputFrom(data), req.user);
+    const result = await createPayment(db, paymentInputFrom(data), req.user);
     res.status(result.duplicate ? 200 : 201).json(result);
   }),
 );
@@ -73,7 +73,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { page, pageSize } = parsePagination(req.query, { defaultSize: 20 });
-    const result = listPayments(db, {
+    const result = await listPayments(db, {
       page,
       pageSize,
       from: req.query.from || undefined,
@@ -94,7 +94,7 @@ router.get(
   requirePermission('payments.create'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json(getPayment(db, Number(req.params.id)));
+    res.json(await getPayment(db, Number(req.params.id)));
   }),
 );
 
@@ -108,7 +108,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(reverseSchema, req.body);
-    const payment = reversePayment(db, Number(req.params.id), data.reason, req.user);
+    const payment = await reversePayment(db, Number(req.params.id), data.reason, req.user);
     res.json({ ok: true, payment });
   }),
 );
@@ -128,7 +128,7 @@ router.post(
       ...data,
       idempotencyKey: data.idempotencyKey || crypto.randomUUID(),
     });
-    const result = correctPayment(db, Number(req.params.id), input, data.reason, req.user);
+    const result = await correctPayment(db, Number(req.params.id), input, data.reason, req.user);
     res.status(201).json(result);
   }),
 );
@@ -138,7 +138,7 @@ router.get(
   requirePermission('receipts.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json(getReceipt(db, Number(req.params.id)));
+    res.json(await getReceipt(db, Number(req.params.id)));
   }),
 );
 

@@ -24,7 +24,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(pairSchema, req.query);
-    res.json(promotionPreview(db, data));
+    res.json(await promotionPreview(db, data));
   }),
 );
 
@@ -50,7 +50,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(applySchema, req.body);
-    res.status(201).json(applyPromotions(db, data, req.user));
+    res.status(201).json(await applyPromotions(db, data, req.user));
   }),
 );
 
@@ -60,7 +60,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     res.json({
-      rows: promotionHistory(db, {
+      rows: await promotionHistory(db, {
         studentId: req.query.studentId ? Number(req.query.studentId) : undefined,
         sessionId: req.query.sessionId ? Number(req.query.sessionId) : undefined,
         limit: req.query.limit ? Number(req.query.limit) : undefined,
@@ -74,7 +74,7 @@ router.get(
   requirePermission('sessions.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    res.json({ rows: listBatches(db) });
+    res.json({ rows: await listBatches(db) });
   }),
 );
 
@@ -83,7 +83,7 @@ router.post(
   requirePermission('promotions.manage'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const batch = revertBatch(db, Number(req.params.id), req.user, req.body?.reason || null);
+    const batch = await revertBatch(db, Number(req.params.id), req.user, req.body?.reason || null);
     res.json({ batch });
   }),
 );

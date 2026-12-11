@@ -17,7 +17,7 @@ router.get(
     if (q.length > 100) {
       throw new HttpError(422, 'QUERY_TOO_LONG', 'Search query is too long.');
     }
-    res.json(globalSearch(getDb(), q));
+    res.json(await globalSearch(getDb(), q));
   }),
 );
 
