@@ -2,6 +2,7 @@
   "name": "rec-fee-management",
   "private": true,
   "version": "1.0.0",
+  "type": "module",
   "description": "School Fee Collection & Financial Management System",
   "workspaces": [
     "db",

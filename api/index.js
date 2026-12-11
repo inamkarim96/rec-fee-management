@@ -1,6 +1,6 @@
-let serverHandler;
+import serverHandler from '../server/api/index.js';
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   try {
     const url = new URL(req.url || '/', 'https://vercel.invalid');
     const originalApiPath = url.searchParams.get('__api_path');
@@ -10,8 +10,7 @@ module.exports = async function handler(req, res) {
       req.url = `/api/${originalApiPath.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
     }
 
-    serverHandler ??= import('../server/api/index.js').then((module) => module.default);
-    return await (await serverHandler)(req, res);
+    return await serverHandler(req, res);
   } catch (error) {
     console.error('API handler failed:', error?.name || 'Error');
     if (!res.headersSent) {
