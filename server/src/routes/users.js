@@ -5,7 +5,7 @@ import {
   ALL_PERMISSION_KEYS,
   hashPassword,
   parsePermissions,
-  requirePermission,
+  requireAdmin,
 } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
@@ -52,7 +52,7 @@ async function userRow(db, id) {
 
 router.get(
   '/permissions',
-  requirePermission('users.manage'),
+  requireAdmin,
   (req, res) => {
     res.json({ permissions: ALL_PERMISSIONS });
   },
@@ -60,7 +60,7 @@ router.get(
 
 router.get(
   '/roles',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const rows = (
@@ -87,12 +87,16 @@ const rolePermissionsSchema = z.object({
     .refine(
       (list) => list.every((p) => ALL_PERMISSION_KEYS.includes(p)),
       'One or more permissions are invalid.',
+    )
+    .refine(
+      (list) => !list.includes('users.manage'),
+      'User management is reserved for the administrator account.',
     ),
 });
 
 router.put(
   '/roles/:id/permissions',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
@@ -125,7 +129,7 @@ router.put(
 
 router.get(
   '/users',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { page, pageSize, offset } = parsePagination(req.query, { defaultSize: 25 });
@@ -175,19 +179,22 @@ const createUserSchema = z.object({
     .max(50)
     .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores or hyphens.'),
   fullName: z.string().trim().min(2, 'Full name is required.').max(100),
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(200),
+  password: z.string().min(12, 'Password must be at least 12 characters.').max(200),
   roleId: z.coerce.number().int().positive(),
   active: z.boolean().optional(),
 });
 
 router.post(
   '/users',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(createUserSchema, req.body);
     const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
     if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
+    if (role.name === 'admin') {
+      throw new HttpError(422, 'ADMIN_USER_CREATION_DISABLED', 'Additional administrator accounts cannot be created.');
+    }
     const duplicate = await db.get('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [
       data.username,
     ]);
@@ -241,7 +248,7 @@ const updateUserSchema = z.object({
 
 router.put(
   '/users/:id',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
@@ -250,6 +257,13 @@ router.put(
     const data = validate(updateUserSchema, req.body);
     const newRoleId = data.roleId ?? old.roleId;
     const newActive = data.active === undefined ? old.active : data.active;
+    if (newRoleId !== old.roleId) {
+      const role = await db.get('SELECT name FROM roles WHERE id = $1', [newRoleId]);
+      if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
+      if (role.name === 'admin' && old.role !== 'admin') {
+        throw new HttpError(422, 'ADMIN_USER_CREATION_DISABLED', 'Additional administrator accounts cannot be created.');
+      }
+    }
     if (data.roleId) {
       const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
       if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
@@ -316,7 +330,7 @@ router.put(
 
 router.delete(
   '/users/:id',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);
@@ -344,12 +358,12 @@ router.delete(
 );
 
 const resetPasswordSchema = z.object({
-  newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(200),
+  newPassword: z.string().min(12, 'Password must be at least 12 characters.').max(200),
 });
 
 router.post(
   '/users/:id/reset-password',
-  requirePermission('users.manage'),
+  requireAdmin,
   asyncHandler(async (req, res) => {
     const db = getDb();
     const id = Number(req.params.id);

@@ -102,6 +102,10 @@ export default function UsersPage() {
         }
       />
 
+      <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
+        Only the administrator can manage accounts. New accounts can use the accountant or report viewer role; additional administrator accounts are disabled.
+      </div>
+
       <div className="mb-5">
         <Tabs
           items={[
@@ -381,13 +385,13 @@ function UserFormModal({
           <Input id="user-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="e.g. ayesha.khan" autoComplete="off" />
         </Field>
         {!user ? (
-          <Field label="Initial password" required hint="At least 8 characters." htmlFor="user-password">
+          <Field label="Initial password" required hint="At least 12 characters." htmlFor="user-password">
             <Input id="user-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
           </Field>
         ) : null}
         <Field label="Role" required htmlFor="user-role">
           <Select id="user-role" value={roleId} onChange={(event) => setRoleId(event.target.value)}>
-            {roles.map((role) => (
+            {roles.filter((role) => role.name !== 'admin' || user?.role === 'admin').map((role) => (
               <option key={role.id} value={role.id}>
                 {role.label}
               </option>
@@ -426,8 +430,8 @@ function ResetPasswordModal({ user, onClose }: { user: UserRow | null; onClose: 
 
   const submit = async () => {
     if (!user) return;
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters.');
       return;
     }
     if (password !== confirm) {

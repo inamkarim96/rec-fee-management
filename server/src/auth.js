@@ -129,6 +129,7 @@ export function requireAuth(req, _res, next) {
 export function hasPermission(user, permission) {
   if (!user) return false;
   if (user.role === 'admin') return true;
+  if (permission === 'users.manage') return false;
   return user.permissions.includes(permission);
 }
 
@@ -144,6 +145,16 @@ export function requirePermission(permission) {
     }
     next();
   };
+}
+
+export function requireAdmin(req, _res, next) {
+  if (!req.user) {
+    return next(new HttpError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'));
+  }
+  if (req.user.role !== 'admin') {
+    return next(new HttpError(403, 'ADMIN_REQUIRED', 'Only an administrator can manage user accounts.'));
+  }
+  next();
 }
 
 /**

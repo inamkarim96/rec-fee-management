@@ -189,8 +189,8 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
   }, [open]);
 
   const submit = async () => {
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
+    if (newPassword.length < 12) {
+      setError('New password must be at least 12 characters.');
       return;
     }
     if (newPassword !== confirm) {
@@ -241,7 +241,7 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
             autoComplete="current-password"
           />
         </Field>
-        <Field label="New password" required hint="At least 8 characters." htmlFor="new-password">
+        <Field label="New password" required hint="At least 12 characters." htmlFor="new-password">
           <Input
             id="new-password"
             type="password"
