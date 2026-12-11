@@ -148,22 +148,30 @@ const roleRows = await db.all('SELECT id, name FROM roles');
 const roleIds = Object.fromEntries(roleRows.map((r) => [r.name, r.id]));
 
 const hashPassword = (password) => bcrypt.hashSync(password, 10);
+const production = process.env.NODE_ENV === 'production';
+const adminUsername = String(process.env.ADMIN_USERNAME || (production ? '' : 'admin')).trim();
+const adminPassword = process.env.ADMIN_PASSWORD || (production ? '' : 'admin123');
+if (!adminUsername || !adminPassword) {
+  throw new Error('Set ADMIN_USERNAME and ADMIN_PASSWORD before initializing a production database.');
+}
 await db.run(
   `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
    VALUES ($1, $2, $3, $4, 1, $5, $6)`,
-  ['admin', 'System Administrator', hashPassword('admin123'), roleIds.admin, ts, ts],
+  [adminUsername, 'System Administrator', hashPassword(adminPassword), roleIds.admin, ts, ts],
 );
-await db.run(
-  `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
-   VALUES ($1, $2, $3, $4, 1, $5, $6)`,
-  ['accountant', 'Ayesha Khan', hashPassword('accountant123'), roleIds.accountant, ts, ts],
-);
-await db.run(
-  `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
-   VALUES ($1, $2, $3, $4, 1, $5, $6)`,
-  ['viewer', 'Report Viewer', hashPassword('viewer123'), roleIds.viewer, ts, ts],
-);
-const admin = await db.get("SELECT id FROM users WHERE username = 'admin'");
+if (!production) {
+  await db.run(
+    `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 1, $5, $6)`,
+    ['accountant', 'Ayesha Khan', hashPassword('accountant123'), roleIds.accountant, ts, ts],
+  );
+  await db.run(
+    `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 1, $5, $6)`,
+    ['viewer', 'Report Viewer', hashPassword('viewer123'), roleIds.viewer, ts, ts],
+  );
+}
+const admin = await db.get('SELECT id FROM users WHERE username = $1', [adminUsername]);
 
 const settings = {
   org_name: 'REC Islamabad (JK)',
@@ -235,9 +243,11 @@ console.log(`  Session:        ${session.name} (${session.start_date} → ${sess
 console.log('  Students:       0');
 console.log('');
 console.log('Sign-in accounts:');
-console.log('  Administrator  admin / admin123');
-console.log('  Accountant     accountant / accountant123');
-console.log('  Report viewer  viewer / viewer123');
+console.log(`  Administrator  ${adminUsername} (password provided through ADMIN_PASSWORD)`);
+if (!production) {
+  console.log('  Accountant     accountant / accountant123 (local development only)');
+  console.log('  Report viewer  viewer / viewer123 (local development only)');
+}
 console.log('');
 
 await closeDb();

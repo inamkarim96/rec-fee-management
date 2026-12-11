@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const API_BASE = import.meta.env.BACKEND_URL;
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
@@ -45,9 +45,9 @@ async function toApiError(error: unknown): Promise<ApiError> {
       status,
       body?.error?.code ?? (status ? 'REQUEST_FAILED' : 'NETWORK_ERROR'),
       body?.error?.message ??
-        (status
-          ? `Request failed with status ${status}.`
-          : axiosErr.message || 'Network error. Please check your connection.'),
+      (status
+        ? `Request failed with status ${status}.`
+        : axiosErr.message || 'Network error. Please check your connection.'),
       body?.error?.details,
     );
   }

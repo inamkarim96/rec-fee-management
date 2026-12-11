@@ -5,12 +5,12 @@
   "buildCommand": "env -u NPM_CONFIG_OMIT -u npm_config_omit -u NPM_CONFIG_PRODUCTION -u npm_config_production npm ci --include=dev --no-audit --no-fund && npm run build -w client",
   "outputDirectory": "client/dist",
   "functions": {
-    "api/*.js": {
+    "api/[...path].js": {
       "maxDuration": 30
     }
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

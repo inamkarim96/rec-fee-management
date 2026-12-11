@@ -59,61 +59,27 @@ npm start            # Express serves the API and the built UI on :3001
 
 Open **http://localhost:3001**.
 
-### Deploy the frontend on Vercel
+### Deploy on Vercel
 
-This repository is deployed as **two parts**:
+Deploy this repository as one Vercel project with the project root set to the repository root. The root `vercel.json` builds the Vite client and routes `/api/*` to the serverless Express API. PostgreSQL/Neon stores persistent application data.
 
-| Part | Host | Why |
-| --- | --- | --- |
-| React UI + `/api/*` proxy | **Vercel** | Static build and a serverless proxy function |
-| Express API + SQLite | **Persistent host** (VPS, Render, Fly.io, Railway, Docker…) | Vercel Functions have an ephemeral/read-only filesystem, so the financial database cannot live there |
+Add these private environment variables to the Vercel project:
 
-`vercel.json` builds the client, and `api/[...path].js` forwards every same-origin `/api/*` request (including the session cookie) to the backend. The browser always talks to the Vercel origin, so there are no CORS or cross-site cookie problems.
-
-#### One-command deploy (no secrets in code)
-
-The backend origin is read from the **environment at runtime** — it is never hard-coded, bundled into the client, or committed. Install the Vercel CLI once, then deploy:
-
-```bash
-npm i -g vercel
-vercel login
-
-# The URL is read from your shell and pushed straight to Vercel:
-BACKEND_URL=https://rec-fee-api.example.com npm run deploy:vercel
-
-# On Windows PowerShell:
-$env:BACKEND_URL = "https://rec-fee-api.example.com"; npm run deploy:vercel
-```
-
-`npm run deploy:vercel` (`scripts/deploy-vercel.mjs`) links the project if needed, stores `BACKEND_URL` in the Vercel **production** environment, and runs `vercel --prod`. It only ever writes the value to Vercel, never to a file. If `BACKEND_URL` is unset it prompts for it.
-
-#### Or deploy from the Vercel dashboard
-
-1. Import this repository as a Vercel project, keeping the project root at the repository root.
-2. Add one environment variable for **Production**: `BACKEND_URL = https://rec-fee-api.example.com` (origin only, no `/api`).
-3. Deploy. `vercel.json` supplies the build command (`npm run build -w client`), output directory (`client/dist`) and the SPA rewrite.
-
-#### Configure the backend
-
-On the backend host, set:
-
-| Variable | Value |
+| Variable | Purpose |
 | --- | --- |
-| `DB_PATH` | Path to the SQLite file on the durable volume |
-| `APP_ORIGIN` | The exact Vercel site origin, e.g. `https://rec-fee-management.vercel.app` |
-| `COOKIE_SECURE` | `true` (the site is HTTPS) |
+| `DATABASE_URL` | PostgreSQL/Neon connection string |
+| `ADMIN_USERNAME` | Initial administrator username |
+| `ADMIN_PASSWORD` | Initial administrator password (12 or more characters) |
+| `APP_ORIGIN` | Allowed site origins, comma-separated if using the root and client domains |
 | `NODE_ENV` | `production` |
+| `COOKIE_SECURE` | `true` |
+| `COOKIE_SAME_SITE` | `lax` for same-origin API calls |
 
-Then initialize the database once (`npm run db:reset`), sign in, change the demo passwords and enter the school configuration before real data.
+On its first API request, the server initializes the admin account from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. That bootstrap runs once per database. Later password changes should be made through the app’s user management. Do not add admin secrets to variables with a `VITE_` prefix; those are exposed in the browser bundle.
 
-#### Keeping secrets and data out of the upload
+The separate client project, if used, should have its root set to `client`; its `/api/*` rewrite forwards requests to the root project. The browser continues to call the same-origin `/api` path.
 
-- `.gitignore` excludes `.env*` (except `.env.example`) and the SQLite database.
-- `.vercelignore` is a second safety net: it prevents `vercel` from uploading `db/data/`, `server/data/`, `*.db`, backups, `.env` and local build output even if they are untracked.
-- The proxy reads `process.env.BACKEND_URL` at runtime and returns a clear `503 BACKEND_NOT_CONFIGURED` if it is missing — it never falls back to a hard-coded address.
-- `vercel.json` sends `Cache-Control: no-store` for `/api/*` and basic security headers for the site.
-
-Sample variable names and comments are in [.env.example](./.env.example).
+The `.env.example`, `server/.env.example`, and `client/.env.example` files list the supported local and deployment variables.
 
 ### Run the automated tests
 
@@ -125,15 +91,9 @@ This seeds an isolated temporary database and runs the 33 end-to-end backend sce
 
 ---
 
-## Demo accounts
+## Local development accounts
 
-| Role | Username | Password | Access |
-| --- | --- | --- | --- |
-| Administrator | `admin` | `admin123` | Full access, users, settings, audit, corrections and reversals |
-| Accountant / Finance Officer | `accountant` | `accountant123` | Students, collection, receipts, fee viewing, reports and exports |
-| Report Viewer | `viewer` | `viewer123` | Read-only dashboards, students, classes, receipts and reports |
-
-> Change these passwords before deploying to a real environment.
+For local development only, the seed utility retains demo accountant and viewer accounts. Production administrator credentials are set in private server environment variables and are never displayed on the login page.
 
 ---
 
@@ -412,14 +372,14 @@ rec_fee management/
 | --- | --- | --- |
 | `PORT` | `3001` | API / production UI port |
 | `HOST` | `0.0.0.0` | Bind address |
-| `DB_PATH` | `db/data/fee.db` | SQLite database file (use `:memory:` for ephemeral runs) |
 | `NODE_ENV` | — | Set to `production` for CSP and origin checks |
 | `COOKIE_SECURE` | `false` | Set to `true` behind HTTPS |
-| `COOKIE_SAME_SITE` | `lax` | Set to `none` (with `COOKIE_SECURE=true`) for direct cross-origin cookies |
+| `COOKIE_SAME_SITE` | `lax` | Session cookie policy; use `lax` with the same-origin API proxy |
 | `LOG_REQUESTS` | — | Set to `1` to log API requests |
 | `APP_ORIGIN` | — | Allowed frontend origin(s) for CORS and write checks (comma-separated) |
-| `BACKEND_URL` | — | Backend origin used by the Vercel `/api` proxy function |
-| `VITE_API_BASE_URL` | `/api` | Frontend API base URL (override if calling a separate backend domain directly) |
+| `DATABASE_URL` | — | PostgreSQL/Neon connection string |
+| `ADMIN_USERNAME` | — | Initial administrator account username |
+| `ADMIN_PASSWORD` | — | Initial administrator account password; private server variable, 12+ characters |
 
 ---
 
@@ -432,7 +392,7 @@ rec_fee management/
 - Every sensitive action is permission-checked on the server and written to the audit log.
 - Deactivating a user revokes their sessions immediately.
 
-For production, run behind HTTPS, set `COOKIE_SECURE=true`, set `NODE_ENV=production`, change all demo passwords, and back up the SQLite database regularly.
+For production, run behind HTTPS, set `COOKIE_SECURE=true` and `NODE_ENV=production`, provide private admin environment variables, and back up the PostgreSQL database regularly.
 
 ---
 

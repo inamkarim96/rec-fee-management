@@ -16,12 +16,6 @@ import { errorDetails } from '../lib/api';
 import { firstAllowedPath } from '../lib/nav';
 import { Button, Field, Input } from '../components/ui';
 
-const DEMO = [
-  { username: 'admin', password: 'admin123', label: 'Administrator', hint: 'Full access' },
-  { username: 'accountant', password: 'accountant123', label: 'Accountant', hint: 'Collection & reports' },
-  { username: 'viewer', password: 'viewer123', label: 'Report viewer', hint: 'Read-only' },
-];
-
 export default function LoginPage() {
   const { user, login, orgName, has } = useAuth();
   const navigate = useNavigate();
@@ -185,30 +179,11 @@ export default function LoginPage() {
 
           <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-              Demo accounts
+              Administrator access
             </p>
-            <div className="mt-2.5 space-y-1">
-              {DEMO.map((account) => (
-                <button
-                  key={account.username}
-                  type="button"
-                  onClick={() => {
-                    setUsername(account.username);
-                    setPassword(account.password);
-                    setError(null);
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50"
-                >
-                  <span>
-                    <span className="text-sm font-medium text-slate-800">{account.label}</span>
-                    <span className="ml-2 text-xs text-slate-400">{account.hint}</span>
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {account.username} / {account.password}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <p className="mt-2.5 text-sm text-slate-600">
+              Use the administrator credentials configured for this deployment.
+            </p>
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-400">
