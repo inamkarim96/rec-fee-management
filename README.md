@@ -331,7 +331,7 @@ Migrations are versioned and idempotent in `server/src/schema.js`. Upgrades add 
 
 ```
 rec_fee management/
-├── api/                    Vercel serverless proxy (`/api/*` → BACKEND_URL)
+├── api/                    Vercel serverless entry point for the Express API
 ├── client/                 React + Vite + Tailwind frontend (with standalone `vercel.json`)
 │   ├── src/
 │   │   ├── components/     Layout, UI kit, modals, charts, search, fee-structure panel

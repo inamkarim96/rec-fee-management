@@ -2,6 +2,14 @@ let serverHandler;
 
 module.exports = async function handler(req, res) {
   try {
+    const url = new URL(req.url || '/', 'https://vercel.invalid');
+    const originalApiPath = url.searchParams.get('__api_path');
+    if (originalApiPath !== null) {
+      url.searchParams.delete('__api_path');
+      const query = url.searchParams.toString();
+      req.url = `/api/${originalApiPath.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
+    }
+
     serverHandler ??= import('../server/api/index.js').then((module) => module.default);
     return await (await serverHandler)(req, res);
   } catch (error) {
