@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "School Fee Collection & Financial Management System",
   "workspaces": [
+    "db",
     "server",
     "client"
   ],
@@ -13,9 +14,10 @@
     "check-node": "tasklist | findstr node",
     "build": "npm run build -w client",
     "start": "npm run start -w server",
-    "db:migrate": "npm run migrate -w server",
-    "db:seed": "npm run seed -w server",
-    "db:reset": "npm run db:reset -w server",
+    "db:migrate": "npm run migrate -w @rec/db",
+    "db:seed": "npm run seed -w @rec/db",
+    "db:reset": "npm run db:reset -w @rec/db",
+    "db:backup": "npm run backup -w @rec/db",
     "deploy:vercel": "node scripts/deploy-vercel.mjs",
     "test": "npm run test -w server"
   },

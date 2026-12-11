@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+
+export const apiClient = axios.create({
+  baseURL: API_BASE,
+  withCredentials: true,
+});
 
 export class ApiError extends Error {
   status: number;
@@ -21,42 +27,79 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers,
-  });
-
-  if (response.status === 401 && path !== '/auth/login') {
-    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
-  }
-
-  if (!response.ok) {
-    let body: any = null;
-    try {
-      body = await response.json();
-    } catch {
-      // Ignore non-JSON error bodies.
+async function toApiError(error: unknown): Promise<ApiError> {
+  if (error instanceof ApiError) return error;
+  if (axios.isAxiosError(error)) {
+    const axiosErr = error as AxiosError<any>;
+    const status = axiosErr.response?.status ?? 0;
+    let body: any = axiosErr.response?.data ?? null;
+    if (body instanceof Blob) {
+      try {
+        const text = await body.text();
+        body = JSON.parse(text);
+      } catch {
+        body = null;
+      }
     }
-    throw new ApiError(
-      response.status,
-      body?.error?.code ?? 'REQUEST_FAILED',
-      body?.error?.message ?? `Request failed with status ${response.status}.`,
+    return new ApiError(
+      status,
+      body?.error?.code ?? (status ? 'REQUEST_FAILED' : 'NETWORK_ERROR'),
+      body?.error?.message ??
+        (status
+          ? `Request failed with status ${status}.`
+          : axiosErr.message || 'Network error. Please check your connection.'),
       body?.error?.details,
     );
   }
-
-  if (response.status === 204) return undefined as T;
-  const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.includes('application/json')) {
-    return (await response.json()) as T;
+  if (error instanceof Error) {
+    return new ApiError(0, 'REQUEST_FAILED', error.message);
   }
-  return (await response.text()) as unknown as T;
+  return new ApiError(0, 'REQUEST_FAILED', 'Something went wrong. Please try again.');
+}
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+    const status = error?.response?.status;
+    const reqUrl = String(error?.config?.url ?? '');
+    if (status === 401 && reqUrl !== '/auth/login') {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
+    return Promise.reject(await toApiError(error));
+  },
+);
+
+function normalizeHeaders(headersInit?: HeadersInit): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headersInit) return out;
+  const headers = new Headers(headersInit);
+  headers.forEach((value, key) => {
+    out[key] = value;
+  });
+  return out;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = normalizeHeaders(init.headers);
+  let data: unknown = init.body;
+  if (typeof init.body === 'string' && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const config: AxiosRequestConfig = {
+    url: path,
+    method: (init.method || 'GET') as AxiosRequestConfig['method'],
+    headers,
+    data,
+    signal: init.signal ?? undefined,
+  };
+
+  const response = await apiClient.request<T>(config);
+  if (response.status === 204) return undefined as T;
+  return response.data;
 }
 
 export function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -70,22 +113,11 @@ export function qs(params: Record<string, string | number | boolean | null | und
 }
 
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
-  if (!response.ok) {
-    let body: any = null;
-    try {
-      body = await response.json();
-    } catch {
-      // ignore
-    }
-    throw new ApiError(
-      response.status,
-      body?.error?.code ?? 'DOWNLOAD_FAILED',
-      body?.error?.message ?? 'The export could not be generated.',
-    );
-  }
-  const blob = await response.blob();
-  const disposition = response.headers.get('content-disposition') ?? '';
+  const response = await apiClient.get<Blob>(path, {
+    responseType: 'blob',
+  });
+  const blob = response.data;
+  const disposition = String(response.headers['content-disposition'] ?? '');
   const match = /filename="?([^";]+)"?/i.exec(disposition);
   const filename = match?.[1] ?? fallbackName;
   const url = URL.createObjectURL(blob);
@@ -128,7 +160,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
         if (!controller.signal.aborted) setData(result);
       })
       .catch((err) => {
-        if (err?.name === 'AbortError') return;
+        if (axios.isCancel(err) || err?.name === 'AbortError' || err?.name === 'CanceledError') return;
         if (!controller.signal.aborted) setError(errorDetails(err));
       })
       .finally(() => {

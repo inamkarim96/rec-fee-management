@@ -20,11 +20,12 @@ import {
 
 /**
  * Test-only fixture seeder for server/test/scenarios.test.js.
- * Initializes configuration via src/seed.js, then populates deterministic
+ * Initializes configuration via db/src/seed.js, then populates deterministic
  * demo students, enrollments, fee overrides, class days and payments.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '..');
+const dbRoot = path.resolve(serverRoot, '..', 'db');
 const reset = process.argv.includes('--reset');
 const dbPath = process.env.DB_PATH || defaultDbPath();
 
@@ -35,8 +36,8 @@ if (reset) {
   }
 }
 
-execFileSync(process.execPath, [path.join(serverRoot, 'src', 'seed.js')], {
-  cwd: serverRoot,
+execFileSync(process.execPath, [path.join(dbRoot, 'src', 'seed.js')], {
+  cwd: dbRoot,
   env: { ...process.env, DB_PATH: dbPath },
   stdio: 'pipe',
 });

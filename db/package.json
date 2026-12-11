@@ -1,0 +1,18 @@
+{
+  "name": "@rec/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "description": "PostgreSQL (Neon / local Postgres) schema, migrations, seed initializer, and backup utilities for REC Fee Management",
+  "scripts": {
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "db:reset": "node src/seed.js --reset",
+    "backup": "node src/backup.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "pg": "^8.16.0"
+  }
+}

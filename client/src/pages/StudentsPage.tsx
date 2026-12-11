@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { errorDetails, qs, useApi, useDebounced } from '../lib/api';
+import { apiClient, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatDate, formatMoney, paymentMethodLabel, statusLabel } from '../lib/format';
@@ -540,13 +540,11 @@ function ImportStudentsModal({
     setBusy(true);
     setResult(null);
     try {
-      const response = await fetch('/api/students/import', {
-        method: 'POST',
-        credentials: 'include',
+      const response = await apiClient.post('/students/import', file, {
         headers: { 'Content-Type': 'application/octet-stream' },
-        body: file,
+        validateStatus: (status) => status < 500,
       });
-      const payload = await response.json().catch(() => null);
+      const payload: any = response.data ?? null;
       // The route returns per-row results with 201 when some rows import and
       // 422 when every row fails. Both carry { total, createdCount, errors }.
       if (payload && typeof payload.total === 'number') {

@@ -231,25 +231,28 @@ export function buildCsv(headers, rows) {
   return '\uFEFF' + lines.join('\r\n');
 }
 
-export function getSetting(db, key, fallback = null) {
-  const row = db.prepare('SELECT value FROM system_settings WHERE key = ?').get(key);
+export async function getSetting(db, key, fallback = null) {
+  const row = await db.get('SELECT value FROM system_settings WHERE key = $1', [key]);
   return row ? row.value : fallback;
 }
 
-export function setSetting(db, key, value, userId = null) {
-  db.prepare(
+export async function setSetting(db, key, value, userId = null) {
+  await db.run(
     `INSERT INTO system_settings (key, value, updated_at, updated_by)
-     VALUES (?, ?, ?, ?)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-  ).run(key, String(value), nowIso(), userId);
+    [key, String(value), nowIso(), userId],
+  );
 }
 
-export function nextCounter(db, name) {
-  db.prepare(
-    `INSERT INTO counters (name, value) VALUES (?, 1)
-     ON CONFLICT(name) DO UPDATE SET value = value + 1`,
-  ).run(name);
-  return db.prepare('SELECT value FROM counters WHERE name = ?').get(name).value;
+export async function nextCounter(db, name) {
+  const row = await db.get(
+    `INSERT INTO counters (name, value) VALUES ($1, 1)
+     ON CONFLICT(name) DO UPDATE SET value = counters.value + 1
+     RETURNING value`,
+    [name],
+  );
+  return row.value;
 }
 
 export function padNumber(value, width = 6) {

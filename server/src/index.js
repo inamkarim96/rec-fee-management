@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
-import { closeDb, getDb } from './db.js';
+import { closeDb, ensureDbReady } from './db.js';
 
-getDb();
+await ensureDbReady();
 const app = createApp();
 const port = Number(process.env.PORT || 3001);
 const host = process.env.HOST || '0.0.0.0';
@@ -12,8 +12,8 @@ const server = app.listen(port, host, () => {
 
 function shutdown(signal) {
   console.log(`\n${signal} received. Shutting down...`);
-  server.close(() => {
-    closeDb();
+  server.close(async () => {
+    await closeDb();
     process.exit(0);
   });
   setTimeout(() => process.exit(1), 5000).unref();

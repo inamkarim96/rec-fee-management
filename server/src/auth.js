@@ -63,56 +63,59 @@ function rowToUser(row) {
   };
 }
 
-export function findUserById(db, id) {
+export async function findUserById(db, id) {
   return rowToUser(
-    db
-      .prepare(
-        `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions
-         FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`,
-      )
-      .get(id),
+    await db.get(
+      `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions
+       FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
+      [id],
+    ),
   );
 }
 
-export function createSession(db, userId, userAgent = '') {
+export async function createSession(db, userId, userAgent = '') {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso());
-  db.prepare(
-    'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)',
-  ).run(hashToken(token), userId, nowIso(), expires.toISOString(), userAgent.slice(0, 300));
+  await db.run('DELETE FROM sessions WHERE expires_at <= $1', [nowIso()]);
+  await db.run(
+    'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES ($1, $2, $3, $4, $5)',
+    [hashToken(token), userId, nowIso(), expires.toISOString(), userAgent.slice(0, 300)],
+  );
   return { token, expires };
 }
 
-export function destroySession(db, token) {
+export async function destroySession(db, token) {
   if (!token) return;
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  await db.run('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
 }
 
-export function userFromRequest(db, req) {
+export async function userFromRequest(db, req) {
   const token = req.cookies?.[SESSION_COOKIE];
   if (!token) return null;
-  const row = db
-    .prepare(
-      `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions, s.expires_at
-       FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       JOIN roles r ON r.id = u.role_id
-       WHERE s.token_hash = ?`,
-    )
-    .get(hashToken(token));
+  const row = await db.get(
+    `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     JOIN roles r ON r.id = u.role_id
+     WHERE s.token_hash = $1`,
+    [hashToken(token)],
+  );
   if (!row) return null;
   if (new Date(row.expires_at).getTime() <= Date.now() || !row.active) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+    await db.run('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
     return null;
   }
   return rowToUser(row);
 }
 
 export function sessionMiddleware(db) {
-  return (req, _res, next) => {
-    req.user = userFromRequest(db, req);
-    next();
+  return async (req, _res, next) => {
+    try {
+      req.user = await userFromRequest(db, req);
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 }
 
@@ -155,7 +158,11 @@ export function originCheck(req, _res, next) {
   try {
     const configuredOrigin = process.env.APP_ORIGIN;
     if (configuredOrigin) {
-      if (origin !== configuredOrigin) {
+      const allowed = configuredOrigin
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!allowed.includes(origin)) {
         return next(new HttpError(403, 'INVALID_ORIGIN', 'Request origin is not allowed.'));
       }
       return next();
@@ -171,10 +178,11 @@ export function originCheck(req, _res, next) {
 }
 
 export function setSessionCookie(res, token, expires) {
+  const sameSite = process.env.COOKIE_SAME_SITE || 'lax';
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.COOKIE_SECURE === 'true',
+    sameSite,
+    secure: process.env.COOKIE_SECURE === 'true' || sameSite === 'none',
     expires,
     path: '/',
   });

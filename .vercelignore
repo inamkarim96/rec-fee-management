@@ -5,11 +5,13 @@
 # uploads a deployment.
 
 node_modules/
+db/node_modules/
 client/node_modules/
 server/node_modules/
 client/dist/
 
 # Financial data / local database
+db/data/
 server/data/
 *.db
 *.db-shm

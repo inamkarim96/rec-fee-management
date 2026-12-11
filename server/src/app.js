@@ -40,6 +40,24 @@ export function createApp() {
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
       );
     }
+    const configuredOrigin = process.env.APP_ORIGIN;
+    const reqOrigin = req.headers.origin;
+    if (configuredOrigin && reqOrigin) {
+      const allowed = configuredOrigin
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (allowed.includes(reqOrigin)) {
+        res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+          return res.status(204).end();
+        }
+      }
+    }
     next();
   });
 
@@ -127,12 +145,12 @@ export function createApp() {
       err instanceof HttpError ? err.message : 'An unexpected error occurred. Please try again.';
     let details = err instanceof HttpError ? err.details : undefined;
 
-    if (String(err?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+    if (String(err?.code || '').startsWith('23')) {
       status = 409;
       code = 'CONSTRAINT_VIOLATION';
-      if (String(err.message).includes('UNIQUE')) {
+      if (err.code === '23505') {
         message = 'A record with this unique value already exists.';
-      } else if (String(err.message).includes('FOREIGN KEY')) {
+      } else if (err.code === '23503') {
         status = 422;
         message = 'This record is linked to other data and cannot be changed that way.';
       } else {

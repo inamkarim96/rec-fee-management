@@ -109,7 +109,7 @@ Then initialize the database once (`npm run db:reset`), sign in, change the demo
 #### Keeping secrets and data out of the upload
 
 - `.gitignore` excludes `.env*` (except `.env.example`) and the SQLite database.
-- `.vercelignore` is a second safety net: it prevents `vercel` from uploading `server/data/`, `*.db`, backups, `.env` and local build output even if they are untracked.
+- `.vercelignore` is a second safety net: it prevents `vercel` from uploading `db/data/`, `server/data/`, `*.db`, backups, `.env` and local build output even if they are untracked.
 - The proxy reads `process.env.BACKEND_URL` at runtime and returns a clear `503 BACKEND_NOT_CONFIGURED` if it is missing — it never falls back to a hard-coded address.
 - `vercel.json` sends `Cache-Control: no-store` for `/api/*` and basic security headers for the site.
 
@@ -372,24 +372,31 @@ Migrations are versioned and idempotent in `server/src/schema.js`. Upgrades add 
 ```
 rec_fee management/
 ├── api/                    Vercel serverless proxy (`/api/*` → BACKEND_URL)
-├── client/                 React + Vite + Tailwind frontend
+├── client/                 React + Vite + Tailwind frontend (with standalone `vercel.json`)
 │   ├── src/
 │   │   ├── components/     Layout, UI kit, modals, charts, search, fee-structure panel
 │   │   ├── context/        Auth and toast providers
 │   │   ├── lib/            API client, types, formatting, nav config
 │   │   └── pages/          Dashboard, students, classes, sessions, promotions, collection, reports, settings, admin
 │   └── dist/               Production build (generated)
+├── db/                     Database workspace (`@rec/db`)
+│   ├── src/
+│   │   ├── index.js        SQLite connection, WAL pragmas and `DB_PATH` resolution
+│   │   ├── schema.js       Versioned migrations
+│   │   ├── migrate.js      Migration runner
+│   │   ├── seed.js         Config-only initializer (no students, payments or fee amounts)
+│   │   └── backup.js       Database backup helper
+│   └── data/               Live SQLite database (`fee.db`) and backups
 ├── scripts/
 │   └── deploy-vercel.mjs   Env-only Vercel deploy helper (no secrets in code)
-├── server/                 Express + SQLite backend
+├── server/                 Express backend API (links to `db/`)
+│   ├── api/                Vercel serverless entrypoint (`index.js`)
 │   ├── src/
+│   │   ├── db.js           Re-exports `@rec/db` (`db/src/index.js`)
 │   │   ├── routes/         REST route modules (students, sessions, promotions, fees, reports, …)
 │   │   ├── services/       Fee engine, effective fees, sessions, promotions, payments, reports
 │   │   ├── export/         PDF, Excel, CSV document renderers
-│   │   ├── schema.js       Versioned migrations
-│   │   ├── seed.js         Config-only initializer (no students, payments or fee amounts)
-│   │   └── app.js          App wiring and static serving
-│   ├── data/backups/       Verified backup of the original database
+│   │   └── app.js          App wiring, CORS and static serving
 │   └── test/               33-scenario integration suite
 ├── vercel.json             Vercel build, rewrites, headers and function config
 ├── .vercelignore           Keeps the live DB, backups and `.env` out of the upload
@@ -405,12 +412,14 @@ rec_fee management/
 | --- | --- | --- |
 | `PORT` | `3001` | API / production UI port |
 | `HOST` | `0.0.0.0` | Bind address |
-| `DB_PATH` | `server/data/fee.db` | SQLite database file (use `:memory:` for ephemeral runs) |
+| `DB_PATH` | `db/data/fee.db` | SQLite database file (use `:memory:` for ephemeral runs) |
 | `NODE_ENV` | — | Set to `production` for CSP and origin checks |
 | `COOKIE_SECURE` | `false` | Set to `true` behind HTTPS |
+| `COOKIE_SAME_SITE` | `lax` | Set to `none` (with `COOKIE_SECURE=true`) for direct cross-origin cookies |
 | `LOG_REQUESTS` | — | Set to `1` to log API requests |
-| `APP_ORIGIN` | — | Exact allowed frontend origin for write requests (e.g. the Vercel site) |
+| `APP_ORIGIN` | — | Allowed frontend origin(s) for CORS and write checks (comma-separated) |
 | `BACKEND_URL` | — | Backend origin used by the Vercel `/api` proxy function |
+| `VITE_API_BASE_URL` | `/api` | Frontend API base URL (override if calling a separate backend domain directly) |
 
 ---
 

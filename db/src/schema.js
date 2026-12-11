@@ -1,4 +1,4 @@
-import { nowIso } from './util.js';
+const nowIso = () => new Date().toISOString();
 
 /**
  * Versioned, idempotent schema migrations.
