@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
-const API_BASE = import.meta.env.BACKEND_URL;
+// Keep API requests same-origin so the deployed frontend's /api rewrite
+// forwards them to the private backend. This URL is a route, not a secret.
+const API_BASE = '/api';
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
