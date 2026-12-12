@@ -65,15 +65,21 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cx(
-                        'group flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition',
+                        'group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition',
                         isActive
-                          ? 'bg-indigo-50 text-indigo-700'
+                          ? 'bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                       )
                     }
                   >
                     {({ isActive }) => (
                       <>
+                        {isActive ? (
+                          <span
+                            className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-indigo-600"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         <item.icon
                           className={cx(
                             'h-4 w-4 shrink-0 transition',
@@ -146,7 +152,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
               end={item.end}
               className={cx(
                 'flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition',
-                active ? 'text-indigo-600' : 'text-slate-500 active:bg-slate-100',
+                active ? 'bg-indigo-50 font-semibold text-indigo-700' : 'text-slate-500 active:bg-slate-100',
               )}
             >
               <item.icon className={cx('h-5 w-5', active ? 'text-indigo-600' : 'text-slate-400')} />
@@ -159,7 +165,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
           onClick={onMore}
           className={cx(
             'flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-medium transition',
-            moreActive ? 'text-indigo-600' : 'text-slate-500 active:bg-slate-100',
+            moreActive ? 'bg-indigo-50 font-semibold text-indigo-700' : 'text-slate-500 active:bg-slate-100',
           )}
           aria-label="More navigation"
         >
@@ -314,7 +320,7 @@ export default function Layout() {
             onClick={() => setMobileOpen(false)}
             role="presentation"
           />
-          <aside className="animate-slide-up absolute inset-y-0 left-0 w-[280px] border-r border-slate-200 bg-white shadow-2xl">
+          <aside className="animate-slide-up absolute inset-y-0 left-0 w-[86vw] max-w-[300px] border-r border-slate-200 bg-white shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}

@@ -124,7 +124,7 @@ export default function ClassWiseReportPage() {
             />
             <StatCard
               label="Outstanding"
-              value={<Money value={data.totals.outstandingPaisa} />}
+              value={<Money value={data.totals.outstandingPaisa} tone={data.totals.outstandingPaisa > 0 ? 'negative' : 'positive'} />}
               sub={`${data.totals.studentsWithOutstanding} students with dues`}
               icon={TrendingUp}
               tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'}
@@ -259,7 +259,7 @@ export default function ClassWiseReportPage() {
                                     <td className="td text-right">
                                       {student.outstandingPaisa > 0 ? (
                                         <span className="text-rose-600">
-                                          <Money value={student.outstandingPaisa} />
+                                          <Money value={student.outstandingPaisa} tone="negative" />
                                         </span>
                                       ) : (
                                         <span className="text-emerald-600">Clear</span>

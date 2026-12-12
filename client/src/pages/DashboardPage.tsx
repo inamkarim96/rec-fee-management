@@ -64,15 +64,15 @@ export default function DashboardPage() {
         title="Dashboard"
         subtitle={`Collections, outstanding balances and class performance for ${monthLabel(data.month)}.`}
         actions={
-          <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-            <div className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-              <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input
                 type="date"
                 value={date}
                 max={bootstrap?.today}
                 onChange={(event) => setDate(event.target.value)}
-                className="w-[130px] border-0 bg-transparent p-0 text-xs font-medium text-slate-700 outline-none"
+                className="w-full min-w-0 border-0 bg-transparent p-0 text-xs font-medium text-slate-700 outline-none"
                 aria-label="Dashboard date"
               />
             </div>
@@ -80,14 +80,14 @@ export default function DashboardPage() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-[150px] shrink-0 text-xs"
+              className="h-9 w-full text-xs sm:w-[150px]"
               aria-label="Dashboard month"
             />
             {(bootstrap?.sessions?.length ?? 0) > 0 ? (
               <Select
                 value={sessionId}
                 onChange={(event) => setSessionId(event.target.value)}
-                className="h-9 w-[170px] shrink-0 text-xs"
+                className="col-span-2 h-9 w-full text-xs sm:col-auto sm:w-[170px]"
                 aria-label="Filter by academic session"
               >
                 <option value="">All sessions</option>
@@ -99,8 +99,12 @@ export default function DashboardPage() {
               </Select>
             ) : null}
             {has('payments.create') ? (
-              <Link to="/collect" className="shrink-0">
-                <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
+              <Link to="/collect" className="col-span-2 sm:col-auto">
+                <Button
+                  variant="primary"
+                  className="w-full sm:w-auto"
+                  icon={<Wallet className="h-4 w-4" />}
+                >
                   Collect fees
                 </Button>
               </Link>
@@ -126,7 +130,7 @@ export default function DashboardPage() {
         />
         <StatCard
           label="Outstanding balance"
-          value={<Money value={k.outstandingPaisa} />}
+          value={<Money value={k.outstandingPaisa} tone={k.outstandingPaisa > 0 ? 'negative' : 'default'} />}
           sub={`Net of ${formatMoney(k.overpaidPaisa)} overpayment`}
           icon={AlertCircle}
           tone={k.outstandingPaisa > 0 ? 'rose' : 'emerald'}

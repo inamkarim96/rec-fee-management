@@ -230,30 +230,30 @@ export function statusTone(status: string | null | undefined): string {
     case 'enrolled':
     case 'graduate':
     case 'graduated':
-      return 'bg-emerald-50 text-emerald-700 ring-emerald-600/15';
+    case 'NO_DUES':
+    case 'completed':
+      return 'bg-emerald-50 text-emerald-700 ring-emerald-600/25';
     case 'PARTIAL':
     case 'corrected':
     case 'planned':
     case 'repeat':
     case 'repeated':
-      return 'bg-amber-50 text-amber-700 ring-amber-600/15';
+    case 'reverted':
+      return 'bg-amber-50 text-amber-700 ring-amber-600/25';
     case 'UNPAID':
     case 'reversed':
     case 'void':
     case 'withdraw':
     case 'withdrawn':
-      return 'bg-rose-50 text-rose-700 ring-rose-600/15';
+      return 'bg-rose-50 text-rose-700 ring-rose-600/25';
     case 'OVERPAID':
     case 'transferred':
-      return 'bg-sky-50 text-sky-700 ring-sky-600/15';
-    case 'NO_DUES':
+      return 'bg-sky-50 text-sky-700 ring-sky-600/25';
     case 'inactive':
     case 'closed':
-    case 'completed':
-    case 'reverted':
-      return 'bg-slate-100 text-slate-600 ring-slate-500/15';
+      return 'bg-slate-100 text-slate-600 ring-slate-500/20';
     default:
-      return 'bg-slate-100 text-slate-600 ring-slate-500/15';
+      return 'bg-slate-100 text-slate-600 ring-slate-500/20';
   }
 }
 

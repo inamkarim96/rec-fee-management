@@ -192,7 +192,7 @@ export default function FeeStructurePage() {
                           <td className="td text-right">
                             {row.outstandingPaisa > 0 ? (
                               <span className="text-rose-600">
-                                <Money value={row.outstandingPaisa} />
+                                <Money value={row.outstandingPaisa} tone="negative" />
                               </span>
                             ) : (
                               <span className="text-emerald-600">Clear</span>

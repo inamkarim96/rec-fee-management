@@ -253,11 +253,11 @@ export default function StudentsPage() {
                         </span>
                         {student.outstandingPaisa ? (
                           <span className="font-medium text-rose-600">
-                            Due <Money value={student.outstandingPaisa} />
+                            Due <Money value={student.outstandingPaisa} tone="negative" />
                           </span>
                         ) : student.overpaidPaisa ? (
                           <span className="font-medium text-emerald-600">
-                            +<Money value={student.overpaidPaisa} /> credit
+                            +<Money value={student.overpaidPaisa} tone="positive" /> credit
                           </span>
                         ) : (
                           <span className="text-emerald-600">Clear</span>
@@ -352,12 +352,15 @@ export default function StudentsPage() {
                       </td>
                       <td className="td text-right">
                         {student.outstandingPaisa ? (
-                          <span className="font-medium text-rose-600">
-                            <Money value={student.outstandingPaisa} />
-                          </span>
+                          <Money
+                            value={student.outstandingPaisa}
+                            tone="negative"
+                            className="font-medium"
+                          />
                         ) : student.overpaidPaisa ? (
-                          <span className="font-medium text-emerald-600">
-                            +<Money value={student.overpaidPaisa} />
+                          <span className="font-medium">
+                            <span className="text-emerald-600">+</span>
+                            <Money value={student.overpaidPaisa} tone="positive" />
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>

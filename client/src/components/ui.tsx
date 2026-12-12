@@ -147,7 +147,7 @@ export function Panel({
             <h2 className="section-title">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
           </div>
-          {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+          {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
         </div>
       ) : null}
       <div className={cx(!noPadding && 'p-4 sm:p-6', bodyClassName)}>{children}</div>
@@ -213,7 +213,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
         tones[tone],
         className,
       )}
@@ -227,7 +227,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
         statusTone(status),
       )}
     >
@@ -502,14 +502,14 @@ export function ConfirmDialog({
 /* Data display                                                               */
 /* -------------------------------------------------------------------------- */
 
-const statTones: Record<string, { wrap: string; icon: string }> = {
-  indigo: { wrap: 'bg-indigo-50', icon: 'text-indigo-600' },
-  emerald: { wrap: 'bg-emerald-50', icon: 'text-emerald-600' },
-  amber: { wrap: 'bg-amber-50', icon: 'text-amber-600' },
-  rose: { wrap: 'bg-rose-50', icon: 'text-rose-600' },
-  sky: { wrap: 'bg-sky-50', icon: 'text-sky-600' },
-  violet: { wrap: 'bg-violet-50', icon: 'text-violet-600' },
-  slate: { wrap: 'bg-slate-100', icon: 'text-slate-600' },
+const statTones: Record<string, { wrap: string; icon: string; accent: string }> = {
+  indigo: { wrap: 'bg-indigo-50 ring-1 ring-inset ring-indigo-100', icon: 'text-indigo-600', accent: 'bg-indigo-500' },
+  emerald: { wrap: 'bg-emerald-50 ring-1 ring-inset ring-emerald-100', icon: 'text-emerald-600', accent: 'bg-emerald-500' },
+  amber: { wrap: 'bg-amber-50 ring-1 ring-inset ring-amber-100', icon: 'text-amber-600', accent: 'bg-amber-500' },
+  rose: { wrap: 'bg-rose-50 ring-1 ring-inset ring-rose-100', icon: 'text-rose-600', accent: 'bg-rose-500' },
+  sky: { wrap: 'bg-sky-50 ring-1 ring-inset ring-sky-100', icon: 'text-sky-600', accent: 'bg-sky-500' },
+  violet: { wrap: 'bg-violet-50 ring-1 ring-inset ring-violet-100', icon: 'text-violet-600', accent: 'bg-violet-500' },
+  slate: { wrap: 'bg-slate-100 ring-1 ring-inset ring-slate-200', icon: 'text-slate-600', accent: 'bg-slate-400' },
 };
 
 export function StatCard({
@@ -534,19 +534,26 @@ export function StatCard({
     <div
       onClick={onClick}
       className={cx(
-        'card group p-3.5 sm:p-5',
-        onClick && 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md',
+        'card group relative overflow-hidden p-3.5 sm:p-5',
+        onClick &&
+          'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md hover:ring-1 hover:ring-indigo-200',
         className,
       )}
     >
+      <span className={cx('absolute inset-x-0 top-0 h-1', colors.accent)} aria-hidden="true" />
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
           <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 sm:text-[12px]">{label}</p>
-          <div className="mt-1.5 truncate text-xl font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:mt-2 sm:text-[26px]">
+          <div className="mt-1.5 min-w-0 break-words text-[15px] font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:mt-2 sm:text-[22px] xl:text-[26px]">
             {value}
           </div>
         </div>
-        <div className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10', colors.wrap)}>
+        <div
+          className={cx(
+            'hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:flex sm:h-10 sm:w-10',
+            colors.wrap,
+          )}
+        >
           <Icon className={cx('h-4.5 w-4.5 sm:h-5 sm:w-5', colors.icon)} />
         </div>
       </div>
@@ -641,8 +648,8 @@ export function Tabs<T extends string>({
           className={cx(
             'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition',
             value === item.key
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-500 hover:text-slate-800',
+              ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
+              : 'text-slate-500 hover:bg-white/60 hover:text-slate-800',
           )}
         >
           {item.label}
@@ -650,7 +657,7 @@ export function Tabs<T extends string>({
             <span
               className={cx(
                 'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                value === item.key ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-500',
+                value === item.key ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-500',
               )}
             >
               {item.count}
@@ -815,17 +822,30 @@ export function Money({
   value,
   className,
   muted = false,
+  tone = 'default',
 }: {
   value: number;
   className?: string;
   muted?: boolean;
+  tone?: 'default' | 'positive' | 'negative' | 'sky' | 'indigo';
 }) {
+  const toneClass = muted
+    ? 'text-slate-500'
+    : tone === 'positive'
+      ? 'text-emerald-700'
+      : tone === 'negative'
+        ? 'text-rose-600'
+        : tone === 'sky'
+          ? 'text-sky-700'
+          : tone === 'indigo'
+            ? 'text-indigo-700'
+            : 'text-slate-900';
   const formatted = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format((value ?? 0) / 100);
   return (
-    <span className={cx('tabular-nums', muted ? 'text-slate-500' : 'text-slate-900', className)}>
+    <span className={cx('tabular-nums', toneClass, className)}>
       <span className="mr-0.5 text-[0.85em] font-normal text-slate-400">Rs</span>
       {formatted}
     </span>

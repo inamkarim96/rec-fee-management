@@ -166,7 +166,7 @@ export default function SessionsPage() {
             />
             <StatCard
               label="Session outstanding"
-              value={<Money value={current?.outstandingPaisa ?? 0} />}
+              value={<Money value={current?.outstandingPaisa ?? 0} tone={(current?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'} />}
               sub={<Money value={current?.collectedPaisa ?? 0} />}
               icon={Wallet}
               tone={(current?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'}
@@ -311,7 +311,7 @@ export default function SessionsPage() {
                         <td className="td text-right font-medium"><Money value={row.collectedPaisa ?? 0} /></td>
                         <td className="td text-right">
                           {(row.outstandingPaisa ?? 0) > 0 ? (
-                            <span className="text-rose-600"><Money value={row.outstandingPaisa ?? 0} /></span>
+                            <span className="text-rose-600"><Money value={row.outstandingPaisa ?? 0} tone="negative" /></span>
                           ) : (
                             <span className="text-emerald-600">Clear</span>
                           )}

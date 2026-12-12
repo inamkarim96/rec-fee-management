@@ -122,7 +122,7 @@ export default function MonthlyReportPage() {
             />
             <StatCard
               label="Outstanding (as of month end)"
-              value={<Money value={data.summary.totalOutstandingPaisa} />}
+              value={<Money value={data.summary.totalOutstandingPaisa} tone={data.summary.totalOutstandingPaisa > 0 ? 'negative' : 'positive'} />}
               sub={`${data.summary.studentsNoPayment} students with no payment`}
               icon={TrendingUp}
               tone={data.summary.totalOutstandingPaisa > 0 ? 'rose' : 'emerald'}
@@ -176,7 +176,7 @@ export default function MonthlyReportPage() {
                         <td className="td text-right">
                           {row.outstandingPaisa > 0 ? (
                             <span className="text-rose-600">
-                              <Money value={row.outstandingPaisa} />
+                              <Money value={row.outstandingPaisa} tone="negative" />
                             </span>
                           ) : (
                             <span className="text-emerald-600">Clear</span>

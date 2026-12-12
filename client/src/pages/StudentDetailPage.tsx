@@ -173,7 +173,7 @@ export default function StudentDetailPage() {
         <StatCard label="Total paid" value={<Money value={financials.paidPaisa} />} sub={`${data.paymentTotal} payment records`} icon={Wallet} tone="emerald" />
         <StatCard
           label={financials.overpaidPaisa > 0 ? 'Overpaid' : 'Outstanding'}
-          value={<Money value={financials.overpaidPaisa > 0 ? financials.overpaidPaisa : financials.outstandingPaisa} />}
+          value={<Money value={financials.overpaidPaisa > 0 ? financials.overpaidPaisa : financials.outstandingPaisa} tone={financials.overpaidPaisa > 0 ? 'sky' : financials.outstandingPaisa > 0 ? 'negative' : 'positive'} />}
           sub={financials.overpaidPaisa > 0 ? 'Credit balance' : `Collection rate ${rate.toFixed(0)}%`}
           icon={CircleDollarSign}
           tone={financials.overpaidPaisa > 0 ? 'sky' : financials.outstandingPaisa > 0 ? 'rose' : 'emerald'}

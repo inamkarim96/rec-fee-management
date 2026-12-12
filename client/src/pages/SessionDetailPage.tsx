@@ -191,7 +191,7 @@ export default function SessionDetailPage() {
                           <td className="td text-right font-medium"><Money value={month.collectedPaisa} /></td>
                           <td className="td text-right">
                             {month.outstandingPaisa > 0 ? (
-                              <span className="text-rose-600"><Money value={month.outstandingPaisa} /></span>
+                              <span className="text-rose-600"><Money value={month.outstandingPaisa} tone="negative" /></span>
                             ) : (
                               <span className="text-emerald-600">Clear</span>
                             )}
@@ -246,7 +246,7 @@ export default function SessionDetailPage() {
                         <td className="td text-right font-medium"><Money value={row.collectedPaisa} /></td>
                         <td className="td text-right">
                           {row.outstandingPaisa > 0 ? (
-                            <span className="text-rose-600"><Money value={row.outstandingPaisa} /></span>
+                            <span className="text-rose-600"><Money value={row.outstandingPaisa} tone="negative" /></span>
                           ) : (
                             <span className="text-emerald-600">Clear</span>
                           )}

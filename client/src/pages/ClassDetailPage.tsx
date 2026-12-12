@@ -95,7 +95,7 @@ export default function ClassDetailPage() {
         <StatCard label="Active students" value={card?.totalStudents ?? data.students.length} sub={`${data.students.filter((s) => s.status === 'active').length} active now`} icon={Users} tone="sky" />
         <StatCard label="Month expected" value={<Money value={card?.monthExpectedPaisa ?? 0} />} sub={monthLabel(data.month)} icon={GraduationCap} tone="indigo" />
         <StatCard label="Month collected" value={<Money value={card?.monthCollectionPaisa ?? 0} />} sub={`${card?.monthTransactions ?? 0} transactions`} icon={TrendingUp} tone="emerald" />
-        <StatCard label="Outstanding" value={<Money value={card?.outstandingPaisa ?? 0} />} sub="Lifetime balance" icon={Wallet} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'} />
+        <StatCard label="Outstanding" value={<Money value={card?.outstandingPaisa ?? 0} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'} />} sub="Lifetime balance" icon={Wallet} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'} />
       </div>
 
       <Panel title="Month progress" subtitle={`${monthLabel(data.month)} collection against expected fees`}>
@@ -110,17 +110,17 @@ export default function ClassDetailPage() {
               {formatMoney(card?.monthCollectionPaisa ?? 0)} collected of {formatMoney(card?.monthExpectedPaisa ?? 0)} expected
             </p>
           </div>
-          <div className="grid grid-cols-3 gap-3 text-center sm:w-[360px]">
-            <div className="rounded-xl bg-emerald-50 p-3">
-              <p className="text-lg font-semibold text-emerald-700">{card?.studentsPaid ?? 0}</p>
+          <div className="grid grid-cols-3 gap-2 text-center sm:w-[340px] sm:gap-3">
+            <div className="rounded-xl bg-emerald-50 p-2.5 sm:p-3">
+              <p className="text-base font-semibold text-emerald-700 sm:text-lg">{card?.studentsPaid ?? 0}</p>
               <p className="text-[10px] font-medium uppercase tracking-wide text-emerald-600">Paid</p>
             </div>
-            <div className="rounded-xl bg-amber-50 p-3">
-              <p className="text-lg font-semibold text-amber-700">{card?.studentsPartial ?? 0}</p>
+            <div className="rounded-xl bg-amber-50 p-2.5 sm:p-3">
+              <p className="text-base font-semibold text-amber-700 sm:text-lg">{card?.studentsPartial ?? 0}</p>
               <p className="text-[10px] font-medium uppercase tracking-wide text-amber-600">Partial</p>
             </div>
-            <div className="rounded-xl bg-rose-50 p-3">
-              <p className="text-lg font-semibold text-rose-700">{card?.studentsPending ?? 0}</p>
+            <div className="rounded-xl bg-rose-50 p-2.5 sm:p-3">
+              <p className="text-base font-semibold text-rose-700 sm:text-lg">{card?.studentsPending ?? 0}</p>
               <p className="text-[10px] font-medium uppercase tracking-wide text-rose-600">Pending</p>
             </div>
           </div>
@@ -178,7 +178,7 @@ export default function ClassDetailPage() {
                     <td className="td text-right">
                       {student.outstandingPaisa > 0 ? (
                         <span className="font-medium text-rose-600">
-                          <Money value={student.outstandingPaisa} />
+                          <Money value={student.outstandingPaisa} tone="negative" />
                         </span>
                       ) : (
                         <span className="text-emerald-600">Clear</span>
