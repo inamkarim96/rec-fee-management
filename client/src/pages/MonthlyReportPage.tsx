@@ -142,7 +142,57 @@ export default function MonthlyReportPage() {
             action={<Badge tone="indigo">{data.classSummary.length} classes</Badge>}
             noPadding
           >
-            <div className="table-wrap">
+            <div className="divide-y divide-slate-100 md:hidden">
+              {data.classSummary.map((row) => {
+                const rate = row.expectedPaisa ? (row.collectionPaisa / row.expectedPaisa) * 100 : 0;
+                return (
+                  <div key={row.classId} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900">{row.className}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {row.totalStudents} students · {row.studentsPaid} paid · {row.studentsPartial} partial ·{' '}
+                          {row.studentsNoPayment} unpaid
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-xs font-semibold text-slate-600">{percent(rate, 0)}</span>
+                    </div>
+                    <ProgressBar
+                      value={rate}
+                      tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
+                      className="mt-2"
+                    />
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <p className="text-slate-400">Expected</p>
+                        <p className="font-medium text-slate-700">
+                          <Money value={row.expectedPaisa} muted />
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Collected</p>
+                        <p className="font-medium text-slate-900">
+                          <Money value={row.collectionPaisa} />
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-slate-400">Outstanding</p>
+                        <p className={row.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                          {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between gap-3 bg-slate-50 px-4 py-3 text-xs">
+                <span className="font-semibold uppercase tracking-wide text-slate-500">
+                  Total · {data.summary.totalStudents} students
+                </span>
+                <Money value={data.summary.totalCollectionPaisa} className="text-sm font-semibold" />
+              </div>
+            </div>
+            <div className="table-wrap hidden md:block">
               <table className="w-full">
                 <thead className="thead">
                   <tr>
@@ -234,7 +284,84 @@ export default function MonthlyReportPage() {
                 description="Try a different class or clear the search."
               />
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="divide-y divide-slate-100 md:hidden">
+                {data.rows.map((row) => {
+                  const open = expanded.has(row.studentId);
+                  return (
+                    <div key={row.studentId} className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggle(row.studentId)}
+                        className="flex w-full items-start justify-between gap-2 text-left"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900">{row.studentName}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {row.registrationNo} · {row.className}
+                          </p>
+                        </div>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <StatusBadge status={row.status} />
+                          {open ? (
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          )}
+                        </span>
+                      </button>
+                      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                        <div>
+                          <p className="text-slate-400">Expected</p>
+                          <p className="font-medium text-slate-700">
+                            <Money value={row.monthExpectedPaisa} muted />
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-slate-400">Paid</p>
+                          <p className="font-medium text-slate-900">
+                            <Money value={row.monthPaidPaisa} />
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-slate-400">Month due</p>
+                          <p className={row.monthOutstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                            {row.monthOutstandingPaisa > 0 ? <Money value={row.monthOutstandingPaisa} /> : 'Clear'}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Overall outstanding</span>
+                        <Money value={row.outstandingPaisa} muted />
+                      </p>
+                      {open ? (
+                        <div className="mt-2 rounded-lg bg-slate-50 p-2.5">
+                          {row.paymentDates.length === 0 ? (
+                            <p className="text-xs text-slate-400">No payments recorded this month.</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {row.paymentDates.map((payment) => (
+                                <div
+                                  key={`${payment.transactionNo}-${payment.date}`}
+                                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                                >
+                                  <span className="font-medium text-slate-700">{formatMoney(payment.amountPaisa)}</span>
+                                  <span className="text-slate-400">{formatDate(payment.date)}</span>
+                                  <Badge tone="slate">{payment.methodLabel}</Badge>
+                                  <span className="ml-auto font-mono text-[10px] text-slate-400">
+                                    {payment.receiptNo ?? payment.transactionNo}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="table-wrap hidden md:block">
                 <table className="w-full">
                   <thead className="thead">
                     <tr>
@@ -324,6 +451,7 @@ export default function MonthlyReportPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Panel>
 

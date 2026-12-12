@@ -215,7 +215,51 @@ export default function DailyReportPage() {
                 description="Try another date or clear the filters."
               />
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="divide-y divide-slate-100 md:hidden">
+                {data.rows.map((row) => (
+                  <div key={row.paymentId} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900">{row.studentName}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {row.registrationNo} · {row.className}
+                        </p>
+                      </div>
+                      <Money value={row.amountPaisa} className="shrink-0 text-sm font-semibold" />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                      <span className="font-mono">{row.transactionNo}</span>
+                      <span className="text-slate-300">·</span>
+                      <span>{paymentMethodLabel(row.method)}</span>
+                      {row.reference ? (
+                        <>
+                          <span className="text-slate-300">·</span>
+                          <span>{row.reference}</span>
+                        </>
+                      ) : null}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      {row.receiptNo ? (
+                        <Link
+                          to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
+                          className="link font-mono text-xs"
+                        >
+                          {row.receiptNo}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">No receipt</span>
+                      )}
+                      <span className="truncate text-slate-400">{row.enteredByName}</span>
+                    </div>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between bg-slate-50 px-4 py-3">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Grand total</span>
+                  <Money value={data.grandTotalPaisa} className="text-sm font-semibold" />
+                </div>
+              </div>
+              <div className="table-wrap hidden md:block">
                 <table className="w-full">
                   <thead className="thead">
                     <tr>
@@ -273,6 +317,7 @@ export default function DailyReportPage() {
                   </tfoot>
                 </table>
               </div>
+              </>
             )}
           </Panel>
 

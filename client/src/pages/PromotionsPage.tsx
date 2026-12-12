@@ -339,7 +339,92 @@ export default function PromotionsPage() {
                   {applyError}
                 </div>
               ) : null}
-              <div className="table-wrap">
+              <div className="divide-y divide-slate-100 md:hidden">
+                {rows.map((row) => {
+                  const state = rowState[row.studentId] ?? initialRowState(row);
+                  const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
+                  return (
+                    <div
+                      key={row.studentId}
+                      className={ineligible ? 'px-4 py-3 opacity-60' : 'px-4 py-3'}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
+                          checked={state.selected}
+                          disabled={ineligible}
+                          onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
+                          aria-label={`Select ${row.studentName}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-medium text-slate-900">{row.studentName}</p>
+                            <Badge tone="slate">{row.fromClassName}</Badge>
+                            {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            {row.registrationNo} · {row.fatherName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <label className="block">
+                          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            Decision
+                          </span>
+                          <Select
+                            value={state.decision}
+                            disabled={ineligible}
+                            onChange={(event) =>
+                              setRow(row.studentId, { decision: event.target.value as Decision })
+                            }
+                            className="h-10 text-sm"
+                          >
+                            {DECISION_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            New class
+                          </span>
+                          {state.decision === 'promote' ? (
+                            <Select
+                              value={state.toClassId}
+                              disabled={ineligible}
+                              onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
+                              className="h-10 text-sm"
+                            >
+                              <option value="">Auto</option>
+                              {classes.map((klass) => (
+                                <option key={klass.id} value={klass.id}>
+                                  {klass.name}
+                                </option>
+                              ))}
+                            </Select>
+                          ) : (
+                            <p className="flex h-10 items-center text-xs text-slate-500">
+                              {state.decision === 'repeat' ? `Repeat ${row.fromClassName}` : '—'}
+                            </p>
+                          )}
+                        </label>
+                      </div>
+
+                      {row.warning ? (
+                        <p className="mt-2 flex items-start gap-1 text-xs text-amber-700">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {row.warning}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="table-wrap hidden md:block">
                 <table className="w-full">
                   <thead className="thead">
                     <tr>
@@ -466,7 +551,47 @@ export default function PromotionsPage() {
               description="Applied promotions will appear here with a full audit trail."
             />
           ) : (
-            <div className="table-wrap">
+            <>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {batches.data?.rows.map((batch) => (
+                <div key={batch.id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900">Batch #{batch.id}</p>
+                      {batch.notes ? <p className="text-[11px] text-slate-400">{batch.notes}</p> : null}
+                    </div>
+                    <StatusBadge status={batch.status} />
+                  </div>
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-slate-600">
+                    {batch.fromSessionName}
+                    <ArrowRight className="h-3 w-3 text-slate-400" />
+                    {batch.toSessionName}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
+                    {batch.appliedByName ? ` · by ${batch.appliedByName}` : ''}
+                  </p>
+                  {batch.revertedAt ? (
+                    <p className="text-[11px] text-slate-400">Reverted {formatDateTime(batch.revertedAt)}</p>
+                  ) : null}
+                  {canManage && batch.status === 'applied' ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="mt-2"
+                      icon={<RotateCcw className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setReverting(batch);
+                        setRevertReason('');
+                      }}
+                    >
+                      Revert
+                    </Button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden md:block">
               <table className="w-full">
                 <thead className="thead">
                   <tr>
@@ -525,6 +650,7 @@ export default function PromotionsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
       )}

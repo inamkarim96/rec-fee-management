@@ -385,7 +385,27 @@ function SessionsTab() {
             }
           />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {rows.map((row) => (
+              <div key={row.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-medium text-slate-900">{row.name}</p>
+                      {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {formatDate(row.startDate)} → {formatDate(row.endDate)}
+                    </p>
+                  </div>
+                  <StatusBadge status={row.status} />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">{row.enrolledStudents ?? 0} students enrolled</p>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -412,6 +432,7 @@ function SessionsTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
     </div>
@@ -459,7 +480,33 @@ function ClassesTab() {
             }
           />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {rows.map((row) => {
+              const next = rows.find((c) => c.id === row.nextClassId) ?? null;
+              return (
+                <div key={row.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-medium text-slate-900">{row.name}</p>
+                      {row.code ? <span className="font-mono text-[11px] text-slate-400">{row.code}</span> : null}
+                      {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Promotes to{' '}
+                      {next ? next.name : row.isFinal ? 'Graduation' : 'Auto (next by order)'}
+                      {' · '}Order {row.sortOrder}
+                    </p>
+                    <div className="mt-1.5">
+                      <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>
+                    </div>
+                  </div>
+                  <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
+                </div>
+              );
+            })}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -497,6 +544,7 @@ function ClassesTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 
@@ -660,7 +708,39 @@ function PromotionTab() {
         {rows.length === 0 ? (
           <EmptyState icon={GraduationCap} title="No classes configured" description="Add classes and next-class mapping first." />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {rows.map((row) => {
+              const explicit = rows.find((c) => c.id === row.nextClassId) ?? null;
+              const auto = rows.find(
+                (c) => c.sortOrder > row.sortOrder || (c.sortOrder === row.sortOrder && c.id > row.id),
+              );
+              const next = explicit ?? (row.isFinal ? null : auto ?? null);
+              return (
+                <div key={row.id} className="px-4 py-3">
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="font-medium text-slate-900">{row.name}</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                    {row.isFinal ? (
+                      <Badge tone="violet">Graduation</Badge>
+                    ) : next ? (
+                      <span className="font-medium text-slate-700">{next.name}</span>
+                    ) : (
+                      <span className="text-slate-400">No further class</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {row.isFinal
+                      ? 'Final class — mark eligible for graduation'
+                      : explicit
+                        ? 'Explicit next class'
+                        : 'Automatic next by order'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -703,6 +783,7 @@ function PromotionTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 
@@ -804,7 +885,30 @@ function GenerationTab() {
         ) : (runs.data?.rows.length ?? 0) === 0 ? (
           <EmptyState icon={CircleDollarSign} title="No generation runs yet" description="Generate a month to see its history here." />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {runs.data?.rows.map((run) => (
+              <div key={run.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{monthLabel(run.period)}</p>
+                    <p className="text-[11px] text-slate-500">{run.sessionName ?? 'No session'}</p>
+                  </div>
+                  <Money value={run.totalPaisa} className="text-sm font-semibold" />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                  <span>{run.students} students</span>
+                  <span className="text-slate-300">·</span>
+                  <span>{run.obligations} obligations</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {formatDateTime(run.createdAt)}
+                  {run.generatedByName ? ` · by ${run.generatedByName}` : ''}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -833,6 +937,7 @@ function GenerationTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
     </div>

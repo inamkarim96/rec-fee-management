@@ -126,7 +126,39 @@ export default function AuditLogsPage() {
           <EmptyState icon={ScrollText} title="No audit entries found" description="Try adjusting the filters." />
         ) : (
           <>
-            <div className="table-wrap">
+            <div className="divide-y divide-slate-100 md:hidden">
+              {data.rows.map((row) => (
+                <div key={row.id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Badge tone={actionTone(row.action)}>{actionLabel(row.action)}</Badge>
+                      <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(row.createdAt)}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Search className="h-3.5 w-3.5" />}
+                      onClick={() => setSelected(row)}
+                    >
+                      View
+                    </Button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    <span className="font-medium text-slate-700">{row.userName}</span>
+                    <span className="text-slate-300">·</span>
+                    <span>
+                      {row.entityType}
+                      {row.entityId ? ` #${row.entityId}` : ''}
+                    </span>
+                  </div>
+                  {row.reason ? (
+                    <p className="mt-1.5 line-clamp-2 text-xs text-slate-500">{row.reason}</p>
+                  ) : null}
+                  <p className="mt-1 font-mono text-[10px] text-slate-400">{row.action}</p>
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden md:block">
               <table className="w-full">
                 <thead className="thead">
                   <tr>

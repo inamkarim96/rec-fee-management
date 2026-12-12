@@ -164,7 +164,56 @@ export default function SessionDetailPage() {
             {data.months.length === 0 ? (
               <EmptyState title="No monthly records" description="No fee obligations have been generated for this session yet." />
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="divide-y divide-slate-100 md:hidden">
+                {data.months.map((month) => {
+                  const rate = month.expectedPaisa
+                    ? (month.collectedPaisa / month.expectedPaisa) * 100
+                    : 0;
+                  return (
+                    <div key={month.period} className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-slate-900">{month.monthLabel}</p>
+                        <span className="text-xs font-semibold text-slate-600">{percent(rate)}</span>
+                      </div>
+                      <ProgressBar
+                        value={rate}
+                        tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'}
+                        className="mt-2"
+                      />
+                      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                        <div>
+                          <p className="text-slate-400">Expected</p>
+                          <p className="font-medium text-slate-700">
+                            <Money value={month.expectedPaisa} muted />
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-slate-400">Collected</p>
+                          <p className="font-medium text-slate-900">
+                            <Money value={month.collectedPaisa} />
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-slate-400">Outstanding</p>
+                          <p className={month.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                            {month.outstandingPaisa > 0 ? <Money value={month.outstandingPaisa} /> : 'Clear'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                        <span>Tuition <Money value={month.tuitionPaisa} muted /></span>
+                        <span>Transport <Money value={month.transportPaisa} muted /></span>
+                        <span>Other <Money value={month.otherPaisa} muted /></span>
+                        {month.discountPaisa > 0 ? (
+                          <span>Discount <Money value={month.discountPaisa} muted /></span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="table-wrap hidden md:block">
                 <table className="w-full">
                   <thead className="thead">
                     <tr>
@@ -212,6 +261,7 @@ export default function SessionDetailPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Panel>
 
@@ -223,7 +273,50 @@ export default function SessionDetailPage() {
             {classesWithStudents.length === 0 ? (
               <EmptyState title="No class enrolments" description="Students will appear here once they are enrolled in this session." />
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="divide-y divide-slate-100 md:hidden">
+                {classesWithStudents.map((row) => (
+                  <div key={row.classId} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900">{row.className}</p>
+                        <p className="text-[11px] text-slate-400">{row.students} students</p>
+                      </div>
+                      <Link
+                        to={`/classes/${row.classId}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                      >
+                        Open <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <p className="text-slate-400">Expected</p>
+                        <p className="font-medium text-slate-700">
+                          <Money value={row.expectedPaisa} muted />
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Collected</p>
+                        <p className="font-medium text-slate-900">
+                          <Money value={row.collectedPaisa} />
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-slate-400">Outstanding</p>
+                        <p className={row.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                          {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                      <span>Transport <Money value={row.transportPaisa} muted /></span>
+                      {row.discountPaisa > 0 ? <span>Discount <Money value={row.discountPaisa} muted /></span> : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="table-wrap hidden md:block">
                 <table className="w-full">
                   <thead className="thead">
                     <tr>
@@ -266,6 +359,7 @@ export default function SessionDetailPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Panel>
         </div>
@@ -298,7 +392,45 @@ export default function SessionDetailPage() {
               description="Enrol students into this session or run a promotion to populate it."
             />
           ) : (
-            <div className="table-wrap">
+            <>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {rows.map((row) => (
+                <div key={`${row.studentId}-${row.classId}`} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        to={`/students/${row.studentId}`}
+                        className="font-medium text-slate-900 hover:text-indigo-700"
+                      >
+                        {row.name}
+                      </Link>
+                      <p className="text-[11px] text-slate-400">
+                        {row.registrationNo} · s/o {row.fatherName}
+                      </p>
+                    </div>
+                    <StatusBadge status={row.outcome ?? row.enrollmentStatus} />
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                    <span className="font-medium text-slate-700">{row.className}</span>
+                    <span className="text-slate-300">·</span>
+                    <span>Enrolled {formatDate(row.enrolledOn)}</span>
+                    {row.completedOn ? (
+                      <>
+                        <span className="text-slate-300">·</span>
+                        <span>Completed {formatDate(row.completedOn)}</span>
+                      </>
+                    ) : null}
+                  </div>
+                  <Link
+                    to={`/students/${row.studentId}`}
+                    className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                  >
+                    View student <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden md:block">
               <table className="w-full">
                 <thead className="thead">
                   <tr>
@@ -345,6 +477,7 @@ export default function SessionDetailPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
       )}

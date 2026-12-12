@@ -134,7 +134,52 @@ export default function UsersPage() {
               <EmptyState icon={UserRound} title="No users found" description="Add a user to give someone access." />
             ) : (
               <>
-                <div className="table-wrap">
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {users.data.rows.map((row) => (
+                    <div key={row.id} className="px-4 py-3">
+                      <div className="flex items-start gap-3">
+                        <Avatar name={row.fullName} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-medium text-slate-900">{row.fullName}</p>
+                            {row.id === user?.id ? <Badge tone="indigo">You</Badge> : null}
+                          </div>
+                          <p className="text-[11px] text-slate-400">@{row.username}</p>
+                        </div>
+                        <StatusBadge
+                          status={row.active ? 'active' : 'inactive'}
+                          label={row.active ? 'Active' : 'Inactive'}
+                        />
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
+                            {row.roleLabel}
+                          </Badge>
+                          <span className="text-[11px] text-slate-400">
+                            {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never signed in'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <IconButton
+                            label="Edit user"
+                            icon={Pencil}
+                            variant="secondary"
+                            onClick={() => {
+                              setEditing(row);
+                              setFormOpen(true);
+                            }}
+                          />
+                          <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
+                          {row.id !== user?.id && row.active ? (
+                            <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="table-wrap hidden md:block">
                   <table className="w-full">
                     <thead className="thead">
                       <tr>

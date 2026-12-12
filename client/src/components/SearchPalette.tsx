@@ -129,13 +129,14 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
 
   return createPortal(
     <div
-      className="animate-fade-in fixed inset-0 z-[110] bg-slate-950/45 p-4 backdrop-blur-[3px] sm:p-6"
+      className="animate-fade-in fixed inset-0 z-[110] flex items-end justify-center bg-slate-950/45 backdrop-blur-[3px] sm:items-start sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
       role="presentation"
     >
-      <div className="animate-slide-up mx-auto mt-[6vh] w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_30px_90px_-20px_rgba(15,23,42,0.5)]">
+      <div className="animate-slide-up w-full max-w-xl overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-[0_30px_90px_-20px_rgba(15,23,42,0.5)] sm:mt-[6vh] sm:rounded-2xl">
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
         <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
           <Search className="h-4.5 w-4.5 shrink-0 text-slate-400" />
           <input
@@ -156,7 +157,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2">
+        <div className="max-h-[55dvh] overflow-y-auto p-2 sm:max-h-[60vh]">
           {term.length < 2 ? (
             <div className="px-4 py-10 text-center">
               <p className="text-sm font-medium text-slate-600">Search across the whole system</p>
@@ -178,7 +179,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
                   onMouseEnter={() => setActive(index)}
                   onClick={() => go(item)}
                   className={cx(
-                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition',
+                    'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition sm:py-2.5',
                     index === active ? 'bg-slate-100' : 'hover:bg-slate-50',
                   )}
                 >
@@ -203,8 +204,8 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] text-slate-400">
-          <span className="flex items-center gap-3">
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[11px] text-slate-400 sm:pb-2">
+          <span className="hidden items-center gap-3 sm:flex">
             <span>
               <span className="kbd">↑</span> <span className="kbd">↓</span> navigate
             </span>
@@ -215,7 +216,10 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
               <span className="kbd">Esc</span> close
             </span>
           </span>
-          <span>{items.length ? `${items.length} result${items.length === 1 ? '' : 's'}` : ''}</span>
+          <span className="sm:hidden">
+            {items.length ? `Tap a result to open · ${items.length} found` : 'Type to search'}
+          </span>
+          <span className="hidden sm:inline">{items.length ? `${items.length} result${items.length === 1 ? '' : 's'}` : ''}</span>
         </div>
       </div>
     </div>,

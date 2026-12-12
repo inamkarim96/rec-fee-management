@@ -261,7 +261,37 @@ export default function StudentDetailPage() {
               description="Fees appear here once a fee structure is configured and the student has an active class."
             />
           ) : (
-            <div className="table-wrap max-h-[420px] overflow-y-auto">
+            <>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {[...data.obligations].reverse().map((item) => (
+                <div
+                  key={`${item.period}-${item.classId}`}
+                  className={item.period === data.currentPeriod ? 'bg-indigo-50/40 px-4 py-3' : 'px-4 py-3'}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
+                        {item.period === data.currentPeriod ? <Badge tone="indigo">Current</Badge> : null}
+                      </div>
+                      <p className="text-[11px] text-slate-400">{item.className}</p>
+                    </div>
+                    <div className="text-right">
+                      <Money value={item.amountPaisa} className="text-sm font-semibold" />
+                      <p className="text-[11px] text-slate-400">
+                        {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {item.detail?.classDays
+                      ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
+                      : item.detail?.source ?? '—'}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden max-h-[420px] overflow-y-auto md:block">
               <table className="w-full">
                 <thead className="thead sticky top-0">
                   <tr>
@@ -307,6 +337,7 @@ export default function StudentDetailPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
       </div>
@@ -352,7 +383,57 @@ export default function StudentDetailPage() {
           />
         ) : (
           <>
-            <div className="table-wrap">
+            <div className="divide-y divide-slate-100 md:hidden">
+              {ledger.data.rows.map((payment) => (
+                <div key={payment.id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelected(payment)}
+                        className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+                      >
+                        {payment.transactionNo}
+                      </button>
+                      <p className="text-[11px] text-slate-400">
+                        {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)}
+                      </p>
+                      {payment.replacementTransactionNo ? (
+                        <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Money value={payment.amountPaisa} className="text-sm font-semibold" />
+                      <StatusBadge status={payment.status} />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      {payment.receiptId ? (
+                        <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
+                          {payment.receiptNo}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">No receipt</span>
+                      )}
+                      <span className="text-slate-400">· {payment.enteredByName}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button size="sm" variant="secondary" onClick={() => setSelected(payment)}>
+                        Details
+                      </Button>
+                      {payment.status === 'posted' && has('payments.reverse') ? (
+                        <IconButton label="Reverse payment" icon={RotateCcw} variant="danger" onClick={() => setReversing(payment)} />
+                      ) : null}
+                      {payment.status === 'posted' && has('payments.correct') ? (
+                        <IconButton label="Correct payment" icon={ArrowLeftRight} variant="secondary" onClick={() => setCorrecting(payment)} />
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden md:block">
               <table className="w-full">
                 <thead className="thead">
                   <tr>

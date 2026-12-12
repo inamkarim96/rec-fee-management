@@ -43,7 +43,7 @@ export default function ExportButtons({
   const size = compact ? 'sm' : 'md';
 
   return (
-    <>
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
       <Button
         variant="secondary"
         size={size}
@@ -83,6 +83,6 @@ export default function ExportButtons({
       >
         Print
       </Button>
-    </>
+    </div>
   );
 }

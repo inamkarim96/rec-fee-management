@@ -229,7 +229,53 @@ export default function ClassWiseReportPage() {
                             No students in this class.
                           </p>
                         ) : (
-                          <div className="table-wrap">
+                          <>
+                          <div className="divide-y divide-slate-100 md:hidden">
+                            {klass.detail.map((student) => (
+                              <div key={student.studentId} className="px-4 py-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-slate-900">{student.studentName}</p>
+                                    <p className="text-[11px] text-slate-400">
+                                      {student.registrationNo} · s/o {student.fatherName}
+                                    </p>
+                                  </div>
+                                  <StatusBadge status={student.status} />
+                                </div>
+                                <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                                  <div>
+                                    <p className="text-slate-400">Expected</p>
+                                    <p className="font-medium text-slate-700">
+                                      <Money value={student.expectedPaisa} muted />
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-400">Paid</p>
+                                    <p className="font-medium text-slate-900">
+                                      <Money value={student.paidPaisa} />
+                                    </p>
+                                  </div>
+                                  <div className="text-right">
+                                    <p className="text-slate-400">Outstanding</p>
+                                    <p className={student.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                                      {student.outstandingPaisa > 0 ? (
+                                        <Money value={student.outstandingPaisa} tone="negative" />
+                                      ) : (
+                                        'Clear'
+                                      )}
+                                    </p>
+                                  </div>
+                                </div>
+                                <Link
+                                  to={`/students/${student.studentId}`}
+                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                                >
+                                  View student <ChevronRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="table-wrap hidden md:block">
                             <table className="w-full">
                               <thead className="bg-slate-50/80">
                                 <tr>
@@ -278,6 +324,7 @@ export default function ClassWiseReportPage() {
                               </tbody>
                             </table>
                           </div>
+                          </>
                         )}
                       </div>
                     ) : null}

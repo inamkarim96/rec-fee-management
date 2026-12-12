@@ -487,7 +487,7 @@ export default function FeeCollectionPage() {
     financialData?.session?.name ?? bootstrap?.currentSession?.name ?? 'Current Session';
 
   return (
-    <div>
+    <div className="pb-20 lg:pb-0">
       <PageHeader
         eyebrow="Fee collection"
         title="Quick Fee Collection"
@@ -1208,6 +1208,31 @@ export default function FeeCollectionPage() {
           </Panel>
         </div>
       </div>
+
+      {selected && !result ? (
+        <div className="no-print fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 px-3 lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center gap-2.5 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.28)] backdrop-blur-md">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11px] font-medium text-slate-500">
+                {selected.name} · {selected.registrationNo}
+              </p>
+              <p className="text-sm font-semibold tabular-nums text-slate-900">
+                {Number(amount) > 0 ? formatMoney(Math.round(Number(amount) * 100)) : 'Enter amount'}
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              onClick={() => submit(false)}
+              loading={saving}
+              disabled={!selectedClassId || !(Number(amount) > 0)}
+              icon={<Wallet className="h-4 w-4" />}
+              className="shrink-0"
+            >
+              Submit
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}

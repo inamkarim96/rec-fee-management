@@ -169,7 +169,89 @@ export default function FeeStructuresPanel({
             }
           />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {rows.map((row) => (
+              <div key={row.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+                      }`}
+                    >
+                      {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-900">
+                        {row.scope === 'class' ? row.className : row.studentName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-400">
+                        {row.scope === 'class' ? 'Class fee' : `Student override · ${row.registrationNo ?? '—'}`}
+                      </p>
+                    </div>
+                  </div>
+                  {canManage ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <IconButton
+                        label="Edit fee structure"
+                        icon={Pencil}
+                        variant="secondary"
+                        onClick={() => {
+                          setEditing(row);
+                          setFormOpen(true);
+                        }}
+                      />
+                      <IconButton
+                        label="Delete fee structure"
+                        icon={Trash2}
+                        variant="danger"
+                        onClick={() => setDeleting(row)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
+                  <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
+                    {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
+                  </Badge>
+                  {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
+                </div>
+
+                <div className="mt-2.5 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {row.isExempt ? (
+                        <span className="text-emerald-600">Exempt</span>
+                      ) : (
+                        <>
+                          <Money value={row.amountPaisa} />
+                          <span className="text-[11px] font-normal text-slate-400">
+                            {row.method === 'class_day' ? ' / day' : ' / month'}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                    {!row.isExempt && row.discountPaisa > 0 ? (
+                      <p className="text-[11px] text-slate-500">
+                        Discount <Money value={row.discountPaisa} muted />
+                      </p>
+                    ) : null}
+                  </div>
+                  <p className="text-right text-[11px] text-slate-500">
+                    {monthLabel(row.effectiveFrom)}
+                    <span className="block text-slate-400">
+                      {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -263,6 +345,7 @@ export default function FeeStructuresPanel({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 

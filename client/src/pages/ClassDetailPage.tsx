@@ -140,7 +140,48 @@ export default function ClassDetailPage() {
         {data.students.length === 0 ? (
           <EmptyState icon={UserRound} title="No students in this class" description="Add students and they will appear here." />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {data.students.map((student) => (
+              <button
+                key={student.id}
+                type="button"
+                onClick={() => navigate(`/students/${student.id}`)}
+                className="block w-full px-4 py-3 text-left transition active:bg-slate-50"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{student.name}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {student.registrationNo} · s/o {student.fatherName}
+                    </p>
+                  </div>
+                  <StatusBadge status={student.paymentStatus} />
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <p className="text-slate-400">Expected</p>
+                    <p className="font-medium text-slate-700">
+                      <Money value={student.monthExpectedPaisa} muted />
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-400">Paid</p>
+                    <p className="font-medium text-slate-900">
+                      <Money value={student.monthPaidPaisa} />
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-slate-400">Outstanding</p>
+                    <p className={student.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                      {student.outstandingPaisa > 0 ? <Money value={student.outstandingPaisa} /> : 'Clear'}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -195,6 +236,7 @@ export default function ClassDetailPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 
@@ -202,7 +244,37 @@ export default function ClassDetailPage() {
         {data.recentPayments.length === 0 ? (
           <EmptyState icon={Wallet} title="No payments in this class yet" />
         ) : (
-          <div className="table-wrap">
+          <>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {data.recentPayments.map((payment) => (
+              <div key={payment.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{payment.studentName}</p>
+                    <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+                  </div>
+                  <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                  <span>{formatDate(payment.paymentDate)}</span>
+                  <span className="text-slate-300">·</span>
+                  <span>{payment.methodLabel}</span>
+                  {payment.receiptNo ? (
+                    <>
+                      <span className="text-slate-300">·</span>
+                      <Link
+                        to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+                        className="link font-mono text-xs"
+                      >
+                        {payment.receiptNo}
+                      </Link>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
             <table className="w-full">
               <thead className="thead">
                 <tr>
@@ -239,6 +311,7 @@ export default function ClassDetailPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
 
