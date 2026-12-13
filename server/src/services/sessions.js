@@ -341,6 +341,47 @@ export async function sessionStudents(db, sessionId, { classId } = {}) {
   }));
 }
 
+/** Count active students who can be added to a session from their current class. */
+export async function sessionEnrollmentCandidates(db, sessionId) {
+  return db.get(
+    `SELECT
+       COUNT(*) FILTER (WHERE s.class_id IS NOT NULL) AS eligible,
+       COUNT(*) FILTER (WHERE s.class_id IS NULL) AS missing_class
+     FROM students s
+     WHERE s.status = 'active'
+       AND NOT EXISTS (
+         SELECT 1 FROM student_enrollments e
+         WHERE e.student_id = s.id AND e.session_id = $1
+       )`,
+    [Number(sessionId)],
+  );
+}
+
+/** Enroll active, not-yet-enrolled students in their current student class. */
+export async function enrollExistingStudents(db, session) {
+  if (session.status === 'closed') {
+    throw new HttpError(422, 'SESSION_CLOSED', 'Students cannot be added to a closed session.');
+  }
+  const result = await db.transaction(async (tx) =>
+    tx.all(
+      `INSERT INTO student_enrollments
+        (student_id, session_id, class_id, status, enrolled_on, created_at, updated_at)
+       SELECT s.id, $1, s.class_id, 'enrolled', $2, $3, $3
+       FROM students s
+       WHERE s.status = 'active' AND s.class_id IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM student_enrollments e
+           WHERE e.student_id = s.id AND e.session_id = $1
+         )
+       ON CONFLICT (student_id, session_id) DO NOTHING
+       RETURNING student_id`,
+      [session.id, session.start_date, nowIso()],
+    ),
+  );
+  const candidates = await sessionEnrollmentCandidates(db, session.id);
+  return { enrolled: result.length, ...candidates };
+}
+
 export async function sessionSummary(db, sessionId) {
   const session = await requireSession(db, sessionId);
   const counts = await db.get(

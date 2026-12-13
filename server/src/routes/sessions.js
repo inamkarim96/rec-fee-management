@@ -8,10 +8,12 @@ import {
   activateSession,
   closeSession,
   createSession,
+  enrollExistingStudents,
   listSessions,
   requireSession,
   serializeSession,
   sessionStudents,
+  sessionEnrollmentCandidates,
   sessionSummary,
   updateSession,
   upsertEnrollment,
@@ -76,6 +78,16 @@ router.get(
       classId: req.query.classId ? Number(req.query.classId) : undefined,
     });
     res.json({ session: serializeSession(session), rows, total: rows.length });
+  }),
+);
+
+router.get(
+  '/:id/enrollment-candidates',
+  requirePermission('sessions.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const session = await requireSession(db, req.params.id);
+    res.json(await sessionEnrollmentCandidates(db, session.id));
   }),
 );
 
@@ -261,6 +273,32 @@ router.post(
       reason: req.body?.reason || null,
     });
     res.status(201).json({ enrollment });
+  }),
+);
+
+router.post(
+  '/:id/enroll-existing',
+  requirePermission('promotions.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const session = await requireSession(db, req.params.id);
+    const result = await enrollExistingStudents(db, session);
+    if (result.enrolled > 0) {
+      await writeAudit(db, {
+        user: req.user,
+        action: 'session.enroll_existing',
+        entityType: 'academic_session',
+        entityId: session.id,
+        newValues: {
+          sessionName: session.name,
+          enrolled: result.enrolled,
+          remainingEligible: result.eligible,
+          missingClass: result.missing_class,
+        },
+        reason: req.body?.reason || null,
+      });
+    }
+    res.json({ ...result, session: serializeSession(session) });
   }),
 );
 

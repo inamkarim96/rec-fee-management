@@ -8,15 +8,19 @@ import {
   GraduationCap,
   TrendingUp,
   UserRound,
+  UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
-import { qs, useApi } from '../lib/api';
+import { api, errorDetails, qs, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatDate, formatMoney, percent } from '../lib/format';
 import type { SessionReport, SessionStudent } from '../lib/types';
 import {
   Badge,
+  Button,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Field,
@@ -35,19 +39,27 @@ type TabKey = 'overview' | 'students';
 
 export default function SessionDetailPage() {
   const { id } = useParams();
-  const { bootstrap } = useAuth();
+  const { bootstrap, has } = useAuth();
+  const toast = useToast();
   const [tab, setTab] = useState<TabKey>('overview');
   const [classId, setClassId] = useState('');
+  const [confirmEnroll, setConfirmEnroll] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
 
   const report = useApi<SessionReport>(id ? `/sessions/${id}/report` : null, [id]);
   const students = useApi<{ rows: SessionStudent[]; total: number }>(
     id ? `/sessions/${id}/students${qs({ classId })}` : null,
     [id, classId],
   );
+  const candidates = useApi<{ eligible: number; missing_class: number }>(
+    id ? `/sessions/${id}/enrollment-candidates` : null,
+    [id],
+  );
 
   const data = report.data;
   const session = data?.session;
   const rows = students.data?.rows ?? [];
+  const canEnrollExisting = has('promotions.manage');
   const collectionRate =
     data && data.money.expectedPaisa
       ? percent((data.money.collectedPaisa / data.money.expectedPaisa) * 100)
@@ -57,6 +69,31 @@ export default function SessionDetailPage() {
     () => (data?.classes ?? []).filter((c) => c.students > 0),
     [data],
   );
+
+  const enrollExisting = async () => {
+    if (!id) return;
+    setEnrolling(true);
+    try {
+      const result = await api<{ enrolled: number; eligible: number; missing_class: number }>(
+        `/sessions/${id}/enroll-existing`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      toast.success(
+        result.enrolled ? 'Students enrolled' : 'No new students to enroll',
+        result.enrolled
+          ? `${result.enrolled} active student${result.enrolled === 1 ? '' : 's'} added to this session.`
+          : 'All eligible students are already enrolled.',
+      );
+      setConfirmEnroll(false);
+      students.refetch();
+      report.refetch();
+      candidates.refetch();
+    } catch (err) {
+      toast.error('Could not enroll students', errorDetails(err));
+    } finally {
+      setEnrolling(false);
+    }
+  };
 
   if (report.loading && !data) return <PageLoader label="Loading session…" />;
   if (report.error && !data) return <ErrorState message={report.error} onRetry={report.refetch} />;
@@ -368,17 +405,29 @@ export default function SessionDetailPage() {
           title="Session students"
           subtitle="Every student enrolled in this academic session with their class and outcome."
           action={
-            <div className="w-48">
-              <Field label="Filter by class">
-                <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
-                  <option value="">All classes</option>
-                  {(bootstrap?.classes ?? []).map((klass) => (
-                    <option key={klass.id} value={klass.id}>
-                      {klass.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+            <div className="flex flex-wrap items-end gap-3">
+              {canEnrollExisting ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmEnroll(true)}
+                  disabled={candidates.loading || (candidates.data?.eligible ?? 0) === 0 || session.status === 'closed'}
+                >
+                  <UserPlus className="mr-1.5 h-4 w-4" />
+                  Enroll existing ({candidates.data?.eligible ?? '…'})
+                </Button>
+              ) : null}
+              <div className="w-48">
+                <Field label="Filter by class">
+                  <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+                    <option value="">All classes</option>
+                    {(bootstrap?.classes ?? []).map((klass) => (
+                      <option key={klass.id} value={klass.id}>
+                        {klass.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
             </div>
           }
           noPadding
@@ -389,7 +438,9 @@ export default function SessionDetailPage() {
             <EmptyState
               icon={UserRound}
               title="No students in this session"
-              description="Enrol students into this session or run a promotion to populate it."
+              description={canEnrollExisting
+                ? 'Creating a session does not enroll students. Use Enroll existing to add active students in their current classes, or use Promotions to move students up from a previous session.'
+                : 'Students must be enrolled into this session or promoted from a previous session before they appear here.'}
             />
           ) : (
             <>
@@ -481,6 +532,21 @@ export default function SessionDetailPage() {
           )}
         </Panel>
       )}
+      <ConfirmDialog
+        open={confirmEnroll}
+        onClose={() => setConfirmEnroll(false)}
+        onConfirm={enrollExisting}
+        title="Enroll existing students?"
+        confirmLabel="Enroll students"
+        loading={enrolling}
+        description={
+          <>
+            This will add {candidates.data?.eligible ?? 0} active students who are not yet enrolled, using each student’s current class. Students already in this session will be left unchanged.
+            {candidates.data?.missing_class ? ` ${candidates.data.missing_class} active student(s) without a class will be skipped.` : ''}
+            {' '}For a new school year where students should move up, use Promotions first.
+          </>
+        }
+      />
     </div>
   );
 }
