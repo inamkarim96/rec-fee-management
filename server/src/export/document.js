@@ -214,20 +214,24 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Students', value: String(report.totals.totalStudents) },
       { label: 'Students Paid', value: String(report.totals.studentsPaid) },
       { label: 'Transactions', value: String(report.totals.transactions) },
-      { label: 'Collection', value: money(report.totals.collectionPaisa) },
-      { label: 'Expected', value: money(report.totals.expectedPaisa) },
-      { label: 'Outstanding', value: money(report.totals.outstandingPaisa) },
+      { label: 'Collection (Range)', value: money(report.totals.collectionPaisa) },
+      { label: 'Expected (Range)', value: money(report.totals.expectedPaisa) },
+      { label: 'Remaining (All Time)', value: money(report.totals.outstandingPaisa) },
+      { label: 'Billed (All Time)', value: money(report.totals.lifetimeExpectedPaisa) },
+      { label: 'Paid (All Time)', value: money(report.totals.lifetimePaidPaisa) },
     );
     tables.push({
       title: 'Class-Wise Summary',
       columns: [
-        { key: 'className', label: 'Class', width: 140, type: 'text' },
-        { key: 'totalStudents', label: 'Students', width: 60, type: 'number', align: 'right' },
-        { key: 'studentsPaid', label: 'Paid', width: 55, type: 'number', align: 'right' },
-        { key: 'transactions', label: 'Transactions', width: 75, type: 'number', align: 'right' },
-        { key: 'collectionPaisa', label: 'Collection', width: 85, type: 'money', align: 'right' },
-        { key: 'expectedPaisa', label: 'Expected', width: 80, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Outstanding', width: 90, type: 'money', align: 'right' },
+        { key: 'className', label: 'Class', width: 120, type: 'text' },
+        { key: 'totalStudents', label: 'Students', width: 48, type: 'number', align: 'right' },
+        { key: 'studentsPaid', label: 'Paid', width: 40, type: 'number', align: 'right' },
+        { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
+        { key: 'collectionPaisa', label: 'Collection (Range)', width: 68, type: 'money', align: 'right' },
+        { key: 'expectedPaisa', label: 'Expected (Range)', width: 64, type: 'money', align: 'right' },
+        { key: 'lifetimeExpectedPaisa', label: 'Billed (All)', width: 62, type: 'money', align: 'right' },
+        { key: 'lifetimePaidPaisa', label: 'Paid (All)', width: 60, type: 'money', align: 'right' },
+        { key: 'outstandingPaisa', label: 'Remaining (All)', width: 70, type: 'money', align: 'right' },
       ],
       rows: report.classes,
       totals: {
@@ -237,6 +241,8 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         transactions: report.totals.transactions,
         collectionPaisa: report.totals.collectionPaisa,
         expectedPaisa: report.totals.expectedPaisa,
+        lifetimeExpectedPaisa: report.totals.lifetimeExpectedPaisa,
+        lifetimePaidPaisa: report.totals.lifetimePaidPaisa,
         outstandingPaisa: report.totals.outstandingPaisa,
       },
     });
@@ -247,20 +253,52 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       tables.push({
         title: report.filters.classId ? `${report.filters.className} — Student Detail` : 'Student Detail',
         columns: [
-          { key: 'className', label: 'Class', width: 55, type: 'text' },
-          { key: 'studentName', label: 'Student', width: 120, type: 'text' },
-          { key: 'registrationNo', label: 'Reg. No.', width: 80, type: 'text' },
-          { key: 'expectedPaisa', label: 'Expected', width: 80, type: 'money', align: 'right' },
-          { key: 'paidPaisa', label: 'Paid', width: 80, type: 'money', align: 'right' },
-          { key: 'outstandingPaisa', label: 'Outstanding', width: 85, type: 'money', align: 'right' },
-          { key: 'status', label: 'Status', width: 55, type: 'status' },
+          { key: 'className', label: 'Class', width: 48, type: 'text' },
+          { key: 'studentName', label: 'Student', width: 95, type: 'text' },
+          { key: 'registrationNo', label: 'Reg. No.', width: 62, type: 'text' },
+          { key: 'lifetimeExpectedPaisa', label: 'Billed (All)', width: 62, type: 'money', align: 'right' },
+          { key: 'lifetimePaidPaisa', label: 'Paid (All)', width: 60, type: 'money', align: 'right' },
+          { key: 'outstandingPaisa', label: 'Remaining', width: 62, type: 'money', align: 'right' },
+          { key: 'paidPaisa', label: 'Paid (Range)', width: 60, type: 'money', align: 'right' },
+          { key: 'status', label: 'Status', width: 40, type: 'status' },
         ],
         rows: detail,
         totals: {
           studentName: 'Total',
-          expectedPaisa: report.totals.expectedPaisa,
-          paidPaisa: report.totals.collectionPaisa,
+          lifetimeExpectedPaisa: report.totals.lifetimeExpectedPaisa,
+          lifetimePaidPaisa: report.totals.lifetimePaidPaisa,
           outstandingPaisa: report.totals.outstandingPaisa,
+          paidPaisa: report.totals.collectionPaisa,
+        },
+      });
+    }
+    const paymentDetail = report.classes.flatMap((c) =>
+      (c.detail || []).flatMap((d) =>
+        (d.payments || []).map((p) => ({
+          ...p,
+          className: c.className,
+          studentName: d.studentName,
+          registrationNo: d.registrationNo,
+        })),
+      ),
+    );
+    if (paymentDetail.length) {
+      tables.push({
+        title: 'Payment Detail (rows)',
+        columns: [
+          { key: 'paymentDate', label: 'Date', width: 58, type: 'date' },
+          { key: 'studentName', label: 'Student', width: 100, type: 'text' },
+          { key: 'registrationNo', label: 'Reg. No.', width: 64, type: 'text' },
+          { key: 'receiptNo', label: 'Receipt No.', width: 72, type: 'text' },
+          { key: 'transactionNo', label: 'Transaction No.', width: 78, type: 'text' },
+          { key: 'methodLabel', label: 'Method', width: 52, type: 'text' },
+          { key: 'amountPaisa', label: 'Amount', width: 60, type: 'money', align: 'right' },
+          { key: 'remarks', label: 'Remarks', width: 92, type: 'text' },
+        ],
+        rows: paymentDetail,
+        totals: {
+          studentName: 'Total Collected (Range)',
+          amountPaisa: report.totals.collectionPaisa,
         },
       });
     }
@@ -312,7 +350,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         { key: 'status', label: 'Status', width: 50, type: 'status' },
       ],
       rows: report.payments,
-      totals: { paymentDate: 'Total Paid (valid payments)', amountPaisa: report.paidPaisa },
+      totals: { methodLabel: 'Total Paid (valid payments)', amountPaisa: report.paidPaisa },
     });
   } else if (report.kind === 'session') {
     const s = report.session;

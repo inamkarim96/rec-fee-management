@@ -568,6 +568,39 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   )) {
     overallPaid.set(`${row.class_id}:${row.student_id}`, row.total);
   }
+  // Individual payment rows for the selected range, grouped per class/student so
+  // the report can show them Excel-style underneath each student.
+  const paymentDetailParams = [from, to];
+  const paymentDetailFilter = sessionId
+    ? ` AND p.session_id = $${paymentDetailParams.push(Number(sessionId))}`
+    : '';
+  const paymentsByStudent = new Map();
+  if (includeDetail) {
+    for (const row of await db.all(
+      `SELECT p.id, p.student_id, p.class_id, p.transaction_no, p.payment_date,
+              p.amount_paisa, p.method, p.reference, p.remarks, r.receipt_no
+       FROM payments p
+       LEFT JOIN receipts r ON r.payment_id = p.id
+       WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${paymentDetailFilter}
+       ORDER BY p.payment_date ASC, p.id ASC`,
+      paymentDetailParams,
+    )) {
+      const key = `${row.class_id}:${row.student_id}`;
+      const list = paymentsByStudent.get(key) ?? [];
+      list.push({
+        id: row.id,
+        paymentDate: row.payment_date,
+        amountPaisa: Number(row.amount_paisa) || 0,
+        method: row.method,
+        methodLabel: methodLabel(row.method),
+        receiptNo: row.receipt_no ?? null,
+        transactionNo: row.transaction_no,
+        reference: row.reference ?? null,
+        remarks: row.remarks ?? null,
+      });
+      paymentsByStudent.set(key, list);
+    }
+  }
   const activeCountByClass = new Map();
   for (const s of meta.values()) {
     if (s.status === 'active' && s.class_id) {
@@ -602,6 +635,10 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       const [cid, sid] = key.split(':').map(Number);
       if (cid === klass.id) studentIds.add(sid);
     }
+    for (const key of overallPaid.keys()) {
+      const [cid, sid] = key.split(':').map(Number);
+      if (cid === klass.id) studentIds.add(sid);
+    }
     if (studentIds.size === 0) {
       if (!classId) {
         result.push({
@@ -614,6 +651,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
           collectionPaisa: 0,
           expectedPaisa: 0,
           outstandingPaisa: 0,
+          lifetimeExpectedPaisa: 0,
+          lifetimePaidPaisa: 0,
           studentsWithOutstanding: 0,
           detail: [],
         });
@@ -624,6 +663,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     let collectionPaisa = 0;
     let expectedPaisa = 0;
     let outstandingPaisa = 0;
+    let lifetimeExpectedPaisa = 0;
+    let lifetimePaidPaisa = 0;
     let transactions = 0;
     let studentsPaid = 0;
     let studentsWithOutstanding = 0;
@@ -646,6 +687,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       expectedPaisa += expRange;
       collectionPaisa += paidRange;
       outstandingPaisa += outstanding;
+      lifetimeExpectedPaisa += expOverall;
+      lifetimePaidPaisa += paidOverall;
       transactions += paidRangeRow?.count ?? 0;
       tuitionExpectedPaisa += expRangeRow?.tuition ?? 0;
       transportExpectedPaisa += expRangeRow?.transport ?? 0;
@@ -666,13 +709,18 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
           registrationNo: s.registration_no,
           fatherName: s.father_name,
           studentStatus: s.status,
+          // Range figures (selected from/to) for period performance.
           expectedPaisa: expRange,
           paidPaisa: paidRange,
+          // Lifetime figures up to the report end date for the true remaining fee.
+          lifetimeExpectedPaisa: expOverall,
+          lifetimePaidPaisa: paidOverall,
           outstandingPaisa: outstanding,
           tuitionExpectedPaisa: expRangeRow?.tuition ?? 0,
           transportExpectedPaisa: expRangeRow?.transport ?? 0,
           otherExpectedPaisa: expRangeRow?.other ?? 0,
           discountPaisa: expRangeRow?.discount ?? 0,
+          payments: paymentsByStudent.get(key) ?? [],
           status: paymentStatus(expRange, paidRange),
         });
       }
@@ -694,6 +742,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       collectionPaisa,
       expectedPaisa,
       outstandingPaisa,
+      lifetimeExpectedPaisa,
+      lifetimePaidPaisa,
       studentsWithOutstanding,
       tuitionExpectedPaisa,
       transportExpectedPaisa,
@@ -713,6 +763,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     collectionPaisa: sumRows(result, 'collectionPaisa'),
     expectedPaisa: sumRows(result, 'expectedPaisa'),
     outstandingPaisa: sumRows(result, 'outstandingPaisa'),
+    lifetimeExpectedPaisa: sumRows(result, 'lifetimeExpectedPaisa'),
+    lifetimePaidPaisa: sumRows(result, 'lifetimePaidPaisa'),
     studentsWithOutstanding: outstandingStudentIds.size,
     tuitionExpectedPaisa: sumRows(result, 'tuitionExpectedPaisa'),
     transportExpectedPaisa: sumRows(result, 'transportExpectedPaisa'),
@@ -1301,6 +1353,32 @@ export async function buildClassDetail(db, classId, { date, month }) {
     [periodOf(monthStartDate), periodOf(monthEndDate), monthStartDate, monthEndDate, Number(classId)],
   );
   const finMap = new Map(studentFinancials.map((f) => [f.id, f]));
+  const monthPayments = (
+    await db.all(
+      `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.method,
+              p.reference, p.remarks, s.name AS student_name, s.registration_no,
+              r.receipt_no
+       FROM payments p
+       JOIN students s ON s.id = p.student_id
+       LEFT JOIN receipts r ON r.payment_id = p.id
+       WHERE p.class_id = $1 AND p.status = 'posted'
+         AND p.payment_date BETWEEN $2 AND $3
+       ORDER BY p.payment_date DESC, p.id DESC`,
+      [Number(classId), monthStartDate, monthEndDate],
+    )
+  ).map((p) => ({
+    id: p.id,
+    transactionNo: p.transaction_no,
+    paymentDate: p.payment_date,
+    amountPaisa: Number(p.amount_paisa) || 0,
+    method: p.method,
+    methodLabel: methodLabel(p.method),
+    reference: p.reference ?? null,
+    remarks: p.remarks ?? null,
+    studentName: p.student_name,
+    registrationNo: p.registration_no,
+    receiptNo: p.receipt_no ?? null,
+  }));
   return {
     class: { id: klass.id, name: klass.name, active: Boolean(klass.active), code: klass.code },
     card: card ?? null,
@@ -1323,6 +1401,7 @@ export async function buildClassDetail(db, classId, { date, month }) {
       };
     }),
     recentPayments: overview.recentPayments.filter((p) => p.className === klass.name),
+    monthPayments,
     monthLabel: overview.monthLabel,
     date: overview.date,
     month: overview.month,

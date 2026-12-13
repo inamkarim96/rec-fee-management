@@ -1522,3 +1522,53 @@ test('34 · Default transport fee applies to every class and partial payments co
   assert.equal(overviewAfter.status, 200, overviewAfter.text);
   assert.equal(overviewAfter.json.kpis.monthCollectionPaisa, monthBefore + 100000);
 });
+
+/* -------------------------------------------------------------------------- */
+/* 35 - Class-wise report shows remaining fee + payment rows                  */
+/* -------------------------------------------------------------------------- */
+test('35 · Class-wise report exposes lifetime remaining and individual payment rows', async () => {
+  const studentId = state.monthlyStudent.id;
+  const classId = state.monthlyStudent.classId;
+  const from = `${state.period}-01`;
+
+  const report = await state.admin.get(
+    `/reports/class-wise?from=${from}&to=${state.today}&classId=${classId}`,
+  );
+  assert.equal(report.status, 200, report.text);
+  const klass = report.json.classes.find((c) => c.classId === classId);
+  assert.ok(klass, 'the class must appear in the report');
+
+  const row = klass.detail.find((d) => d.studentId === studentId);
+  assert.ok(row, 'the student must appear in the class detail');
+  assert.ok(row.lifetimeExpectedPaisa >= row.expectedPaisa);
+  assert.equal(row.outstandingPaisa, Math.max(0, row.lifetimeExpectedPaisa - row.lifetimePaidPaisa));
+  assert.ok(Array.isArray(row.payments) && row.payments.length >= 1, 'payment rows must be included');
+  const payment = row.payments[0];
+  assert.ok(payment.paymentDate);
+  assert.ok(payment.transactionNo, 'each payment row has a transaction number');
+  assert.ok(payment.amountPaisa > 0, 'each payment row has an amount');
+  assert.ok(payment.methodLabel, 'each payment row has a method label');
+
+  // Class lifetime totals must equal the sum of the detail rows.
+  assert.equal(
+    klass.lifetimePaidPaisa,
+    klass.detail.reduce((acc, d) => acc + d.lifetimePaidPaisa, 0),
+  );
+  assert.equal(
+    klass.outstandingPaisa,
+    klass.detail.reduce((acc, d) => acc + d.outstandingPaisa, 0),
+  );
+
+  // The exported workbook and CSV keep the payment rows.
+  const csv = await fetchRaw(
+    `/reports/class-wise?from=${from}&to=${state.today}&classId=${classId}&format=csv`,
+  );
+  assert.equal(csv.status, 200);
+  assert.ok(csv.buffer.toString('utf8').includes('Payment Detail (rows)'));
+
+  const excel = await fetchRaw(
+    `/reports/class-wise?from=${from}&to=${state.today}&classId=${classId}&format=excel`,
+  );
+  assert.equal(excel.status, 200);
+  assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+});

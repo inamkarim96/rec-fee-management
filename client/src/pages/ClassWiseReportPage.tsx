@@ -123,7 +123,7 @@ export default function ClassWiseReportPage() {
               tone="indigo"
             />
             <StatCard
-              label="Outstanding"
+              label="Remaining (all time)"
               value={<Money value={data.totals.outstandingPaisa} tone={data.totals.outstandingPaisa > 0 ? 'negative' : 'positive'} />}
               sub={`${data.totals.studentsWithOutstanding} students with dues`}
               icon={TrendingUp}
@@ -186,20 +186,24 @@ export default function ClassWiseReportPage() {
                             {klass.totalStudents} students · {klass.studentsPaid} paid ·{' '}
                             {klass.studentsWithOutstanding} with dues
                           </p>
+                          <p className="text-[11px] text-slate-400">
+                            Billed {formatMoney(klass.lifetimeExpectedPaisa ?? 0)} · Paid{' '}
+                            {formatMoney(klass.lifetimePaidPaisa ?? 0)}
+                          </p>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                         <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Expected</p>
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Expected (range)</p>
                           <p className="text-sm font-semibold text-slate-800">{formatMoney(klass.expectedPaisa)}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Collected</p>
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Collected (range)</p>
                           <p className="text-sm font-semibold text-emerald-700">{formatMoney(klass.collectionPaisa)}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Outstanding</p>
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Remaining (all)</p>
                           <p className={`text-sm font-semibold ${klass.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
                             {formatMoney(klass.outstandingPaisa)}
                           </p>
@@ -242,21 +246,21 @@ export default function ClassWiseReportPage() {
                                   </div>
                                   <StatusBadge status={student.status} />
                                 </div>
-                                <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                                   <div>
-                                    <p className="text-slate-400">Expected</p>
+                                    <p className="text-slate-400">Billed (all time)</p>
                                     <p className="font-medium text-slate-700">
-                                      <Money value={student.expectedPaisa} muted />
+                                      <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
                                     </p>
                                   </div>
                                   <div>
-                                    <p className="text-slate-400">Paid</p>
+                                    <p className="text-slate-400">Paid (all time)</p>
                                     <p className="font-medium text-slate-900">
-                                      <Money value={student.paidPaisa} />
+                                      <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
                                     </p>
                                   </div>
-                                  <div className="text-right">
-                                    <p className="text-slate-400">Outstanding</p>
+                                  <div>
+                                    <p className="text-slate-400">Remaining</p>
                                     <p className={student.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
                                       {student.outstandingPaisa > 0 ? (
                                         <Money value={student.outstandingPaisa} tone="negative" />
@@ -265,7 +269,38 @@ export default function ClassWiseReportPage() {
                                       )}
                                     </p>
                                   </div>
+                                  <div>
+                                    <p className="text-slate-400">Paid in range</p>
+                                    <p className="font-medium text-slate-900">
+                                      <Money value={student.paidPaisa} />
+                                    </p>
+                                  </div>
                                 </div>
+                                {student.payments?.length ? (
+                                  <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/60">
+                                    <p className="border-b border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                      Payment rows ({student.payments.length})
+                                    </p>
+                                    <div className="divide-y divide-slate-200">
+                                      {student.payments.map((payment) => (
+                                        <div key={payment.id} className="flex items-start justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                          <div className="min-w-0">
+                                            <p className="font-medium text-slate-700">
+                                              {formatDate(payment.paymentDate)} · {payment.methodLabel}
+                                            </p>
+                                            <p className="truncate text-slate-400">
+                                              {payment.receiptNo ?? 'No receipt'} · {payment.transactionNo}
+                                              {payment.remarks ? ` · ${payment.remarks}` : ''}
+                                            </p>
+                                          </div>
+                                          <Money value={payment.amountPaisa} className="shrink-0 font-semibold text-slate-900" />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="mt-2 text-[11px] text-slate-400">No payments in this range.</p>
+                                )}
                                 <Link
                                   to={`/students/${student.studentId}`}
                                   className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
@@ -280,16 +315,17 @@ export default function ClassWiseReportPage() {
                               <thead className="bg-slate-50/80">
                                 <tr>
                                   <th className="th">Student</th>
-                                  <th className="th text-right">Expected</th>
-                                  <th className="th text-right">Paid</th>
-                                  <th className="th text-right">Outstanding</th>
+                                  <th className="th text-right">Billed (all time)</th>
+                                  <th className="th text-right">Paid (all time)</th>
+                                  <th className="th text-right">Remaining</th>
+                                  <th className="th text-right">Paid in range</th>
                                   <th className="th">Status</th>
                                   <th className="th" />
                                 </tr>
                               </thead>
-                              <tbody>
-                                {klass.detail.map((student) => (
-                                  <tr key={student.studentId} className="tr">
+                              {klass.detail.map((student) => (
+                                <tbody key={student.studentId} className="border-t border-slate-100">
+                                  <tr className="tr">
                                     <td className="td">
                                       <p className="font-medium text-slate-900">{student.studentName}</p>
                                       <p className="text-[11px] text-slate-400">
@@ -297,10 +333,10 @@ export default function ClassWiseReportPage() {
                                       </p>
                                     </td>
                                     <td className="td text-right">
-                                      <Money value={student.expectedPaisa} muted />
+                                      <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
                                     </td>
                                     <td className="td text-right font-medium">
-                                      <Money value={student.paidPaisa} />
+                                      <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
                                     </td>
                                     <td className="td text-right">
                                       {student.outstandingPaisa > 0 ? (
@@ -311,6 +347,9 @@ export default function ClassWiseReportPage() {
                                         <span className="text-emerald-600">Clear</span>
                                       )}
                                     </td>
+                                    <td className="td text-right">
+                                      <Money value={student.paidPaisa} />
+                                    </td>
                                     <td className="td">
                                       <StatusBadge status={student.status} />
                                     </td>
@@ -320,8 +359,46 @@ export default function ClassWiseReportPage() {
                                       </Link>
                                     </td>
                                   </tr>
-                                ))}
-                              </tbody>
+                                  {student.payments?.length ? (
+                                    <tr className="bg-slate-50/60">
+                                      <td colSpan={7} className="px-4 pb-3 pt-1">
+                                        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                                          <table className="w-full text-xs">
+                                            <thead>
+                                              <tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Date</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Receipt No.</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Transaction No.</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Method</th>
+                                                <th className="px-2.5 py-1.5 text-right font-medium">Amount</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Remarks</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                              {student.payments.map((payment) => (
+                                                <tr key={payment.id}>
+                                                  <td className="px-2.5 py-1.5 text-slate-600">{formatDate(payment.paymentDate)}</td>
+                                                  <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                                                    {payment.receiptNo ?? '—'}
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-500">
+                                                    {payment.transactionNo}
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 text-slate-600">{payment.methodLabel}</td>
+                                                  <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">
+                                                    <Money value={payment.amountPaisa} />
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 text-slate-500">{payment.remarks ?? '—'}</td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  ) : null}
+                                </tbody>
+                              ))}
                             </table>
                           </div>
                           </>
@@ -335,13 +412,19 @@ export default function ClassWiseReportPage() {
           )}
 
           <Panel title="Report totals" subtitle={`${formatDate(data.from)} to ${formatDate(data.to)}`}>
-            <div className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
               <Total label="Students" value={data.totals.totalStudents.toLocaleString()} />
               <Total label="Paid students" value={data.totals.studentsPaid.toLocaleString()} />
               <Total label="Transactions" value={data.totals.transactions.toLocaleString()} />
-              <Total label="Collected" value={formatMoney(data.totals.collectionPaisa)} />
-              <Total label="Expected" value={formatMoney(data.totals.expectedPaisa)} />
-              <Total label="Outstanding" value={formatMoney(data.totals.outstandingPaisa)} tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'} />
+              <Total label="Collected (range)" value={formatMoney(data.totals.collectionPaisa)} />
+              <Total label="Expected (range)" value={formatMoney(data.totals.expectedPaisa)} />
+              <Total label="Billed (all time)" value={formatMoney(data.totals.lifetimeExpectedPaisa ?? 0)} />
+              <Total label="Paid (all time)" value={formatMoney(data.totals.lifetimePaidPaisa ?? 0)} />
+              <Total
+                label="Remaining (all time)"
+                value={formatMoney(data.totals.outstandingPaisa)}
+                tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+              />
             </div>
           </Panel>
         </div>

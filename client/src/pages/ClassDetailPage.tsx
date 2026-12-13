@@ -46,6 +46,8 @@ export default function ClassDetailPage() {
   const rate = card?.monthExpectedPaisa
     ? ((card.monthCollectionPaisa ?? 0) / card.monthExpectedPaisa) * 100
     : 0;
+  const monthPayments = data.monthPayments ?? [];
+  const monthPaidTotal = monthPayments.reduce((sum, payment) => sum + payment.amountPaisa, 0);
 
   return (
     <div className="space-y-6">
@@ -188,8 +190,9 @@ export default function ClassDetailPage() {
                   <th className="th">Student</th>
                   <th className="th text-right">Month expected</th>
                   <th className="th text-right">Month paid</th>
-                  <th className="th text-right">Lifetime paid</th>
-                  <th className="th text-right">Outstanding</th>
+                  <th className="th text-right">Billed (lifetime)</th>
+                  <th className="th text-right">Paid (lifetime)</th>
+                  <th className="th text-right">Remaining</th>
                   <th className="th">Status</th>
                   <th className="th" />
                 </tr>
@@ -212,6 +215,9 @@ export default function ClassDetailPage() {
                     </td>
                     <td className="td text-right">
                       <Money value={student.monthPaidPaisa} />
+                    </td>
+                    <td className="td text-right">
+                      <Money value={student.expectedPaisa} muted />
                     </td>
                     <td className="td text-right">
                       <Money value={student.paidPaisa} muted />
@@ -240,13 +246,17 @@ export default function ClassDetailPage() {
         )}
       </Panel>
 
-      <Panel title="Recent payments" subtitle={`Latest transactions in ${data.class.name}`} noPadding>
-        {data.recentPayments.length === 0 ? (
-          <EmptyState icon={Wallet} title="No payments in this class yet" />
+      <Panel
+        title={`Payments — ${monthLabel(data.month)}`}
+        subtitle={`${monthPayments.length} payments · ${formatMoney(monthPaidTotal)} collected this month`}
+        noPadding
+      >
+        {monthPayments.length === 0 ? (
+          <EmptyState icon={Wallet} title={`No payments recorded in ${monthLabel(data.month)}`} />
         ) : (
           <>
           <div className="divide-y divide-slate-100 md:hidden">
-            {data.recentPayments.map((payment) => (
+            {monthPayments.map((payment) => (
               <div key={payment.id} className="px-4 py-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -270,7 +280,12 @@ export default function ClassDetailPage() {
                       </Link>
                     </>
                   ) : null}
+                  <span className="text-slate-300">·</span>
+                  <span className="font-mono">{payment.transactionNo}</span>
                 </div>
+                {payment.remarks ? (
+                  <p className="mt-1 text-[11px] text-slate-400">{payment.remarks}</p>
+                ) : null}
               </div>
             ))}
           </div>
@@ -278,24 +293,22 @@ export default function ClassDetailPage() {
             <table className="w-full">
               <thead className="thead">
                 <tr>
-                  <th className="th">Student</th>
                   <th className="th">Date</th>
+                  <th className="th">Student</th>
+                  <th className="th">Receipt No.</th>
+                  <th className="th">Transaction No.</th>
                   <th className="th">Method</th>
                   <th className="th text-right">Amount</th>
-                  <th className="th">Receipt</th>
+                  <th className="th">Remarks</th>
                 </tr>
               </thead>
               <tbody>
-                {data.recentPayments.map((payment) => (
+                {monthPayments.map((payment) => (
                   <tr key={payment.id} className="tr">
+                    <td className="td">{formatDate(payment.paymentDate)}</td>
                     <td className="td">
                       <p className="font-medium text-slate-900">{payment.studentName}</p>
                       <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
-                    </td>
-                    <td className="td">{formatDate(payment.paymentDate)}</td>
-                    <td className="td">{payment.methodLabel}</td>
-                    <td className="td text-right font-medium">
-                      <Money value={payment.amountPaisa} />
                     </td>
                     <td className="td">
                       {payment.receiptNo ? (
@@ -306,6 +319,12 @@ export default function ClassDetailPage() {
                         <span className="text-xs text-slate-400">—</span>
                       )}
                     </td>
+                    <td className="td font-mono text-xs text-slate-500">{payment.transactionNo}</td>
+                    <td className="td">{payment.methodLabel}</td>
+                    <td className="td text-right font-medium">
+                      <Money value={payment.amountPaisa} />
+                    </td>
+                    <td className="td text-xs text-slate-500">{payment.remarks ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

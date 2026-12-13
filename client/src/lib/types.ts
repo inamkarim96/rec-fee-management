@@ -436,6 +436,7 @@ export interface ClassDetail {
   card: DashboardClassCard | null;
   students: ClassDetailStudent[];
   recentPayments: DashboardData['recentPayments'];
+  monthPayments: ClassWisePaymentRow[];
   monthLabel: string;
   date: string;
   month: string;
@@ -586,6 +587,8 @@ export interface ClassWiseReport {
     collectionPaisa: number;
     expectedPaisa: number;
     outstandingPaisa: number;
+    lifetimeExpectedPaisa?: number;
+    lifetimePaidPaisa?: number;
     studentsWithOutstanding: number;
     detail: {
       studentId: number;
@@ -596,6 +599,9 @@ export interface ClassWiseReport {
       expectedPaisa: number;
       paidPaisa: number;
       outstandingPaisa: number;
+      lifetimeExpectedPaisa?: number;
+      lifetimePaidPaisa?: number;
+      payments?: ClassWisePaymentRow[];
       status: FeeStatus;
     }[];
   }[];
@@ -606,9 +612,25 @@ export interface ClassWiseReport {
     collectionPaisa: number;
     expectedPaisa: number;
     outstandingPaisa: number;
+    lifetimeExpectedPaisa?: number;
+    lifetimePaidPaisa?: number;
     studentsWithOutstanding: number;
   };
   grandTotalPaisa: number;
+}
+
+export interface ClassWisePaymentRow {
+  id: number;
+  paymentDate: string;
+  amountPaisa: number;
+  method: string;
+  methodLabel: string;
+  receiptNo: string | null;
+  transactionNo: string;
+  reference: string | null;
+  remarks: string | null;
+  studentName?: string;
+  registrationNo?: string;
 }
 
 export interface FeeStructure {
