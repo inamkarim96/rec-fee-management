@@ -261,12 +261,11 @@ export default function ClassWiseReportPage() {
                                   </div>
                                   <div>
                                     <p className="text-slate-400">Remaining</p>
-                                    <p className={student.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-                                      {student.outstandingPaisa > 0 ? (
-                                        <Money value={student.outstandingPaisa} tone="negative" />
-                                      ) : (
-                                        'Clear'
-                                      )}
+                                    <p className="font-medium">
+                                      <Money
+                                        value={student.outstandingPaisa}
+                                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                                      />
                                     </p>
                                   </div>
                                   <div>
@@ -339,13 +338,10 @@ export default function ClassWiseReportPage() {
                                       <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
                                     </td>
                                     <td className="td text-right">
-                                      {student.outstandingPaisa > 0 ? (
-                                        <span className="text-rose-600">
-                                          <Money value={student.outstandingPaisa} tone="negative" />
-                                        </span>
-                                      ) : (
-                                        <span className="text-emerald-600">Clear</span>
-                                      )}
+                                      <Money
+                                        value={student.outstandingPaisa}
+                                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                                      />
                                     </td>
                                     <td className="td text-right">
                                       <Money value={student.paidPaisa} />

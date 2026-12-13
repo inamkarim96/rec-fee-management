@@ -174,9 +174,12 @@ export default function ClassDetailPage() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-slate-400">Outstanding</p>
-                    <p className={student.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-                      {student.outstandingPaisa > 0 ? <Money value={student.outstandingPaisa} /> : 'Clear'}
+                    <p className="text-slate-400">Remaining</p>
+                    <p className="font-medium">
+                      <Money
+                        value={student.outstandingPaisa}
+                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                      />
                     </p>
                   </div>
                 </div>
@@ -223,13 +226,10 @@ export default function ClassDetailPage() {
                       <Money value={student.paidPaisa} muted />
                     </td>
                     <td className="td text-right">
-                      {student.outstandingPaisa > 0 ? (
-                        <span className="font-medium text-rose-600">
-                          <Money value={student.outstandingPaisa} tone="negative" />
-                        </span>
-                      ) : (
-                        <span className="text-emerald-600">Clear</span>
-                      )}
+                      <Money
+                        value={student.outstandingPaisa}
+                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                      />
                     </td>
                     <td className="td">
                       <StatusBadge status={student.paymentStatus} />
