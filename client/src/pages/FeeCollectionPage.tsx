@@ -767,19 +767,32 @@ export default function FeeCollectionPage() {
                     ) : (
                       <div className="mt-1 space-y-2 rounded-lg border border-sky-200 bg-white p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-                            <input
-                              type="checkbox"
-                              checked={transportEnabledDraft}
-                              onChange={(event) => setTransportEnabledDraft(event.target.checked)}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
-                            />
-                            Student uses transport
-                          </label>
+                          {financialData.financials.transportConfig?.appliesToAll ? (
+                            <span className="text-xs font-medium text-slate-800">
+                              Institution transport applies to every student
+                            </span>
+                          ) : (
+                            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                              <input
+                                type="checkbox"
+                                checked={transportEnabledDraft}
+                                onChange={(event) => setTransportEnabledDraft(event.target.checked)}
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
+                              />
+                              Student uses transport
+                            </label>
+                          )}
                           <span className="text-[11px] text-slate-400">
                             Default: {formatMoney(financialData.financials.transportConfig?.defaultRatePaisa ?? 0)}
                           </span>
                         </div>
+                        {financialData.financials.transportConfig?.appliesToAll &&
+                        !financialData.financials.transportConfig?.isExempt ? (
+                          <p className="text-[11px] leading-relaxed text-slate-500">
+                            The institution default is charged to every student each month. To opt this student out,
+                            add a transport structure marked Full exemption in Settings.
+                          </p>
+                        ) : null}
                         <div className="flex flex-wrap items-center gap-2">
                           <Input
                             type="number"

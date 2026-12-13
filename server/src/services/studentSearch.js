@@ -1,4 +1,5 @@
 import { currentSession } from './sessions.js';
+import { getSetting } from '../util.js';
 
 function normalizeText(value) {
   return String(value || '')
@@ -148,7 +149,10 @@ export async function searchStudentOptions(
     where.push(`${displayClassId} = ${placeholder(Number(classId))}`);
   }
   if (transportOnly) {
-    where.push('s.transport_enabled = 1');
+    // A positive institution default transport fee applies to every student, so
+    // the "transport students only" filter would otherwise hide everyone.
+    const defaultTransport = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
+    if (defaultTransport <= 0) where.push('s.transport_enabled = 1');
   }
 
   const candidates = await db.all(

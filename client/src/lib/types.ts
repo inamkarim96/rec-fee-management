@@ -120,6 +120,7 @@ export interface Financials {
   currentMonthObligation: Obligation | null;
   transportConfig?: {
     enabled: boolean;
+    appliesToAll?: boolean;
     customFeePaisa: number | null;
     effectiveRatePaisa: number;
     defaultRatePaisa: number;

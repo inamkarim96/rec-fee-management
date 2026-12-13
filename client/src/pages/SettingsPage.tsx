@@ -147,14 +147,15 @@ export default function SettingsPage() {
       {tab === 'transport' ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-xs leading-relaxed text-sky-800">
-            Transport is charged separately from tuition and shown as its own component in reports. Exempt a student
-            with a student-level transport structure marked <strong>Full exemption</strong>, or by disabling transport
-            on the student record.
+            Transport is charged separately from tuition and shown as its own component in reports. When a default
+            transport fee is set in General settings, it applies to every student in every class each month. Exempt a
+            student with a student-level transport structure marked <strong>Full exemption</strong>. To charge only bus
+            riders, leave the default at zero and add class or student transport fees.
           </div>
           <FeeStructuresPanel
             fixedCategory="transport"
             title="Transport fee structures"
-            subtitle="Common, per-class or per-student transport fees. Exemptions never charge the student."
+            subtitle="Per-class or per-student transport fees and exemptions; overrides the institution default."
           />
         </div>
       ) : null}
@@ -237,7 +238,7 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
           </div>
         </Panel>
 
-        <Panel title="Institution-wide fee defaults" subtitle="Used only when no class or student structure applies">
+        <Panel title="Institution-wide fee defaults" subtitle="Applied automatically when no class or student structure overrides them">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Default tuition fee (Rs / month)" htmlFor="default-tuition">
               <Input
@@ -249,7 +250,11 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
                 onChange={(event) => set('default_tuition_fee_paisa', Math.round(Number(event.target.value || 0) * 100))}
               />
             </Field>
-            <Field label="Default transport fee (Rs / month)" htmlFor="default-transport">
+            <Field
+              label="Default transport fee (Rs / month)"
+              hint="Charged to every student in every class each month."
+              htmlFor="default-transport"
+            >
               <Input
                 id="default-transport"
                 type="number"
@@ -260,6 +265,13 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
               />
             </Field>
           </div>
+          <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
+            A default transport fee above zero applies to every active student in every class each month, starting
+            from the month it is set. Class or student transport structures override it, and a student-level{' '}
+            <strong>Full exemption</strong> removes transport for that student. Partial payments of any amount are
+            accepted and count toward the month and student totals. Saving recalculates the current month
+            automatically.
+          </p>
         </Panel>
 
         <Panel title="Monthly generation" subtitle="How obligations are created and prorated">

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { requireAuth, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
-import { asyncHandler, getSetting, setSetting, validate } from '../util.js';
+import { asyncHandler, currentPeriodPKT, getSetting, setSetting, validate } from '../util.js';
+import { markAllObligationsStale } from '../services/fees.js';
 
 const router = express.Router();
 
@@ -36,6 +37,14 @@ const DEFAULTS = {
 };
 
 const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
+
+// Settings that change what students owe; obligations must be rebuilt so the
+// current month reflects the new amounts immediately.
+const FEE_AFFECTING_KEYS = new Set([
+  'default_tuition_fee_paisa',
+  'default_transport_fee_paisa',
+  'proration_policy',
+]);
 
 async function allSettings(db) {
   const values = {};
@@ -105,7 +114,17 @@ router.put(
       await setSetting(db, key, normalized, req.user.id);
       changed[key] = normalized;
     }
+    if (changed.default_transport_fee_paisa !== undefined) {
+      // A newly set (or changed) default transport fee starts from the current
+      // month so it is never back-filled across historical months.
+      if ((Number(changed.default_transport_fee_paisa) || 0) > 0) {
+        await setSetting(db, 'default_transport_effective_from', currentPeriodPKT(), req.user.id);
+      }
+    }
     if (Object.keys(changed).length) {
+      if (Object.keys(changed).some((key) => FEE_AFFECTING_KEYS.has(key))) {
+        await markAllObligationsStale(db);
+      }
       await writeAudit(db, {
         user: req.user,
         action: 'settings.update',

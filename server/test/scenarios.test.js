@@ -1472,3 +1472,53 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
   assert.equal(resetCustom.json.financials.transportConfig.effectiveRatePaisa, 120000);
   assert.equal(resetCustom.json.financials.currentMonthTransportPaisa, 120000);
 });
+
+/* -------------------------------------------------------------------------- */
+/* 34 - Default transport applies to all classes; partial payments count      */
+/* -------------------------------------------------------------------------- */
+test('34 · Default transport fee applies to every class and partial payments count', async () => {
+  const studentId = state.monthlyStudent.id;
+  const classId = state.monthlyStudent.classId;
+
+  // Setting an institution default transport fee applies it to students who
+  // have not opted into transport, and recalculates the current month.
+  const settings = await state.admin.put('/settings', { default_transport_fee_paisa: 50000 });
+  assert.equal(settings.status, 200, settings.text);
+  assert.equal(settings.json.settings.default_transport_fee_paisa, 50000);
+
+  const before = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(before.status, 200, before.text);
+  assert.equal(before.json.financials.transportConfig.appliesToAll, true);
+  assert.equal(before.json.financials.transportConfig.source, 'institution_default');
+  assert.equal(before.json.financials.currentMonthTransportPaisa, 50000);
+  const paidBefore = before.json.financials.paidPaisa;
+
+  const overviewBefore = await state.admin.get(
+    `/dashboard/overview?date=${state.today}&month=${state.period}`,
+  );
+  assert.equal(overviewBefore.status, 200, overviewBefore.text);
+  const monthBefore = overviewBefore.json.kpis.monthCollectionPaisa;
+
+  // A partial payment (less than the monthly total) is accepted and counted.
+  const payment = await state.admin.post('/payments', {
+    studentId,
+    classId,
+    paymentDate: state.today,
+    amount: '1000.00',
+    method: 'cash',
+    idempotencyKey: `partial-${Date.now()}`,
+  });
+  assert.equal(payment.status, 201, payment.text);
+  assert.equal(payment.json.payment.amountPaisa, 100000);
+
+  const after = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(after.status, 200, after.text);
+  assert.equal(after.json.financials.paidPaisa, paidBefore + 100000);
+  assert.equal(after.json.financials.currentMonthStatus, 'PARTIAL');
+
+  const overviewAfter = await state.admin.get(
+    `/dashboard/overview?date=${state.today}&month=${state.period}`,
+  );
+  assert.equal(overviewAfter.status, 200, overviewAfter.text);
+  assert.equal(overviewAfter.json.kpis.monthCollectionPaisa, monthBefore + 100000);
+});
