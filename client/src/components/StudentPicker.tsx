@@ -104,6 +104,7 @@ export default function StudentPicker({
     if (!open || disabled) return;
     const controller = new AbortController();
     setLoading(true);
+    setOptions([]);
     const params = new URLSearchParams();
     if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
     if (debouncedFather.trim()) params.set('fatherName', debouncedFather.trim());
@@ -213,6 +214,8 @@ export default function StudentPicker({
             }}
             onChange={(event) => {
               setQuery(event.target.value);
+              setOptions([]);
+              setLoading(true);
               if (!open) setOpen(true);
             }}
             onKeyDown={(event) => {
@@ -275,13 +278,9 @@ export default function StudentPicker({
                   key={option.id}
                   type="button"
                   onMouseEnter={() => setHighlight(index)}
-                  onMouseDown={(event) => {
-                    // Prevent blur before click selection fires.
-                    event.preventDefault();
-                    select(option);
-                  }}
+                  onClick={() => select(option)}
                   className={cx(
-                    'flex min-h-[56px] w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-xs transition sm:grid sm:min-h-0 sm:grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] sm:py-2',
+                    'touch-manipulation flex min-h-[56px] w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-xs transition sm:grid sm:min-h-0 sm:grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] sm:py-2',
                     index === highlight ? 'bg-indigo-50 text-indigo-950' : 'hover:bg-slate-50',
                   )}
                 >

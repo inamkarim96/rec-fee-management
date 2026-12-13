@@ -134,11 +134,16 @@ export async function searchStudentOptions(
   let sessionSelect = 'NULL AS session_id, NULL AS session_name';
 
   if (effectiveSessionId) {
-    sessionJoin = `JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ${placeholder(
+    // Keep active students searchable even before they have an enrollment row
+    // for this session. Prefer the session class when one exists, then fall
+    // back to the student's saved class for initial/new-session setup.
+    sessionJoin = `LEFT JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ${placeholder(
       Number(effectiveSessionId),
-    )} AND e.status = 'enrolled' LEFT JOIN academic_sessions sess ON sess.id = e.session_id`;
-    displayClassId = 'e.class_id';
-    sessionSelect = 'e.session_id AS session_id, sess.name AS session_name';
+    )} AND e.status = 'enrolled' LEFT JOIN academic_sessions sess ON sess.id = ${placeholder(
+      Number(effectiveSessionId),
+    )}`;
+    displayClassId = 'COALESCE(e.class_id, s.class_id)';
+    sessionSelect = 'sess.id AS session_id, sess.name AS session_name';
   } else {
     sessionJoin =
       "LEFT JOIN academic_sessions sess ON sess.is_current = 1";

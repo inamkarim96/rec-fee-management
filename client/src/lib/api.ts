@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
 // Keep API requests same-origin so the deployed frontend's /api rewrite
@@ -86,6 +86,11 @@ function normalizeHeaders(headersInit?: HeadersInit): Record<string, string> {
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = normalizeHeaders(init.headers);
+  const method = (init.method || 'GET').toUpperCase();
+  if (method === 'GET') {
+    headers['Cache-Control'] = 'no-cache, no-store, max-age=0';
+    headers.Pragma = 'no-cache';
+  }
   let data: unknown = init.body;
   if (typeof init.body === 'string' && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
     headers['Content-Type'] = 'application/json';
@@ -93,7 +98,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const config: AxiosRequestConfig = {
     url: path,
-    method: (init.method || 'GET') as AxiosRequestConfig['method'],
+    method: method as AxiosRequestConfig['method'],
     headers,
     data,
     signal: init.signal ?? undefined,
@@ -148,8 +153,14 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [loading, setLoading] = useState<boolean>(Boolean(path));
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const previousPath = useRef(path);
 
   useEffect(() => {
+    if (previousPath.current !== path) {
+      previousPath.current = path;
+      setData(null);
+      setError(null);
+    }
     if (!path) {
       setLoading(false);
       return;

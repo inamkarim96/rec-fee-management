@@ -320,17 +320,8 @@ export default function FeeCollectionPage() {
     if (!selected || !financialData) return;
     if (lastStudentRef.current === selected.id) return;
     lastStudentRef.current = selected.id;
-    const suggested =
-      financialData.financials.currentMonthRemainingPaisa !== undefined &&
-      financialData.financials.currentMonthRemainingPaisa > 0
-        ? financialData.financials.currentMonthRemainingPaisa
-        : financialData.financials.outstandingPaisa > 0
-          ? financialData.financials.outstandingPaisa
-          : financialData.financials.currentMonthExpectedPaisa;
-    setAmount(suggested > 0 ? (suggested / 100).toFixed(2) : '');
     window.setTimeout(() => {
       amountInputRef.current?.focus();
-      amountInputRef.current?.select();
     }, 30);
   }, [selected, financialData]);
 
@@ -862,7 +853,7 @@ export default function FeeCollectionPage() {
                       }
                     }}
                     className={cx('input pl-9 text-lg font-semibold', error && 'input-error')}
-                    placeholder="0.00"
+                placeholder="Enter amount collected"
                     disabled={saving || !selected}
                   />
                 </div>
@@ -899,7 +890,7 @@ export default function FeeCollectionPage() {
                   className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                 >
                   <CircleDollarSign className="h-3.5 w-3.5" />
-                  Total remaining {formatMoney(Math.max(0, financials.outstandingPaisa))}
+                  Use total remaining · {formatMoney(Math.max(0, financials.outstandingPaisa))}
                 </button>
                 {(financials.currentMonthTransportRemainingPaisa ?? 0) > 0 ||
                 (financials.transportRemainingPaisa ?? 0) > 0 ||
@@ -924,7 +915,7 @@ export default function FeeCollectionPage() {
                     className="chip shrink-0 border-sky-200 bg-sky-50/80 text-sky-800 transition hover:border-sky-400 hover:bg-sky-100"
                   >
                     <Bus className="h-3.5 w-3.5 text-sky-600" />
-                    Pay transport{' '}
+                    Use transport due{' '}
                     {formatMoney(
                       (financials.transportRemainingPaisa ?? 0) > 0
                         ? financials.transportRemainingPaisa!
@@ -946,7 +937,7 @@ export default function FeeCollectionPage() {
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
                     <GraduationCap className="h-3.5 w-3.5" />
-                    Tuition due {formatMoney(financials.tuitionRemainingPaisa!)}
+                    Use tuition due · {formatMoney(financials.tuitionRemainingPaisa!)}
                   </button>
                 ) : null}
                 {financials.currentMonthRemainingPaisa !== undefined &&
@@ -960,7 +951,7 @@ export default function FeeCollectionPage() {
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
                     <CalendarDays className="h-3.5 w-3.5" />
-                    This month due {formatMoney(financials.currentMonthRemainingPaisa)}
+                    Use this month due · {formatMoney(financials.currentMonthRemainingPaisa)}
                   </button>
                 ) : null}
               </div>
