@@ -5,6 +5,8 @@ import {
   GraduationCap,
   Pencil,
   Plus,
+  Power,
+  PowerOff,
   TrendingUp,
   UserRound,
   Wallet,
@@ -17,6 +19,7 @@ import type { ClassInfo } from '../lib/types';
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Field,
@@ -39,10 +42,47 @@ interface ClassesResponse {
 }
 
 export default function ClassesPage() {
-  const { has } = useAuth();
+  const { has, refreshBootstrap } = useAuth();
+  const toast = useToast();
   const { data, loading, error, refetch } = useApi<ClassesResponse>('/classes');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ClassInfo | null>(null);
+  const [deactivating, setDeactivating] = useState<ClassInfo | null>(null);
+  const [savingDeactivate, setSavingDeactivate] = useState(false);
+  const [reactivating, setReactivating] = useState<number | null>(null);
+
+  const deactivate = async () => {
+    if (!deactivating) return;
+    setSavingDeactivate(true);
+    try {
+      await api(`/classes/${deactivating.id}`, { method: 'DELETE', body: JSON.stringify({}) });
+      toast.success('Class deactivated', `${deactivating.name} is hidden from new enrollments. History is preserved.`);
+      setDeactivating(null);
+      refetch();
+      await refreshBootstrap();
+    } catch (err) {
+      toast.error('Could not deactivate class', errorDetails(err));
+    } finally {
+      setSavingDeactivate(false);
+    }
+  };
+
+  const reactivate = async (klass: ClassInfo) => {
+    setReactivating(klass.id);
+    try {
+      await api(`/classes/${klass.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ active: true }),
+      });
+      toast.success('Class reactivated', `${klass.name} is available for enrollments again.`);
+      refetch();
+      await refreshBootstrap();
+    } catch (err) {
+      toast.error('Could not reactivate class', errorDetails(err));
+    } finally {
+      setReactivating(null);
+    }
+  };
 
   if (loading && !data) return <PageLoader label="Loading classes…" />;
   if (error && !data) return <ErrorState message={error} onRetry={refetch} />;
@@ -160,7 +200,7 @@ export default function ClassesPage() {
                 </div>
 
                 {has('classes.manage') ? (
-                  <div className="relative mt-3 flex justify-end">
+                  <div className="relative mt-3 flex justify-end gap-1.5">
                     <IconButton
                       label="Edit class"
                       icon={Pencil}
@@ -173,6 +213,32 @@ export default function ClassesPage() {
                         setFormOpen(true);
                       }}
                     />
+                    {klass.active ? (
+                      <IconButton
+                        label="Deactivate class"
+                        icon={PowerOff}
+                        variant="danger"
+                        className="pointer-events-auto"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setDeactivating(klass);
+                        }}
+                      />
+                    ) : (
+                      <IconButton
+                        label="Reactivate class"
+                        icon={Power}
+                        variant="secondary"
+                        className="pointer-events-auto"
+                        disabled={reactivating === klass.id}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          reactivate(klass);
+                        }}
+                      />
+                    )}
                   </div>
                 ) : null}
               </div>
@@ -186,6 +252,22 @@ export default function ClassesPage() {
         onClose={() => setFormOpen(false)}
         klass={editing}
         onSaved={() => refetch()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deactivating)}
+        onClose={() => setDeactivating(null)}
+        onConfirm={deactivate}
+        title="Deactivate class"
+        description={
+          <>
+            Deactivate <strong>{deactivating?.name}</strong>? It will no longer be available for new
+            students, fee structures or promotions. Student history, payments and reports are preserved.
+          </>
+        }
+        confirmLabel="Deactivate class"
+        tone="danger"
+        loading={savingDeactivate}
       />
     </div>
   );

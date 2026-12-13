@@ -403,6 +403,47 @@ router.post(
   }),
 );
 
+const classDayUpdateSchema = z.object({
+  date: z.string().refine((v) => isValidDateString(v), 'Invalid date.'),
+  label: z.string().trim().max(120).optional().nullable(),
+});
+
+router.put(
+  '/class-days/:id',
+  requirePermission('fees.manage'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const old = await db.get('SELECT * FROM scheduled_class_dates WHERE id = $1', [id]);
+    if (!old) throw new HttpError(404, 'CLASS_DAY_NOT_FOUND', 'Class day not found.');
+    const data = validate(classDayUpdateSchema, req.body);
+    const clash = await db.get(
+      `SELECT id FROM scheduled_class_dates
+       WHERE class_id = $1 AND date = $2 AND id != $3`,
+      [old.class_id, data.date, id],
+    );
+    if (clash) {
+      throw new HttpError(409, 'CLASS_DAY_EXISTS', 'That date is already scheduled for this class.');
+    }
+    await db.run('UPDATE scheduled_class_dates SET date = $1, label = $2 WHERE id = $3', [
+      data.date,
+      data.label || null,
+      id,
+    ]);
+    await markClassObligationsStale(db, old.class_id);
+    await writeAudit(db, {
+      user: req.user,
+      action: 'class_days.update',
+      entityType: 'class',
+      entityId: old.class_id,
+      oldValues: { date: old.date, label: old.label },
+      newValues: { date: data.date, label: data.label || null },
+      reason: req.body?.reason || null,
+    });
+    res.json({ ok: true });
+  }),
+);
+
 router.delete(
   '/class-days/:id',
   requirePermission('fees.manage'),

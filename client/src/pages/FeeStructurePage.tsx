@@ -280,6 +280,11 @@ function ClassDaysPanel({
   const [label, setLabel] = useState('');
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [editingDay, setEditingDay] = useState<ClassDayRow | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editLabel, setEditLabel] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     if (!classId && bootstrap?.classes?.length) setClassId(String(bootstrap.classes[0].id));
@@ -321,6 +326,38 @@ function ClassDaysPanel({
       toast.error('Could not remove class day', errorDetails(err));
     } finally {
       setRemoving(null);
+    }
+  };
+
+  const openEdit = (row: ClassDayRow) => {
+    setEditingDay(row);
+    setEditDate(row.date);
+    setEditLabel(row.label ?? '');
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editingDay) return;
+    if (!editDate) {
+      setEditError('Choose a date.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await api(`/fees/class-days/${editingDay.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ date: editDate, label: editLabel.trim() || null }),
+      });
+      toast.success('Class day updated', formatDate(editDate));
+      setEditingDay(null);
+      onChanged();
+    } catch (err) {
+      const message = errorDetails(err);
+      setEditError(message);
+      toast.error('Could not update class day', message);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -396,15 +433,25 @@ function ClassDaysPanel({
                       {formatDate(row.date)}
                       {row.label ? <span className="text-slate-400">Â· {row.label}</span> : null}
                       {has('fees.manage') ? (
-                        <button
-                          type="button"
-                          onClick={() => removeDay(row.id)}
-                          disabled={removing === row.id}
-                          className="ml-0.5 rounded p-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                          aria-label={`Remove ${row.date}`}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(row)}
+                            className="ml-0.5 rounded p-0.5 text-slate-400 transition hover:bg-white hover:text-indigo-600"
+                            aria-label={`Edit ${row.date}`}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeDay(row.id)}
+                            disabled={removing === row.id}
+                            className="rounded p-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                            aria-label={`Remove ${row.date}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
                       ) : null}
                     </span>
                   ))}
@@ -414,6 +461,43 @@ function ClassDaysPanel({
           </div>
         )}
       </Panel>
+
+      <Modal
+        open={Boolean(editingDay)}
+        onClose={() => setEditingDay(null)}
+        title="Edit class day"
+        description={editingDay ? `${editingDay.className} · ${monthLabel(month)}` : undefined}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditingDay(null)} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={saveEdit} loading={savingEdit}>
+              Save class day
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field label="Date" required htmlFor="edit-day-date" error={editError}>
+            <Input
+              id="edit-day-date"
+              type="date"
+              value={editDate}
+              onChange={(event) => setEditDate(event.target.value)}
+            />
+          </Field>
+          <Field label="Label" hint="Optional, e.g. revision day." htmlFor="edit-day-label">
+            <Input
+              id="edit-day-label"
+              value={editLabel}
+              onChange={(event) => setEditLabel(event.target.value)}
+              placeholder="Optional label"
+            />
+          </Field>
+        </div>
+      </Modal>
     </div>
   );
 }

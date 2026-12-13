@@ -10,6 +10,8 @@ import {
   Lock,
   Pencil,
   Plus,
+  Power,
+  PowerOff,
   RefreshCw,
   Save,
   Settings2,
@@ -445,14 +447,46 @@ function SessionsTab() {
 
 function ClassesTab() {
   const { refreshBootstrap } = useAuth();
+  const toast = useToast();
   const { data, loading, error, refetch } = useApi<{ rows: ClassInfo[] }>('/classes');
   const [editing, setEditing] = useState<ClassInfo | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deactivating, setDeactivating] = useState<ClassInfo | null>(null);
+  const [savingDeactivate, setSavingDeactivate] = useState(false);
+  const [reactivating, setReactivating] = useState<number | null>(null);
   const rows = data?.rows ?? [];
 
   const refresh = async () => {
     refetch();
     await refreshBootstrap();
+  };
+
+  const deactivate = async () => {
+    if (!deactivating) return;
+    setSavingDeactivate(true);
+    try {
+      await api(`/classes/${deactivating.id}`, { method: 'DELETE', body: JSON.stringify({}) });
+      toast.success('Class deactivated', `${deactivating.name} is hidden from new enrollments.`);
+      setDeactivating(null);
+      await refresh();
+    } catch (err) {
+      toast.error('Could not deactivate class', errorDetails(err));
+    } finally {
+      setSavingDeactivate(false);
+    }
+  };
+
+  const reactivate = async (klass: ClassInfo) => {
+    setReactivating(klass.id);
+    try {
+      await api(`/classes/${klass.id}`, { method: 'PUT', body: JSON.stringify({ active: true }) });
+      toast.success('Class reactivated', `${klass.name} is available again.`);
+      await refresh();
+    } catch (err) {
+      toast.error('Could not reactivate class', errorDetails(err));
+    } finally {
+      setReactivating(null);
+    }
   };
 
   if (loading && !data) return <PageLoader label="Loading classes…" />;
@@ -501,7 +535,25 @@ function ClassesTab() {
                       <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>
                     </div>
                   </div>
-                  <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
+                  <div className="flex shrink-0 items-center gap-1">
+                    <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
+                    {row.active ? (
+                      <IconButton
+                        label="Deactivate class"
+                        icon={PowerOff}
+                        variant="danger"
+                        onClick={() => setDeactivating(row)}
+                      />
+                    ) : (
+                      <IconButton
+                        label="Reactivate class"
+                        icon={Power}
+                        variant="secondary"
+                        disabled={reactivating === row.id}
+                        onClick={() => reactivate(row)}
+                      />
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -536,7 +588,25 @@ function ClassesTab() {
                         <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>
                       </td>
                       <td className="td text-right">
-                        <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
+                        <div className="flex items-center justify-end gap-1">
+                          <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
+                          {row.active ? (
+                            <IconButton
+                              label="Deactivate class"
+                              icon={PowerOff}
+                              variant="danger"
+                              onClick={() => setDeactivating(row)}
+                            />
+                          ) : (
+                            <IconButton
+                              label="Reactivate class"
+                              icon={Power}
+                              variant="secondary"
+                              disabled={reactivating === row.id}
+                              onClick={() => reactivate(row)}
+                            />
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -558,6 +628,22 @@ function ClassesTab() {
         classes={rows}
         onSaved={refresh}
       />
+
+      <ConfirmDialog
+        open={Boolean(deactivating)}
+        onClose={() => setDeactivating(null)}
+        onConfirm={deactivate}
+        title="Deactivate class"
+        description={
+          <>
+            Deactivate <strong>{deactivating?.name}</strong>? It will no longer be available for new
+            students, fee structures or promotions. History and payments are preserved.
+          </>
+        }
+        confirmLabel="Deactivate class"
+        tone="danger"
+        loading={savingDeactivate}
+      />
     </div>
   );
 }
@@ -578,6 +664,7 @@ function ClassModal({
   const toast = useToast();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [description, setDescription] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [nextClassId, setNextClassId] = useState('');
   const [isFinal, setIsFinal] = useState(false);
@@ -589,6 +676,7 @@ function ClassModal({
     if (!open) return;
     setName(klass?.name ?? '');
     setCode(klass?.code ?? '');
+    setDescription(klass?.description ?? '');
     setSortOrder(String(klass?.sortOrder ?? classes.length));
     setNextClassId(klass?.nextClassId ? String(klass.nextClassId) : '');
     setIsFinal(Boolean(klass?.isFinal));
@@ -606,6 +694,7 @@ function ClassModal({
     const payload = {
       name: name.trim(),
       code: code.trim() || null,
+      description: description.trim() || null,
       sortOrder: Number(sortOrder) || 0,
       nextClassId: isFinal || !nextClassId ? null : Number(nextClassId),
       isFinal,
@@ -672,6 +761,14 @@ function ClassModal({
             </Select>
           </Field>
         </div>
+        <Field label="Description" htmlFor="class-description">
+          <Textarea
+            id="class-description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Optional description shown on class pages"
+          />
+        </Field>
         <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm text-slate-700">
           <input type="checkbox" checked={isFinal} onChange={(event) => setIsFinal(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300" />
           <span>
