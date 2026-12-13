@@ -193,9 +193,10 @@ export default function StudentPicker({
             <button
               type="button"
               onClick={clearSelection}
-              className="rounded-md p-1 text-slate-400 transition hover:bg-white hover:text-slate-700"
-              aria-label="Clear selected student"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 transition hover:bg-white hover:text-indigo-900"
+              aria-label="Change student"
             >
+              <span>Change</span>
               <X className="h-4 w-4" />
             </button>
           ) : null}
