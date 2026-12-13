@@ -1572,3 +1572,48 @@ test('35 · Class-wise report exposes lifetime remaining and individual payment 
   assert.equal(excel.status, 200);
   assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
 });
+
+/* -------------------------------------------------------------------------- */
+/* 36 - Missing obligations self-heal for imported/up-to-date students         */
+/* -------------------------------------------------------------------------- */
+test('36 · Students flagged up to date with no obligations are rebuilt on read', async () => {
+  const created = await state.admin.post('/students', {
+    registrationNo: `TEST-HEAL-${Date.now()}`,
+    name: 'Self Heal Student',
+    fatherName: 'Self Heal Father',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+  });
+  assert.equal(created.status, 201, created.text);
+  const studentId = created.json.student.id;
+
+  const before = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(before.status, 200, before.text);
+  assert.ok(before.json.financials.expectedPaisa > 0, 'student must be billed');
+
+  // Simulate the imported state: flagged current, but no obligation rows at all.
+  const dbModule = await import('../src/db.js');
+  const db = dbModule.getDb();
+  await db.run('DELETE FROM fee_obligations WHERE student_id = $1', [studentId]);
+  await db.run(
+    'UPDATE students SET obligations_stale = 0, obligations_through = $1 WHERE id = $2',
+    [state.period, studentId],
+  );
+  const empty = await db.get(
+    'SELECT COUNT(*)::int AS c FROM fee_obligations WHERE student_id = $1',
+    [studentId],
+  );
+  assert.equal(empty.c, 0);
+
+  const after = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+  assert.equal(after.status, 200, after.text);
+  assert.ok(after.json.financials.expectedPaisa > 0, 'missing obligations must be rebuilt');
+  assert.ok(after.json.financials.outstandingPaisa > 0);
+  const rows = await db.all(
+    'SELECT period, amount_due_paisa FROM fee_obligations WHERE student_id = $1',
+    [studentId],
+  );
+  assert.ok(rows.length >= 1);
+  assert.ok(rows.some((row) => row.period === state.period));
+});

@@ -562,9 +562,26 @@ export async function ensureStudentObligations(db, studentId) {
   );
   if (!student) return;
   const cutoff = cutoffPeriodFor(student);
-  if (student.obligations_stale || student.obligations_through !== cutoff) {
+  if (await obligationsNeedRebuild(db, student, cutoff)) {
     await rebuildStudentObligations(db, studentId);
   }
+}
+
+/**
+ * A student can be flagged as up to date while having no obligation rows at all
+ * (for example records imported before any fee rule or institution default
+ * existed). Without this guard no fee is ever billed, so reports show a zero
+ * remaining balance. Rebuilding is safe here because there is nothing to keep.
+ */
+async function obligationsNeedRebuild(db, student, cutoff) {
+  if (student.obligations_stale) return true;
+  if (student.obligations_through !== cutoff) return true;
+  if (periodOf(student.admission_date) > cutoff) return false;
+  const existing = await db.get(
+    'SELECT 1 AS present FROM fee_obligations WHERE student_id = $1 LIMIT 1',
+    [student.id],
+  );
+  return !existing;
 }
 
 export async function ensureAllObligations(db) {
@@ -574,7 +591,7 @@ export async function ensureAllObligations(db) {
   );
   for (const s of students) {
     const cutoff = cutoffPeriodFor(s);
-    if (s.obligations_stale || s.obligations_through !== cutoff) {
+    if (await obligationsNeedRebuild(db, s, cutoff)) {
       await rebuildStudentObligations(db, s.id);
     }
   }
