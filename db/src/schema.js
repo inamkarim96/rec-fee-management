@@ -82,10 +82,10 @@ const migrations = [
         contact TEXT,
         admission_date TEXT NOT NULL,
         class_id INTEGER REFERENCES classes(id),
-        Contribution_method TEXT NOT NULL DEFAULT 'monthly',
-        monthly_Contribution_paisa INTEGER,
+        fee_method TEXT NOT NULL DEFAULT 'monthly',
+        monthly_fee_paisa INTEGER,
         class_day_rate_paisa INTEGER,
-        transport_Contribution_paisa INTEGER,
+        transport_fee_paisa INTEGER,
         transport_enabled INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'active',
         status_date TEXT,
@@ -116,7 +116,7 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_history_student ON student_class_history(student_id, start_date);
       CREATE INDEX IF NOT EXISTS idx_history_class ON student_class_history(class_id, start_date);
 
-      CREATE TABLE IF NOT EXISTS Contribution_structures (
+      CREATE TABLE IF NOT EXISTS fee_structures (
         id SERIAL PRIMARY KEY,
         scope TEXT NOT NULL,
         class_id INTEGER REFERENCES classes(id),
@@ -133,10 +133,10 @@ const migrations = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS idx_Contribution_structures_class ON Contribution_structures(class_id, effective_from);
-      CREATE INDEX IF NOT EXISTS idx_Contribution_structures_student ON Contribution_structures(student_id, effective_from);
-      CREATE INDEX IF NOT EXISTS idx_Contribution_structures_category
-        ON Contribution_structures(category, scope, class_id, student_id, effective_from);
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_class ON fee_structures(class_id, effective_from);
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_student ON fee_structures(student_id, effective_from);
+      CREATE INDEX IF NOT EXISTS idx_fee_structures_category
+        ON fee_structures(category, scope, class_id, student_id, effective_from);
 
       CREATE TABLE IF NOT EXISTS scheduled_class_dates (
         id SERIAL PRIMARY KEY,
@@ -149,7 +149,7 @@ const migrations = [
       );
       CREATE INDEX IF NOT EXISTS idx_scheduled_class ON scheduled_class_dates(class_id, date);
 
-      CREATE TABLE IF NOT EXISTS Contribution_obligations (
+      CREATE TABLE IF NOT EXISTS fee_obligations (
         id SERIAL PRIMARY KEY,
         student_id INTEGER NOT NULL REFERENCES students(id),
         class_id INTEGER NOT NULL REFERENCES classes(id),
@@ -166,9 +166,9 @@ const migrations = [
         generated_at TEXT NOT NULL,
         UNIQUE (student_id, period)
       );
-      CREATE INDEX IF NOT EXISTS idx_obligations_student ON Contribution_obligations(student_id, period);
-      CREATE INDEX IF NOT EXISTS idx_obligations_period ON Contribution_obligations(period, class_id);
-      CREATE INDEX IF NOT EXISTS idx_obligations_session ON Contribution_obligations(session_id, period);
+      CREATE INDEX IF NOT EXISTS idx_obligations_student ON fee_obligations(student_id, period);
+      CREATE INDEX IF NOT EXISTS idx_obligations_period ON fee_obligations(period, class_id);
+      CREATE INDEX IF NOT EXISTS idx_obligations_session ON fee_obligations(session_id, period);
 
       CREATE TABLE IF NOT EXISTS payments (
         id SERIAL PRIMARY KEY,
@@ -303,7 +303,7 @@ const migrations = [
         ON promotion_records(student_id, to_session_id) WHERE status = 'applied';
       CREATE INDEX IF NOT EXISTS idx_promotion_student ON promotion_records(student_id, from_session_id);
 
-      CREATE TABLE IF NOT EXISTS Contribution_generation_runs (
+      CREATE TABLE IF NOT EXISTS fee_generation_runs (
         id SERIAL PRIMARY KEY,
         period TEXT NOT NULL,
         session_id INTEGER REFERENCES academic_sessions(id),
@@ -314,7 +314,7 @@ const migrations = [
         created_at TEXT NOT NULL,
         notes TEXT
       );
-      CREATE INDEX IF NOT EXISTS idx_generation_period ON Contribution_generation_runs(period);
+      CREATE INDEX IF NOT EXISTS idx_generation_period ON fee_generation_runs(period);
     `,
   },
 ];

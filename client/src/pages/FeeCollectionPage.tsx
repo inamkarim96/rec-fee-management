@@ -223,7 +223,7 @@ function SearchableClassSelect({
   );
 }
 
-export default function ContributionCollectionPage() {
+export default function FeeCollectionPage() {
   const { bootstrap, user, has } = useAuth();
   const toast = useToast();
   const [searchParams] = useSearchParams();
@@ -241,7 +241,7 @@ export default function ContributionCollectionPage() {
   const [remarks, setRemarks] = useState('');
   const [editingTransport, setEditingTransport] = useState(false);
   const [transportEnabledDraft, setTransportEnabledDraft] = useState(false);
-  const [transportContributionDraft, setTransportContributionDraft] = useState('');
+  const [transportFeeDraft, setTransportFeeDraft] = useState('');
   const [savingTransport, setSavingTransport] = useState(false);
   const [requireConfirm, setRequireConfirm] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<Record<string, unknown> | null>(null);
@@ -312,8 +312,8 @@ export default function ContributionCollectionPage() {
     if (!financialData) return;
     const tc = financialData.financials.transportConfig;
     setTransportEnabledDraft(tc ? tc.enabled : Boolean(financialData.student.transportEnabled));
-    const custom = tc?.customContributionPaisa ?? financialData.student.transportContributionPaisa ?? null;
-    setTransportContributionDraft(custom && custom > 0 ? (custom / 100).toFixed(2) : '');
+    const custom = tc?.customFeePaisa ?? financialData.student.transportFeePaisa ?? null;
+    setTransportFeeDraft(custom && custom > 0 ? (custom / 100).toFixed(2) : '');
   }, [financialData]);
 
   useEffect(() => {
@@ -349,21 +349,21 @@ export default function ContributionCollectionPage() {
     if (!selected) return;
     setSavingTransport(true);
     try {
-      const ContributionValue = transportEnabledDraft && transportContributionDraft.trim() ? transportContributionDraft.trim() : null;
+      const feeValue = transportEnabledDraft && transportFeeDraft.trim() ? transportFeeDraft.trim() : null;
       await api(`/students/${selected.id}`, {
         method: 'PUT',
         body: JSON.stringify({
           transportEnabled: transportEnabledDraft,
-          transportContribution: ContributionValue,
+          transportFee: feeValue,
         }),
       });
       setSelected((prev) =>
         prev
           ? {
-            ...prev,
-            transportEnabled: transportEnabledDraft,
-            transportContributionPaisa: ContributionValue ? Math.round(Number(ContributionValue) * 100) : null,
-          }
+              ...prev,
+              transportEnabled: transportEnabledDraft,
+              transportFeePaisa: feeValue ? Math.round(Number(feeValue) * 100) : null,
+            }
           : prev,
       );
       setEditingTransport(false);
@@ -371,7 +371,7 @@ export default function ContributionCollectionPage() {
       await refetchFinancials();
       toast.success(
         transportEnabledDraft ? 'Transport enabled' : 'Transport disabled',
-        `${selected.name}'s Contribution obligations were recalculated.`,
+        `${selected.name}'s fee obligations were recalculated.`,
       );
     } catch (err) {
       toast.error('Could not update transport', errorDetails(err));
@@ -480,8 +480,8 @@ export default function ContributionCollectionPage() {
   return (
     <div className="pb-20 lg:pb-0">
       <PageHeader
-        eyebrow="Contribution collection"
-        title="Quick Contribution Collection"
+        eyebrow="Fee collection"
+        title="Quick Fee Collection"
         subtitle="Select a class, search by student name or registration number, verify balance, and record payment in seconds."
       />
 
@@ -653,7 +653,7 @@ export default function ContributionCollectionPage() {
                       <Badge
                         tone={
                           financialData.financials.transportConfig.enabled &&
-                            !financialData.financials.transportConfig.isExempt
+                          !financialData.financials.transportConfig.isExempt
                             ? 'sky'
                             : 'slate'
                         }
@@ -671,8 +671,8 @@ export default function ContributionCollectionPage() {
                 </div>
 
                 {financialData.classOnDate &&
-                  financialData.student.classId &&
-                  financialData.classOnDate.id !== financialData.student.classId ? (
+                financialData.student.classId &&
+                financialData.classOnDate.id !== financialData.student.classId ? (
                   <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
                     On {formatDate(paymentDate)}, this student was enrolled in{' '}
                     <strong>{financialData.classOnDate.name}</strong>. The payment will be recorded
@@ -710,10 +710,11 @@ export default function ContributionCollectionPage() {
                       {financialData.financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining'}
                     </p>
                     <p
-                      className={`mt-0.5 font-semibold ${financialData.financials.outstandingPaisa > 0
-                        ? 'text-rose-600'
-                        : 'text-emerald-700'
-                        }`}
+                      className={`mt-0.5 font-semibold ${
+                        financialData.financials.outstandingPaisa > 0
+                          ? 'text-rose-600'
+                          : 'text-emerald-700'
+                      }`}
                     >
                       {formatMoney(
                         financialData.financials.overpaidPaisa > 0
@@ -730,17 +731,18 @@ export default function ContributionCollectionPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                         <span className="text-slate-500">
                           {financialData.financials.transportConfig?.enabled
-                            ? `Transport active (${financialData.financials.transportConfig.source === 'student_default'
-                              ? 'custom student rate'
-                              : financialData.financials.transportConfig.source === 'class'
-                                ? 'class rate'
-                                : financialData.financials.transportConfig.source === 'student'
-                                  ? 'student override'
-                                  : 'institution default'
-                            })`
+                            ? `Transport active (${
+                                financialData.financials.transportConfig.source === 'student_default'
+                                  ? 'custom student rate'
+                                  : financialData.financials.transportConfig.source === 'class'
+                                    ? 'class rate'
+                                    : financialData.financials.transportConfig.source === 'student'
+                                      ? 'student override'
+                                      : 'institution default'
+                              })`
                             : `Transport disabled (default rate: ${formatMoney(
-                              financialData.financials.transportConfig?.defaultRatePaisa ?? 0,
-                            )})`}
+                                financialData.financials.transportConfig?.defaultRatePaisa ?? 0,
+                              )})`}
                         </span>
                         <button
                           type="button"
@@ -776,7 +778,7 @@ export default function ContributionCollectionPage() {
                           </span>
                         </div>
                         {financialData.financials.transportConfig?.appliesToAll &&
-                          !financialData.financials.transportConfig?.isExempt ? (
+                        !financialData.financials.transportConfig?.isExempt ? (
                           <p className="text-[11px] leading-relaxed text-slate-500">
                             The institution default is charged to every student each month. To opt this student out,
                             add a transport structure marked Full exemption in Settings.
@@ -787,8 +789,8 @@ export default function ContributionCollectionPage() {
                             type="number"
                             min="0"
                             step="0.01"
-                            value={transportContributionDraft}
-                            onChange={(event) => setTransportContributionDraft(event.target.value)}
+                            value={transportFeeDraft}
+                            onChange={(event) => setTransportFeeDraft(event.target.value)}
                             disabled={!transportEnabledDraft || savingTransport}
                             placeholder="Custom Rs (blank = default)"
                             className="h-8 flex-1 text-xs"
@@ -851,7 +853,7 @@ export default function ContributionCollectionPage() {
                       }
                     }}
                     className={cx('input pl-9 text-lg font-semibold', error && 'input-error')}
-                    placeholder="Enter amount collected"
+                placeholder="Enter amount collected"
                     disabled={saving || !selected}
                   />
                 </div>
@@ -883,7 +885,7 @@ export default function ContributionCollectionPage() {
                         ? (financials.outstandingPaisa / 100).toFixed(2)
                         : '',
                     );
-                    if (remarks === 'Transport Contribution' || remarks === 'Tuition Contribution') setRemarks('');
+                    if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
                   }}
                   className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                 >
@@ -891,9 +893,9 @@ export default function ContributionCollectionPage() {
                   Use total remaining · {formatMoney(Math.max(0, financials.outstandingPaisa))}
                 </button>
                 {(financials.currentMonthTransportRemainingPaisa ?? 0) > 0 ||
-                  (financials.transportRemainingPaisa ?? 0) > 0 ||
-                  (financials.transportConfig?.enabled &&
-                    (financials.transportConfig.effectiveRatePaisa ?? 0) > 0) ? (
+                (financials.transportRemainingPaisa ?? 0) > 0 ||
+                (financials.transportConfig?.enabled &&
+                  (financials.transportConfig.effectiveRatePaisa ?? 0) > 0) ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -905,8 +907,8 @@ export default function ContributionCollectionPage() {
                             : financials.transportConfig?.effectiveRatePaisa ?? 0;
                       if (transportDue > 0) {
                         setAmount((transportDue / 100).toFixed(2));
-                        if (!remarks.trim() || remarks === 'Tuition Contribution') {
-                          setRemarks('Transport Contribution');
+                        if (!remarks.trim() || remarks === 'Tuition fee') {
+                          setRemarks('Transport fee');
                         }
                       }
                     }}
@@ -928,8 +930,8 @@ export default function ContributionCollectionPage() {
                     type="button"
                     onClick={() => {
                       setAmount((financials.tuitionRemainingPaisa! / 100).toFixed(2));
-                      if (!remarks.trim() || remarks === 'Transport Contribution') {
-                        setRemarks('Tuition Contribution');
+                      if (!remarks.trim() || remarks === 'Transport fee') {
+                        setRemarks('Tuition fee');
                       }
                     }}
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
@@ -939,12 +941,12 @@ export default function ContributionCollectionPage() {
                   </button>
                 ) : null}
                 {financials.currentMonthRemainingPaisa !== undefined &&
-                  financials.currentMonthRemainingPaisa > 0 ? (
+                financials.currentMonthRemainingPaisa > 0 ? (
                   <button
                     type="button"
                     onClick={() => {
                       setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
-                      if (remarks === 'Transport Contribution' || remarks === 'Tuition Contribution') setRemarks('');
+                      if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
                     }}
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
@@ -1021,8 +1023,8 @@ export default function ContributionCollectionPage() {
         <div className="space-y-5">
           {!selected ? (
             <Panel
-              title="Student Contribution summary"
-              subtitle="Select a class and student to auto-fill Contribution details"
+              title="Student fee summary"
+              subtitle="Select a class and student to auto-fill fee details"
             >
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
@@ -1031,18 +1033,18 @@ export default function ContributionCollectionPage() {
                 <p className="mt-3 text-sm font-medium text-slate-700">No student selected</p>
                 <p className="mt-1 max-w-xs text-xs text-slate-400">
                   Choose a class and start typing a name, registration number, or father&apos;s name.
-                  All Contribution details load automatically on selection.
+                  All fee details load automatically on selection.
                 </p>
               </div>
             </Panel>
           ) : financialLoading && !financialData ? (
-            <Panel title="Student Contribution summary">
+            <Panel title="Student fee summary">
               <p className="py-8 text-center text-sm text-slate-400">Loading student record…</p>
             </Panel>
           ) : financials && financialData ? (
             <>
               <Panel
-                title="Student Contribution summary"
+                title="Student fee summary"
                 subtitle={`${activeSessionName} · As of ${formatDate(financialData.financials.asOfDate)}`}
               >
                 <div className="space-y-3">
@@ -1059,8 +1061,9 @@ export default function ContributionCollectionPage() {
                           {financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining balance'}
                         </p>
                         <p
-                          className={`mt-1 text-2xl font-semibold ${financials.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
-                            }`}
+                          className={`mt-1 text-2xl font-semibold ${
+                            financials.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+                          }`}
                         >
                           {formatMoney(
                             financials.overpaidPaisa > 0
@@ -1070,8 +1073,9 @@ export default function ContributionCollectionPage() {
                         </p>
                       </div>
                       <CircleDollarSign
-                        className={`h-8 w-8 ${financials.outstandingPaisa > 0 ? 'text-rose-200' : 'text-emerald-200'
-                          }`}
+                        className={`h-8 w-8 ${
+                          financials.outstandingPaisa > 0 ? 'text-rose-200' : 'text-emerald-200'
+                        }`}
                       />
                     </div>
                   </div>
@@ -1096,7 +1100,7 @@ export default function ContributionCollectionPage() {
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-500">
-                        {monthLabel(financialData.currentPeriod)} expected Contribution
+                        {monthLabel(financialData.currentPeriod)} expected fee
                       </p>
                       {financials.currentMonthStatus ? (
                         <StatusBadge status={financials.currentMonthStatus} />
@@ -1109,10 +1113,10 @@ export default function ContributionCollectionPage() {
                       {currentObligation
                         ? currentObligation.method === 'class_day'
                           ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
-                            currentObligation.detail?.ratePaisa ?? 0,
-                          )}`
-                          : 'Monthly Contribution structure'
-                        : 'No Contribution obligation configured for this month'}
+                              currentObligation.detail?.ratePaisa ?? 0,
+                            )}`
+                          : 'Monthly fee structure'
+                        : 'No fee obligation configured for this month'}
                       {financials.currentMonthPaidPaisa !== undefined
                         ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
                         : ''}
@@ -1360,8 +1364,9 @@ function SuccessPanel({
             Remaining balance
           </p>
           <p
-            className={`font-semibold ${receipt.snapshot.remainingBalancePaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
-              }`}
+            className={`font-semibold ${
+              receipt.snapshot.remainingBalancePaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+            }`}
           >
             {formatMoney(Math.max(0, receipt.snapshot.remainingBalancePaisa))}
           </p>

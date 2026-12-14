@@ -11,7 +11,7 @@ import { api, errorDetails, qs, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { monthLabel, toRupeesInput } from '../lib/format';
-import type { ContributionStructure } from '../lib/types';
+import type { FeeStructure } from '../lib/types';
 import {
   Badge,
   Button,
@@ -30,23 +30,23 @@ import {
 } from './ui';
 import StudentPicker, { type StudentOption } from './StudentPicker';
 
-export type ContributionCategory = 'tuition' | 'transport' | 'other';
-export type ContributionScope = 'class' | 'student';
+export type FeeCategory = 'tuition' | 'transport' | 'other';
+export type FeeScope = 'class' | 'student';
 
-const CATEGORY_LABELS: Record<ContributionCategory, string> = {
+const CATEGORY_LABELS: Record<FeeCategory, string> = {
   tuition: 'Tuition',
   transport: 'Transport',
   other: 'Other',
 };
 
-const CATEGORY_TONES: Record<ContributionCategory, 'indigo' | 'sky' | 'violet'> = {
+const CATEGORY_TONES: Record<FeeCategory, 'indigo' | 'sky' | 'violet'> = {
   tuition: 'indigo',
   transport: 'sky',
   other: 'violet',
 };
 
-export default function ContributionStructuresPanel({
-  title = 'Contribution structures',
+export default function FeeStructuresPanel({
+  title = 'Fee structures',
   subtitle = 'Class-level defaults and student-level overrides. The most specific applicable entry wins.',
   fixedCategory,
   fixedScope,
@@ -55,29 +55,29 @@ export default function ContributionStructuresPanel({
 }: {
   title?: string;
   subtitle?: string;
-  fixedCategory?: ContributionCategory;
-  fixedScope?: ContributionScope;
+  fixedCategory?: FeeCategory;
+  fixedScope?: FeeScope;
   onlyAdjusted?: boolean;
   onChanged?: () => void;
 }) {
   const { bootstrap, has } = useAuth();
   const toast = useToast();
-  const [category, setCategory] = useState<ContributionCategory | 'all'>(fixedCategory ?? 'all');
-  const [scope, setScope] = useState<ContributionScope | 'all'>(fixedScope ?? 'all');
-  const [editing, setEditing] = useState<ContributionStructure | null>(null);
+  const [category, setCategory] = useState<FeeCategory | 'all'>(fixedCategory ?? 'all');
+  const [scope, setScope] = useState<FeeScope | 'all'>(fixedScope ?? 'all');
+  const [editing, setEditing] = useState<FeeStructure | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [deleting, setDeleting] = useState<ContributionStructure | null>(null);
+  const [deleting, setDeleting] = useState<FeeStructure | null>(null);
   const [savingDelete, setSavingDelete] = useState(false);
 
-  const structures = useApi<{ rows: ContributionStructure[] }>(
-    `/Contributions/structures${qs({
+  const structures = useApi<{ rows: FeeStructure[] }>(
+    `/fees/structures${qs({
       category: fixedCategory ?? (category === 'all' ? undefined : category),
       scope: fixedScope ?? (scope === 'all' ? undefined : scope),
     })}`,
     [category, scope, fixedCategory, fixedScope],
   );
 
-  const canManage = has('Contributions.manage');
+  const canManage = has('fees.manage');
   const rows = (structures.data?.rows ?? []).filter(
     (row) => !onlyAdjusted || row.isExempt || row.discountPaisa > 0,
   );
@@ -96,15 +96,15 @@ export default function ContributionStructuresPanel({
     if (!deleting) return;
     setSavingDelete(true);
     try {
-      await api(`/Contributions/structures/${deleting.id}`, {
+      await api(`/fees/structures/${deleting.id}`, {
         method: 'DELETE',
         body: JSON.stringify({}),
       });
-      toast.success('Contribution structure removed', 'Obligations will be recalculated from the remaining configuration.');
+      toast.success('Fee structure removed', 'Obligations will be recalculated from the remaining configuration.');
       setDeleting(null);
       refresh();
     } catch (err) {
-      toast.error('Could not remove Contribution structure', errorDetails(err));
+      toast.error('Could not remove fee structure', errorDetails(err));
     } finally {
       setSavingDelete(false);
     }
@@ -121,7 +121,7 @@ export default function ContributionStructuresPanel({
             {!fixedCategory ? (
               <Select
                 value={category}
-                onChange={(event) => setCategory(event.target.value as ContributionCategory | 'all')}
+                onChange={(event) => setCategory(event.target.value as FeeCategory | 'all')}
                 className="h-8 w-32 text-xs"
                 aria-label="Filter by category"
               >
@@ -134,12 +134,12 @@ export default function ContributionStructuresPanel({
             {!fixedScope ? (
               <Select
                 value={scope}
-                onChange={(event) => setScope(event.target.value as ContributionScope | 'all')}
+                onChange={(event) => setScope(event.target.value as FeeScope | 'all')}
                 className="h-8 w-32 text-xs"
                 aria-label="Filter by scope"
               >
                 <option value="all">All targets</option>
-                <option value="class">Class Contributions</option>
+                <option value="class">Class fees</option>
                 <option value="student">Student overrides</option>
               </Select>
             ) : null}
@@ -158,196 +158,198 @@ export default function ContributionStructuresPanel({
         ) : rows.length === 0 ? (
           <EmptyState
             icon={CircleDollarSign}
-            title="No Contribution structures yet"
-            description="Add a Contribution structure to start generating monthly obligations for students."
+            title="No fee structures yet"
+            description="Add a fee structure to start generating monthly obligations for students."
             action={
               canManage ? (
                 <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
-                  Add Contribution structure
+                  Add fee structure
                 </Button>
               ) : undefined
             }
           />
         ) : (
           <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {rows.map((row) => (
-                <div key={row.id} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
-                          }`}
-                      >
-                        {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-900">
-                          {row.scope === 'class' ? row.className : row.studentName}
-                        </p>
-                        <p className="truncate text-[11px] text-slate-400">
-                          {row.scope === 'class' ? 'Class Contribution' : `Student override · ${row.registrationNo ?? '—'}`}
-                        </p>
-                      </div>
+          <div className="divide-y divide-slate-100 md:hidden">
+            {rows.map((row) => (
+              <div key={row.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+                      }`}
+                    >
+                      {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-900">
+                        {row.scope === 'class' ? row.className : row.studentName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-400">
+                        {row.scope === 'class' ? 'Class fee' : `Student override · ${row.registrationNo ?? '—'}`}
+                      </p>
                     </div>
-                    {canManage ? (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <IconButton
-                          label="Edit Contribution structure"
-                          icon={Pencil}
-                          variant="secondary"
-                          onClick={() => {
-                            setEditing(row);
-                            setFormOpen(true);
-                          }}
-                        />
-                        <IconButton
-                          label="Delete Contribution structure"
-                          icon={Trash2}
-                          variant="danger"
-                          onClick={() => setDeleting(row)}
-                        />
-                      </div>
+                  </div>
+                  {canManage ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <IconButton
+                        label="Edit fee structure"
+                        icon={Pencil}
+                        variant="secondary"
+                        onClick={() => {
+                          setEditing(row);
+                          setFormOpen(true);
+                        }}
+                      />
+                      <IconButton
+                        label="Delete fee structure"
+                        icon={Trash2}
+                        variant="danger"
+                        onClick={() => setDeleting(row)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
+                  <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
+                    {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
+                  </Badge>
+                  {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
+                </div>
+
+                <div className="mt-2.5 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {row.isExempt ? (
+                        <span className="text-emerald-600">Exempt</span>
+                      ) : (
+                        <>
+                          <Money value={row.amountPaisa} />
+                          <span className="text-[11px] font-normal text-slate-400">
+                            {row.method === 'class_day' ? ' / day' : ' / month'}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                    {!row.isExempt && row.discountPaisa > 0 ? (
+                      <p className="text-[11px] text-slate-500">
+                        Discount <Money value={row.discountPaisa} muted />
+                      </p>
                     ) : null}
                   </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
-                    <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
-                      {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
-                    </Badge>
-                    {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
-                  </div>
-
-                  <div className="mt-2.5 flex items-end justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {row.isExempt ? (
-                          <span className="text-emerald-600">Exempt</span>
-                        ) : (
-                          <>
-                            <Money value={row.amountPaisa} />
-                            <span className="text-[11px] font-normal text-slate-400">
-                              {row.method === 'class_day' ? ' / day' : ' / month'}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                      {!row.isExempt && row.discountPaisa > 0 ? (
-                        <p className="text-[11px] text-slate-500">
-                          Discount <Money value={row.discountPaisa} muted />
-                        </p>
-                      ) : null}
-                    </div>
-                    <p className="text-right text-[11px] text-slate-500">
-                      {monthLabel(row.effectiveFrom)}
-                      <span className="block text-slate-400">
-                        {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
-                      </span>
-                    </p>
-                  </div>
+                  <p className="text-right text-[11px] text-slate-500">
+                    {monthLabel(row.effectiveFrom)}
+                    <span className="block text-slate-400">
+                      {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
+                    </span>
+                  </p>
                 </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Applies to</th>
-                    <th className="th">Category</th>
-                    <th className="th">Method</th>
-                    <th className="th text-right">Amount</th>
-                    <th className="th text-right">Discount / Exempt</th>
-                    <th className="th">Effective</th>
-                    {canManage ? <th className="th text-right">Actions</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id} className="tr">
-                      <td className="td">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`flex h-8 w-8 items-center justify-center rounded-lg ${row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
-                              }`}
-                          >
-                            {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap hidden md:block">
+            <table className="w-full">
+              <thead className="thead">
+                <tr>
+                  <th className="th">Applies to</th>
+                  <th className="th">Category</th>
+                  <th className="th">Method</th>
+                  <th className="th text-right">Amount</th>
+                  <th className="th text-right">Discount / Exempt</th>
+                  <th className="th">Effective</th>
+                  {canManage ? <th className="th text-right">Actions</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className="tr">
+                    <td className="td">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                            row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+                          }`}
+                        >
+                          {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+                        </span>
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            {row.scope === 'class' ? row.className : row.studentName}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {row.scope === 'class' ? 'Class fee' : `Student override · ${row.registrationNo ?? '—'}`}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="td">
+                      <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
+                    </td>
+                    <td className="td">
+                      <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
+                        {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
+                      </Badge>
+                    </td>
+                    <td className="td text-right font-medium">
+                      {row.isExempt ? (
+                        <span className="text-xs font-semibold text-emerald-600">Exempt</span>
+                      ) : (
+                        <>
+                          <Money value={row.amountPaisa} />
+                          <span className="text-[11px] font-normal text-slate-400">
+                            {row.method === 'class_day' ? ' / day' : ' / month'}
                           </span>
-                          <div>
-                            <p className="font-medium text-slate-900">
-                              {row.scope === 'class' ? row.className : row.studentName}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              {row.scope === 'class' ? 'Class Contribution' : `Student override · ${row.registrationNo ?? '—'}`}
-                            </p>
-                          </div>
+                        </>
+                      )}
+                    </td>
+                    <td className="td text-right text-xs text-slate-600">
+                      {row.isExempt ? (
+                        <Badge tone="emerald">Full exemption</Badge>
+                      ) : row.discountPaisa > 0 ? (
+                        <Money value={row.discountPaisa} muted />
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="td text-xs">
+                      {monthLabel(row.effectiveFrom)}
+                      {row.effectiveTo ? ` → ${monthLabel(row.effectiveTo)}` : ' → ongoing'}
+                    </td>
+                    {canManage ? (
+                      <td className="td text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <IconButton
+                            label="Edit fee structure"
+                            icon={Pencil}
+                            variant="secondary"
+                            onClick={() => {
+                              setEditing(row);
+                              setFormOpen(true);
+                            }}
+                          />
+                          <IconButton
+                            label="Delete fee structure"
+                            icon={Trash2}
+                            variant="danger"
+                            onClick={() => setDeleting(row)}
+                          />
                         </div>
                       </td>
-                      <td className="td">
-                        <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
-                      </td>
-                      <td className="td">
-                        <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
-                          {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
-                        </Badge>
-                      </td>
-                      <td className="td text-right font-medium">
-                        {row.isExempt ? (
-                          <span className="text-xs font-semibold text-emerald-600">Exempt</span>
-                        ) : (
-                          <>
-                            <Money value={row.amountPaisa} />
-                            <span className="text-[11px] font-normal text-slate-400">
-                              {row.method === 'class_day' ? ' / day' : ' / month'}
-                            </span>
-                          </>
-                        )}
-                      </td>
-                      <td className="td text-right text-xs text-slate-600">
-                        {row.isExempt ? (
-                          <Badge tone="emerald">Full exemption</Badge>
-                        ) : row.discountPaisa > 0 ? (
-                          <Money value={row.discountPaisa} muted />
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="td text-xs">
-                        {monthLabel(row.effectiveFrom)}
-                        {row.effectiveTo ? ` → ${monthLabel(row.effectiveTo)}` : ' → ongoing'}
-                      </td>
-                      {canManage ? (
-                        <td className="td text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <IconButton
-                              label="Edit Contribution structure"
-                              icon={Pencil}
-                              variant="secondary"
-                              onClick={() => {
-                                setEditing(row);
-                                setFormOpen(true);
-                              }}
-                            />
-                            <IconButton
-                              label="Delete Contribution structure"
-                              icon={Trash2}
-                              variant="danger"
-                              onClick={() => setDeleting(row)}
-                            />
-                          </div>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           </>
         )}
       </Panel>
 
-      <ContributionStructureModal
+      <FeeStructureModal
         open={formOpen}
         onClose={() => setFormOpen(false)}
         structure={editing}
@@ -361,12 +363,12 @@ export default function ContributionStructuresPanel({
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
         onConfirm={confirmDelete}
-        title="Delete Contribution structure"
+        title="Delete fee structure"
         description={
           <span>
             Remove the {deleting?.scope === 'class' ? 'class' : 'student'} structure for{' '}
             <strong>{deleting?.scope === 'class' ? deleting?.className : deleting?.studentName}</strong>? Existing
-            obligations will be recalculated using the remaining Contribution configuration.
+            obligations will be recalculated using the remaining fee configuration.
           </span>
         }
         confirmLabel="Delete structure"
@@ -377,7 +379,7 @@ export default function ContributionStructuresPanel({
   );
 }
 
-export function ContributionStructureModal({
+export function FeeStructureModal({
   open,
   onClose,
   structure,
@@ -389,19 +391,19 @@ export function ContributionStructureModal({
 }: {
   open: boolean;
   onClose: () => void;
-  structure: ContributionStructure | null;
-  fixedCategory?: ContributionCategory;
-  fixedScope?: ContributionScope;
+  structure: FeeStructure | null;
+  fixedCategory?: FeeCategory;
+  fixedScope?: FeeScope;
   defaultClassId?: number;
   defaultPeriod?: string;
   onSaved: () => void;
 }) {
   const { bootstrap } = useAuth();
   const toast = useToast();
-  const [scope, setScope] = useState<ContributionScope>('class');
+  const [scope, setScope] = useState<FeeScope>('class');
   const [classId, setClassId] = useState('');
   const [student, setStudent] = useState<StudentOption | null>(null);
-  const [category, setCategory] = useState<ContributionCategory>('tuition');
+  const [category, setCategory] = useState<FeeCategory>('tuition');
   const [method, setMethod] = useState<'monthly' | 'class_day'>('monthly');
   const [amount, setAmount] = useState('');
   const [discount, setDiscount] = useState('');
@@ -419,14 +421,14 @@ export function ContributionStructureModal({
     setStudent(
       structure?.scope === 'student' && structure.studentId
         ? {
-          id: structure.studentId,
-          registrationNo: structure.registrationNo ?? '',
-          name: structure.studentName ?? '',
-          fatherName: '',
-          status: 'active',
-          classId: null,
-          className: null,
-        }
+            id: structure.studentId,
+            registrationNo: structure.registrationNo ?? '',
+            name: structure.studentName ?? '',
+            fatherName: '',
+            status: 'active',
+            classId: null,
+            className: null,
+          }
         : null,
     );
     setCategory(structure?.category ?? fixedCategory ?? 'tuition');
@@ -450,11 +452,11 @@ export function ContributionStructureModal({
       return;
     }
     if (!isExempt && (!amount || Number(amount) <= 0)) {
-      setError('Enter a Contribution amount greater than zero, or mark the Contribution as exempt.');
+      setError('Enter a fee amount greater than zero, or mark the fee as exempt.');
       return;
     }
     if (!isExempt && discount && Number(discount) > Number(amount)) {
-      setError('Discount cannot exceed the Contribution amount.');
+      setError('Discount cannot exceed the fee amount.');
       return;
     }
     if (!effectiveFrom) {
@@ -478,18 +480,18 @@ export function ContributionStructureModal({
     };
     try {
       if (structure) {
-        await api(`/Contributions/structures/${structure.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-        toast.success('Contribution structure updated', 'Future obligations will use the new configuration.');
+        await api(`/fees/structures/${structure.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        toast.success('Fee structure updated', 'Future obligations will use the new configuration.');
       } else {
-        await api('/Contributions/structures', { method: 'POST', body: JSON.stringify(payload) });
-        toast.success('Contribution structure added', 'Obligations have been recalculated.');
+        await api('/fees/structures', { method: 'POST', body: JSON.stringify(payload) });
+        toast.success('Fee structure added', 'Obligations have been recalculated.');
       }
       onSaved();
       onClose();
     } catch (err) {
       const message = errorDetails(err);
       setError(message);
-      toast.error('Could not save Contribution structure', message);
+      toast.error('Could not save fee structure', message);
     } finally {
       setSaving(false);
     }
@@ -499,8 +501,8 @@ export function ContributionStructureModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={structure ? 'Edit Contribution structure' : 'Add Contribution structure'}
-      description="Class Contributions apply to all students; student entries override them. Historical obligations are preserved."
+      title={structure ? 'Edit fee structure' : 'Add fee structure'}
+      description="Class fees apply to all students; student entries override them. Historical obligations are preserved."
       size="md"
       footer={
         <>
@@ -508,7 +510,7 @@ export function ContributionStructureModal({
             Cancel
           </Button>
           <Button variant="primary" onClick={submit} loading={saving}>
-            {structure ? 'Save changes' : 'Add Contribution structure'}
+            {structure ? 'Save changes' : 'Add fee structure'}
           </Button>
         </>
       }
@@ -516,11 +518,11 @@ export function ContributionStructureModal({
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {!fixedScope ? (
-            <Field label="Applies to" htmlFor="Contribution-scope">
+            <Field label="Applies to" htmlFor="fee-scope">
               <Select
-                id="Contribution-scope"
+                id="fee-scope"
                 value={scope}
-                onChange={(event) => setScope(event.target.value as ContributionScope)}
+                onChange={(event) => setScope(event.target.value as FeeScope)}
               >
                 <option value="class">Class (default)</option>
                 <option value="student">Student (override)</option>
@@ -528,8 +530,8 @@ export function ContributionStructureModal({
             </Field>
           ) : null}
           {scope === 'class' ? (
-            <Field label="Class" required htmlFor="Contribution-class">
-              <Select id="Contribution-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
+            <Field label="Class" required htmlFor="fee-class">
+              <Select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
                 <option value="">Select a class…</option>
                 {(bootstrap?.classes ?? []).map((klass) => (
                   <option key={klass.id} value={klass.id}>
@@ -544,36 +546,36 @@ export function ContributionStructureModal({
             </Field>
           )}
           {!fixedCategory ? (
-            <Field label="Category" htmlFor="Contribution-category">
+            <Field label="Category" htmlFor="fee-category">
               <Select
-                id="Contribution-category"
+                id="fee-category"
                 value={category}
-                onChange={(event) => setCategory(event.target.value as ContributionCategory)}
+                onChange={(event) => setCategory(event.target.value as FeeCategory)}
               >
-                <option value="tuition">Tuition Contribution</option>
-                <option value="transport">Transport Contribution</option>
+                <option value="tuition">Tuition fee</option>
+                <option value="transport">Transport fee</option>
                 <option value="other">Other charge</option>
               </Select>
             </Field>
           ) : null}
-          <Field label="Method" htmlFor="Contribution-method">
+          <Field label="Method" htmlFor="fee-method">
             <Select
-              id="Contribution-method"
+              id="fee-method"
               value={method}
               disabled={isExempt}
               onChange={(event) => setMethod(event.target.value as 'monthly' | 'class_day')}
             >
-              <option value="monthly">Monthly Contribution</option>
+              <option value="monthly">Monthly fee</option>
               <option value="class_day">Per class day</option>
             </Select>
           </Field>
           <Field
-            label={method === 'class_day' ? 'Rate per class day (Rs)' : 'Monthly Contribution (Rs)'}
+            label={method === 'class_day' ? 'Rate per class day (Rs)' : 'Monthly fee (Rs)'}
             required={!isExempt}
-            htmlFor="Contribution-amount"
+            htmlFor="fee-amount"
           >
             <Input
-              id="Contribution-amount"
+              id="fee-amount"
               type="number"
               min="0"
               step="0.01"
@@ -583,9 +585,9 @@ export function ContributionStructureModal({
               placeholder="0.00"
             />
           </Field>
-          <Field label="Discount (Rs)" hint="Applied to the tuition component first." htmlFor="Contribution-discount">
+          <Field label="Discount (Rs)" hint="Applied to the tuition component first." htmlFor="fee-discount">
             <Input
-              id="Contribution-discount"
+              id="fee-discount"
               type="number"
               min="0"
               step="0.01"
@@ -595,17 +597,17 @@ export function ContributionStructureModal({
               placeholder="0.00"
             />
           </Field>
-          <Field label="Effective from" required htmlFor="Contribution-from">
+          <Field label="Effective from" required htmlFor="fee-from">
             <Input
-              id="Contribution-from"
+              id="fee-from"
               type="month"
               value={effectiveFrom}
               onChange={(event) => setEffectiveFrom(event.target.value)}
             />
           </Field>
-          <Field label="Effective to" hint="Leave blank for ongoing." htmlFor="Contribution-to">
+          <Field label="Effective to" hint="Leave blank for ongoing." htmlFor="fee-to">
             <Input
-              id="Contribution-to"
+              id="fee-to"
               type="month"
               value={effectiveTo}
               min={effectiveFrom}
@@ -623,16 +625,16 @@ export function ContributionStructureModal({
           />
           <span>
             Full exemption
-            <span className="block text-xs text-slate-500">No Contribution is charged for this category and period.</span>
+            <span className="block text-xs text-slate-500">No fee is charged for this category and period.</span>
           </span>
         </label>
 
-        <Field label="Note" error={error} htmlFor="Contribution-note">
+        <Field label="Note" error={error} htmlFor="fee-note">
           <Textarea
-            id="Contribution-note"
+            id="fee-note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Reason for the Contribution, discount or exemption…"
+            placeholder="Reason for the fee, discount or exemption…"
           />
         </Field>
       </div>

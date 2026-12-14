@@ -103,7 +103,7 @@ function scoreField(rawTarget, rawQuery) {
 }
 
 /**
- * Intelligent student search for Quick Contribution Collection and StudentPicker.
+ * Intelligent student search for Quick Fee Collection and StudentPicker.
  * Filters active students in the selected class/session and ranks matches across
  * name, registration number, and father's name with spacing and spelling tolerance.
  */
@@ -154,15 +154,15 @@ export async function searchStudentOptions(
     where.push(`${displayClassId} = ${placeholder(Number(classId))}`);
   }
   if (transportOnly) {
-    // A positive institution default Transport Contribution applies to every student, so
+    // A positive institution default transport fee applies to every student, so
     // the "transport students only" filter would otherwise hide everyone.
-    const defaultTransport = Number(await getSetting(db, 'default_transport_Contribution_paisa', '0')) || 0;
+    const defaultTransport = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
     if (defaultTransport <= 0) where.push('s.transport_enabled = 1');
   }
 
   const candidates = await db.all(
     `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
-            s.transport_enabled, s.transport_Contribution_paisa,
+            s.transport_enabled, s.transport_fee_paisa,
             ${displayClassId} AS class_id, c.name AS class_name,
             ${sessionSelect}
      FROM students s

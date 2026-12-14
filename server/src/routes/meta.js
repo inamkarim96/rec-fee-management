@@ -11,7 +11,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const db = getDb();
     res.json({
-      appName: 'REC Contribution Management',
+      appName: 'REC Fee Management',
       orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
       currency: await getSetting(db, 'currency', 'PKR'),
       version: '2.0.0',

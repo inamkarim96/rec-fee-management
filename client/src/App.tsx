@@ -12,8 +12,8 @@ import ClassDetailPage from './pages/ClassDetailPage';
 import SessionsPage from './pages/SessionsPage';
 import SessionDetailPage from './pages/SessionDetailPage';
 import PromotionsPage from './pages/PromotionsPage';
-import ContributionCollectionPage from './pages/ContributionCollectionPage';
-import ContributionStructurePage from './pages/ContributionStructurePage';
+import FeeCollectionPage from './pages/FeeCollectionPage';
+import FeeStructurePage from './pages/FeeStructurePage';
 import DailyReportPage from './pages/DailyReportPage';
 import MonthlyReportPage from './pages/MonthlyReportPage';
 import ClassWiseReportPage from './pages/ClassWiseReportPage';
@@ -88,12 +88,12 @@ export default function App() {
           </Route>
 
           <Route element={<RequirePermission permission="payments.create" />}>
-            <Route path="collect" element={<ContributionCollectionPage />} />
-            <Route path="quick-collect" element={<ContributionCollectionPage />} />
+            <Route path="collect" element={<FeeCollectionPage />} />
+            <Route path="quick-collect" element={<FeeCollectionPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="Contributions.view" />}>
-            <Route path="Contributions" element={<ContributionStructurePage />} />
+          <Route element={<RequirePermission permission="fees.view" />}>
+            <Route path="fees" element={<FeeStructurePage />} />
           </Route>
 
           <Route element={<RequirePermission permission="reports.view" />}>

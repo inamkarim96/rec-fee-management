@@ -12,8 +12,8 @@
  *
  * Usage
  * -----
- *   BACKEND_URL=https://rec-Contribution-api.example.com npm run deploy:vercel
- *   npm run deploy:vercel -- https://rec-Contribution-api.example.com
+ *   BACKEND_URL=https://rec-fee-api.example.com npm run deploy:vercel
+ *   npm run deploy:vercel -- https://rec-fee-api.example.com
  *
  * Requires the Vercel CLI (`npm i -g vercel`) and a prior `vercel login`.
  */

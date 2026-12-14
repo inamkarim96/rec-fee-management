@@ -147,7 +147,7 @@ export default function StudentDetailPage() {
             {has('payments.create') ? (
               <Link to={`/collect?studentId=${student.id}`}>
                 <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
-                  Collect Contribution
+                  Collect fee
                 </Button>
               </Link>
             ) : null}
@@ -163,7 +163,7 @@ export default function StudentDetailPage() {
       {student.status !== 'active' ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           This student is <strong>{statusLabel(student.status)}</strong>
-          {student.statusDate ? ` as of ${formatDate(student.statusDate)}` : ''}. Historical Contributions and
+          {student.statusDate ? ` as of ${formatDate(student.statusDate)}` : ''}. Historical fees and
           payments are preserved and included in reports.
         </div>
       ) : null}
@@ -181,7 +181,7 @@ export default function StudentDetailPage() {
         <StatCard
           label={`${monthLabel(data.currentPeriod)} obligation`}
           value={<Money value={currentObligation} />}
-          sub={monthly ? (monthly.method === 'class_day' ? `Per class day · ${monthly.detail?.classDays ?? 0} days` : 'Monthly Contribution') : 'No Contribution configured'}
+          sub={monthly ? (monthly.method === 'class_day' ? `Per class day · ${monthly.detail?.classDays ?? 0} days` : 'Monthly fee') : 'No fee configured'}
           icon={CalendarDays}
           tone="amber"
         />
@@ -210,10 +210,10 @@ export default function StudentDetailPage() {
               label="Transport"
               value={
                 student.transportEnabled ? (
-                  student.transportContributionPaisa != null ? (
-                    `${formatMoney(student.transportContributionPaisa)} / month`
+                  student.transportFeePaisa != null ? (
+                    `${formatMoney(student.transportFeePaisa)} / month`
                   ) : (
-                    'Class Transport Contribution'
+                    'Class transport fee'
                   )
                 ) : (
                   <span className="text-slate-400">Not availed</span>
@@ -221,22 +221,22 @@ export default function StudentDetailPage() {
               }
             />
             <InfoRow
-              label="Contribution method"
+              label="Fee method"
               value={
-                <Badge tone={student.ContributionMethod === 'class_day' ? 'violet' : 'slate'}>
-                  {student.ContributionMethod === 'class_day' ? 'Per class day' : 'Monthly'}
+                <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
+                  {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
                 </Badge>
               }
             />
             <InfoRow
               label="Override"
               value={
-                student.ContributionMethod === 'class_day'
+                student.feeMethod === 'class_day'
                   ? student.classDayRatePaisa != null
                     ? `${formatMoney(student.classDayRatePaisa)} / day`
                     : 'Class rate'
-                  : student.monthlyContributionPaisa != null
-                    ? `${formatMoney(student.monthlyContributionPaisa)} / month`
+                  : student.monthlyFeePaisa != null
+                    ? `${formatMoney(student.monthlyFeePaisa)} / month`
                     : 'Class structure'
               }
             />
@@ -251,92 +251,92 @@ export default function StudentDetailPage() {
 
         <Panel
           className="xl:col-span-2"
-          title="Contribution obligations"
-          subtitle="Monthly Contributions generated from the class and student Contribution configuration"
+          title="Fee obligations"
+          subtitle="Monthly fees generated from the class and student fee configuration"
           noPadding
         >
           {data.obligations.length === 0 ? (
             <EmptyState
-              title="No Contribution obligations yet"
-              description="Contributions appear here once a Contribution structure is configured and the student has an active class."
+              title="No fee obligations yet"
+              description="Fees appear here once a fee structure is configured and the student has an active class."
             />
           ) : (
             <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {[...data.obligations].reverse().map((item) => (
-                  <div
-                    key={`${item.period}-${item.classId}`}
-                    className={item.period === data.currentPeriod ? 'bg-indigo-50/40 px-4 py-3' : 'px-4 py-3'}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
-                          {item.period === data.currentPeriod ? <Badge tone="indigo">Current</Badge> : null}
-                        </div>
-                        <p className="text-[11px] text-slate-400">{item.className}</p>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {[...data.obligations].reverse().map((item) => (
+                <div
+                  key={`${item.period}-${item.classId}`}
+                  className={item.period === data.currentPeriod ? 'bg-indigo-50/40 px-4 py-3' : 'px-4 py-3'}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
+                        {item.period === data.currentPeriod ? <Badge tone="indigo">Current</Badge> : null}
                       </div>
-                      <div className="text-right">
-                        <Money value={item.amountPaisa} className="text-sm font-semibold" />
-                        <p className="text-[11px] text-slate-400">
-                          {item.method === 'class_day' ? 'Class day' : 'Monthly'}
-                        </p>
-                      </div>
+                      <p className="text-[11px] text-slate-400">{item.className}</p>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {item.detail?.classDays
-                        ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
-                        : item.detail?.source ?? '—'}
-                    </p>
+                    <div className="text-right">
+                      <Money value={item.amountPaisa} className="text-sm font-semibold" />
+                      <p className="text-[11px] text-slate-400">
+                        {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+                      </p>
+                    </div>
                   </div>
-                ))}
-              </div>
-              <div className="table-wrap hidden max-h-[420px] overflow-y-auto md:block">
-                <table className="w-full">
-                  <thead className="thead sticky top-0">
-                    <tr>
-                      <th className="th">Month</th>
-                      <th className="th">Class</th>
-                      <th className="th">Method</th>
-                      <th className="th text-right">Amount</th>
-                      <th className="th">Basis</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...data.obligations].reverse().map((item) => (
-                      <tr
-                        key={`${item.period}-${item.classId}`}
-                        className={
-                          item.period === data.currentPeriod ? 'tr bg-indigo-50/40' : 'tr'
-                        }
-                      >
-                        <td className="td font-medium">
-                          {monthLabel(item.period)}
-                          {item.period === data.currentPeriod ? (
-                            <Badge tone="indigo" className="ml-2">
-                              Current
-                            </Badge>
-                          ) : null}
-                        </td>
-                        <td className="td">{item.className}</td>
-                        <td className="td">
-                          <Badge tone={item.method === 'class_day' ? 'violet' : 'slate'}>
-                            {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {item.detail?.classDays
+                      ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
+                      : item.detail?.source ?? '—'}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="table-wrap hidden max-h-[420px] overflow-y-auto md:block">
+              <table className="w-full">
+                <thead className="thead sticky top-0">
+                  <tr>
+                    <th className="th">Month</th>
+                    <th className="th">Class</th>
+                    <th className="th">Method</th>
+                    <th className="th text-right">Amount</th>
+                    <th className="th">Basis</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...data.obligations].reverse().map((item) => (
+                    <tr
+                      key={`${item.period}-${item.classId}`}
+                      className={
+                        item.period === data.currentPeriod ? 'tr bg-indigo-50/40' : 'tr'
+                      }
+                    >
+                      <td className="td font-medium">
+                        {monthLabel(item.period)}
+                        {item.period === data.currentPeriod ? (
+                          <Badge tone="indigo" className="ml-2">
+                            Current
                           </Badge>
-                        </td>
-                        <td className="td text-right font-medium">
-                          <Money value={item.amountPaisa} />
-                        </td>
-                        <td className="td text-xs text-slate-500">
-                          {item.detail?.classDays
-                            ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
-                            : item.detail?.source ?? '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        ) : null}
+                      </td>
+                      <td className="td">{item.className}</td>
+                      <td className="td">
+                        <Badge tone={item.method === 'class_day' ? 'violet' : 'slate'}>
+                          {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+                        </Badge>
+                      </td>
+                      <td className="td text-right font-medium">
+                        <Money value={item.amountPaisa} />
+                      </td>
+                      <td className="td text-xs text-slate-500">
+                        {item.detail?.classDays
+                          ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
+                          : item.detail?.source ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             </>
           )}
         </Panel>
@@ -375,7 +375,7 @@ export default function StudentDetailPage() {
               has('payments.create') ? (
                 <Link to={`/collect?studentId=${student.id}`}>
                   <Button size="sm" variant="primary" icon={<Wallet className="h-4 w-4" />}>
-                    Collect first Contribution
+                    Collect first fee
                   </Button>
                 </Link>
               ) : undefined
@@ -751,7 +751,7 @@ function StudentStatusModal({
       open={open}
       onClose={onClose}
       title="Change student status"
-      description="Deactivating a student stops future Contribution obligations but keeps all history."
+      description="Deactivating a student stops future fee obligations but keeps all history."
       size="sm"
       footer={
         <>

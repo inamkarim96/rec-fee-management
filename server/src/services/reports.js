@@ -12,7 +12,7 @@ import {
   periodOf,
   todayPKT,
 } from '../util.js';
-import { ensureAllObligations, ContributionComponentTotals } from './Contributions.js';
+import { ensureAllObligations, feeComponentTotals } from './fees.js';
 import { sessionPeriods, sessionRow, sessionSummary } from './sessions.js';
 
 const METHOD_LABELS = { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' };
@@ -152,7 +152,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
 
   return {
     kind: 'daily',
-    title: 'Daily Contribution Collection Report',
+    title: 'Daily Fee Collection Report',
     date,
     filters: {
       date,
@@ -225,7 +225,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
   for (const row of await db.all(
     `SELECT student_id, class_id, amount_due_paisa, method, detail,
             tuition_paisa, transport_paisa, other_paisa, discount_paisa, session_id
-     FROM Contribution_obligations WHERE period = $1${monthObligationFilter}`,
+     FROM fee_obligations WHERE period = $1${monthObligationFilter}`,
     monthObligationParams,
   )) {
     monthObligations.set(row.student_id, row);
@@ -270,7 +270,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
   const cumulativeExpected = new Map();
   for (const row of await db.all(
     `SELECT student_id, SUM(amount_due_paisa) AS total
-     FROM Contribution_obligations WHERE period <= $1${cumulativeExpectedFilter}
+     FROM fee_obligations WHERE period <= $1${cumulativeExpectedFilter}
      GROUP BY student_id`,
     cumulativeExpectedParams,
   )) {
@@ -352,7 +352,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
       overallPaidPaisa: paidTotal,
       outstandingPaisa: outstanding,
       status: paymentStatus(monthExpected, monthPaid),
-      ContributionMethod: obligation?.method ?? null,
+      feeMethod: obligation?.method ?? null,
     });
   }
   rows.sort(
@@ -439,7 +439,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
     (acc, r) => acc + Math.max(0, r.overallPaidPaisa - r.overallExpectedPaisa),
     0,
   );
-  const componentTotals = await ContributionComponentTotals(db, {
+  const componentTotals = await feeComponentTotals(db, {
     fromPeriod: period,
     toPeriod: period,
     classId: classId ? Number(classId) : undefined,
@@ -476,7 +476,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
 
   return {
     kind: 'monthly',
-    title: 'Monthly Contribution Collection Report',
+    title: 'Monthly Fee Collection Report',
     month: period,
     monthLabel: monthLabel(period),
     from: start,
@@ -522,7 +522,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     `SELECT class_id, student_id, SUM(amount_due_paisa) AS total,
             SUM(tuition_paisa) AS tuition, SUM(transport_paisa) AS transport,
             SUM(other_paisa) AS other, SUM(discount_paisa) AS discount
-     FROM Contribution_obligations WHERE period BETWEEN $1 AND $2${rangeExpectedFilter}
+     FROM fee_obligations WHERE period BETWEEN $1 AND $2${rangeExpectedFilter}
      GROUP BY class_id, student_id`,
     rangeExpectedParams,
   )) {
@@ -535,7 +535,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const overallExpected = new Map();
   for (const row of await db.all(
     `SELECT class_id, student_id, SUM(amount_due_paisa) AS total
-     FROM Contribution_obligations WHERE period <= $1${overallExpectedFilter}
+     FROM fee_obligations WHERE period <= $1${overallExpectedFilter}
      GROUP BY class_id, student_id`,
     overallExpectedParams,
   )) {
@@ -773,7 +773,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
           // Range figures (selected from/to) for period performance.
           expectedPaisa: expRange,
           paidPaisa: paidRange,
-          // Lifetime figures up to the report end date for the true remaining Contribution.
+          // Lifetime figures up to the report end date for the true remaining fee.
           lifetimeExpectedPaisa: expOverall,
           lifetimePaidPaisa: paidOverall,
           outstandingPaisa: outstanding,
@@ -787,7 +787,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       }
     }
     detail.sort((a, b) => a.studentName.localeCompare(b.studentName));
-    const classComponents = await ContributionComponentTotals(db, {
+    const classComponents = await feeComponentTotals(db, {
       fromDate: from,
       toDate: to,
       classId: klass.id,
@@ -869,7 +869,7 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
   if (!student) return null;
   const obligations = (
     await db.all(
-      `SELECT fo.*, c.name AS class_name FROM Contribution_obligations fo
+      `SELECT fo.*, c.name AS class_name FROM fee_obligations fo
        JOIN classes c ON c.id = fo.class_id
        WHERE fo.student_id = $1 ORDER BY fo.period ASC`,
       [studentId],
@@ -937,12 +937,12 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
   const filteredPayments =
     from || to
       ? payments.filter(
-        (p) => (!from || p.paymentDate >= from) && (!to || p.paymentDate <= to),
-      )
+          (p) => (!from || p.paymentDate >= from) && (!to || p.paymentDate <= to),
+        )
       : payments;
   return {
     kind: 'student-statement',
-    title: 'Student Contribution Statement',
+    title: 'Student Fee Statement',
     student: {
       id: student.id,
       registrationNo: student.registration_no,
@@ -953,8 +953,8 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
       className: student.class_name,
       status: student.status,
       statusDate: student.status_date,
-      ContributionMethod: student.Contribution_method,
-      transportContributionPaisa: student.transport_Contribution_paisa ?? null,
+      feeMethod: student.fee_method,
+      transportFeePaisa: student.transport_fee_paisa ?? null,
       transportEnabled: Boolean(student.transport_enabled),
     },
     expectedPaisa,
@@ -1019,7 +1019,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   const expectedFilter = sessionParam ? ` AND session_id = $${expectedParams.push(sessionParam)}` : '';
   const expectedTotal = (
     await scalar(
-      `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total FROM Contribution_obligations
+      `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total FROM fee_obligations
        WHERE 1 = 1${expectedFilter}`,
       expectedParams,
     )
@@ -1031,7 +1031,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
        COALESCE(SUM(CASE WHEN paid > expected THEN paid - expected ELSE 0 END), 0) AS overpaid
      FROM (
        SELECT s.id,
-         COALESCE((SELECT SUM(amount_due_paisa) FROM Contribution_obligations o
+         COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o
            WHERE o.student_id = s.id${sessionParam ? ' AND o.session_id = $1' : ''}), 0) AS expected,
          COALESCE((SELECT SUM(amount_paisa) FROM payments p
            WHERE p.student_id = s.id AND p.status = 'posted'${sessionParam ? ' AND p.session_id = $2' : ''}), 0) AS paid
@@ -1059,7 +1059,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   );
   const classCount = (await scalar('SELECT COUNT(*) AS c FROM classes WHERE active = 1')).c;
   const receiptCount = (await scalar('SELECT COUNT(*) AS c FROM receipts WHERE status = $1', ['active'])).c;
-  const componentTotals = await ContributionComponentTotals(db, {
+  const componentTotals = await feeComponentTotals(db, {
     fromPeriod: period,
     toPeriod: period,
     sessionId: sessionParam,
@@ -1100,7 +1100,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     (
       await db.all(
         `SELECT class_id, SUM(amount_due_paisa) AS total, COUNT(DISTINCT student_id) AS students
-         FROM Contribution_obligations WHERE period = $1 GROUP BY class_id`,
+         FROM fee_obligations WHERE period = $1 GROUP BY class_id`,
         [period],
       )
     ).map((r) => [r.class_id, r]),
@@ -1136,7 +1136,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   const allExpByClass = new Map(
     (
       await db.all(
-        `SELECT class_id, SUM(amount_due_paisa) AS total FROM Contribution_obligations GROUP BY class_id`,
+        `SELECT class_id, SUM(amount_due_paisa) AS total FROM fee_obligations GROUP BY class_id`,
       )
     ).map((r) => [r.class_id, r]),
   );
@@ -1152,7 +1152,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   const monthStudentRows = await db.all(
     `SELECT o.class_id, o.student_id, o.amount_due_paisa AS expected,
             COALESCE(p.paid, 0) AS paid
-     FROM Contribution_obligations o
+     FROM fee_obligations o
      LEFT JOIN (
        SELECT class_id, student_id, SUM(amount_paisa) AS paid
        FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
@@ -1294,7 +1294,7 @@ export async function buildSessionReport(db, sessionId) {
   const summary = await sessionSummary(db, id);
   const periods = sessionPeriods(session);
 
-  const componentTotals = await ContributionComponentTotals(db, { sessionId: id });
+  const componentTotals = await feeComponentTotals(db, { sessionId: id });
 
   const monthRows = await db.all(
     `SELECT period,
@@ -1303,7 +1303,7 @@ export async function buildSessionReport(db, sessionId) {
             COALESCE(SUM(transport_paisa), 0) AS transport,
             COALESCE(SUM(other_paisa), 0) AS other,
             COALESCE(SUM(discount_paisa), 0) AS discount
-     FROM Contribution_obligations WHERE session_id = $1
+     FROM fee_obligations WHERE session_id = $1
      GROUP BY period ORDER BY period ASC`,
     [id],
   );
@@ -1345,7 +1345,7 @@ export async function buildSessionReport(db, sessionId) {
             COALESCE(SUM(o.discount_paisa), 0) AS discount
      FROM classes c
      LEFT JOIN student_enrollments e ON e.class_id = c.id AND e.session_id = $1
-     LEFT JOIN Contribution_obligations o ON o.class_id = c.id AND o.session_id = $2
+     LEFT JOIN fee_obligations o ON o.class_id = c.id AND o.session_id = $2
      GROUP BY c.id ORDER BY c.sort_order, c.name`,
     [id, id],
   );
@@ -1407,9 +1407,9 @@ export async function buildClassDetail(db, classId, { date, month }) {
   const monthEndDate = monthEnd(month || currentPeriodPKT());
   const studentFinancials = await db.all(
     `SELECT s.id,
-      COALESCE((SELECT SUM(amount_due_paisa) FROM Contribution_obligations o WHERE o.student_id = s.id), 0) AS expected,
+      COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o WHERE o.student_id = s.id), 0) AS expected,
       COALESCE((SELECT SUM(amount_paisa) FROM payments p WHERE p.student_id = s.id AND p.status = 'posted'), 0) AS paid,
-      COALESCE((SELECT SUM(amount_due_paisa) FROM Contribution_obligations o WHERE o.student_id = s.id AND o.period BETWEEN $1 AND $2), 0) AS month_expected,
+      COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o WHERE o.student_id = s.id AND o.period BETWEEN $1 AND $2), 0) AS month_expected,
       COALESCE((SELECT SUM(amount_paisa) FROM payments p WHERE p.student_id = s.id AND p.status = 'posted' AND p.payment_date BETWEEN $3 AND $4), 0) AS month_paid
      FROM students s WHERE s.class_id = $5`,
     [periodOf(monthStartDate), periodOf(monthEndDate), monthStartDate, monthEndDate, Number(classId)],
