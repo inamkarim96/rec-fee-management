@@ -1549,6 +1549,22 @@ test('35 · Class-wise report exposes lifetime remaining and individual payment 
   assert.ok(payment.amountPaisa > 0, 'each payment row has an amount');
   assert.ok(payment.methodLabel, 'each payment row has a method label');
 
+  // Day-wise and month-wise groupings carry the student's name.
+  assert.ok(Array.isArray(report.json.paymentGroups.byDay), 'day-wise groups must be included');
+  assert.ok(Array.isArray(report.json.paymentGroups.byMonth), 'month-wise groups must be included');
+  assert.ok(report.json.paymentGroups.byDay.length >= 1);
+  assert.ok(report.json.paymentGroups.byMonth.length >= 1);
+  const dayGroup = report.json.paymentGroups.byDay.find((g) => g.key === state.today) ??
+    report.json.paymentGroups.byDay[0];
+  assert.ok(dayGroup.rows.some((r) => r.studentName && r.registrationNo));
+  assert.ok(dayGroup.amountPaisa > 0);
+  assert.ok(dayGroup.rows.every((r) => r.className));
+  const monthGroup = report.json.paymentGroups.byMonth.find(
+    (g) => g.key === payment.paymentDate.slice(0, 7),
+  );
+  assert.ok(monthGroup, 'the payment month must have a month-wise group');
+  assert.ok(monthGroup.rows.some((r) => r.studentName));
+
   // Class lifetime totals must equal the sum of the detail rows.
   assert.equal(
     klass.lifetimePaidPaisa,
@@ -1564,7 +1580,11 @@ test('35 · Class-wise report exposes lifetime remaining and individual payment 
     `/reports/class-wise?from=${from}&to=${state.today}&classId=${classId}&format=csv`,
   );
   assert.equal(csv.status, 200);
-  assert.ok(csv.buffer.toString('utf8').includes('Payment Detail (rows)'));
+  const csvText = csv.buffer.toString('utf8');
+  assert.ok(csvText.includes('Payment Detail (rows)'));
+  assert.ok(csvText.includes('Day-wise Collection'), 'CSV must include the day-wise sheet');
+  assert.ok(csvText.includes('Month-wise Collection'), 'CSV must include the month-wise sheet');
+  assert.ok(csvText.includes(row.studentName), 'CSV must list the student name');
 
   const excel = await fetchRaw(
     `/reports/class-wise?from=${from}&to=${state.today}&classId=${classId}&format=excel`,

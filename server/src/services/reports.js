@@ -2,6 +2,7 @@ import {
   addDays,
   addMonths,
   currentPeriodPKT,
+  formatDateLong,
   formatPaisa,
   monthEnd,
   monthLabel,
@@ -571,10 +572,16 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   // Individual payment rows for the selected range, grouped per class/student so
   // the report can show them Excel-style underneath each student.
   const paymentDetailParams = [from, to];
-  const paymentDetailFilter = sessionId
-    ? ` AND p.session_id = $${paymentDetailParams.push(Number(sessionId))}`
-    : '';
+  const paymentDetailFilters = [];
+  if (sessionId) {
+    paymentDetailFilters.push(` AND p.session_id = $${paymentDetailParams.push(Number(sessionId))}`);
+  }
+  if (classId) {
+    paymentDetailFilters.push(` AND p.class_id = $${paymentDetailParams.push(Number(classId))}`);
+  }
+  const paymentDetailFilter = paymentDetailFilters.join('');
   const paymentsByStudent = new Map();
+  const rangePayments = [];
   if (includeDetail) {
     for (const row of await db.all(
       `SELECT p.id, p.student_id, p.class_id, p.transaction_no, p.payment_date,
@@ -585,6 +592,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
        ORDER BY p.payment_date ASC, p.id ASC`,
       paymentDetailParams,
     )) {
+      rangePayments.push(row);
       const key = `${row.class_id}:${row.student_id}`;
       const list = paymentsByStudent.get(key) ?? [];
       list.push({
@@ -601,6 +609,59 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       paymentsByStudent.set(key, list);
     }
   }
+
+  // Day-wise and month-wise views of the same payments, always carrying the
+  // student's name so every export format lists who paid and when.
+  const classNames = new Map(classes.map((c) => [c.id, c.name]));
+  const buildGroupedPayments = (byMonth) => {
+    const groups = new Map();
+    for (const row of rangePayments) {
+      const key = byMonth ? row.payment_date.slice(0, 7) : row.payment_date;
+      const student = meta.get(row.student_id);
+      const group = groups.get(key) ?? {
+        key,
+        label: byMonth ? monthLabel(key) : formatDateLong(key),
+        studentIds: new Set(),
+        transactions: 0,
+        amountPaisa: 0,
+        rows: [],
+      };
+      group.studentIds.add(row.student_id);
+      group.transactions += 1;
+      group.amountPaisa += Number(row.amount_paisa) || 0;
+      group.rows.push({
+        paymentDate: row.payment_date,
+        studentId: row.student_id,
+        studentName: student?.name ?? '—',
+        registrationNo: student?.registration_no ?? '—',
+        className: classNames.get(row.class_id) ?? '—',
+        receiptNo: row.receipt_no ?? null,
+        transactionNo: row.transaction_no,
+        method: row.method,
+        methodLabel: methodLabel(row.method),
+        amountPaisa: Number(row.amount_paisa) || 0,
+        reference: row.reference ?? null,
+        remarks: row.remarks ?? null,
+        groupKey: key,
+        groupLabel: byMonth ? monthLabel(key) : formatDateLong(key),
+      });
+      groups.set(key, group);
+    }
+    return [...groups.values()]
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map(({ studentIds, ...group }) => ({
+        ...group,
+        students: studentIds.size,
+        rows: group.rows.sort(
+          (a, b) =>
+            a.paymentDate.localeCompare(b.paymentDate) || a.studentName.localeCompare(b.studentName),
+        ),
+      }));
+  };
+  const paymentGroups = {
+    byDay: buildGroupedPayments(false),
+    byMonth: buildGroupedPayments(true),
+  };
   const activeCountByClass = new Map();
   for (const s of meta.values()) {
     if (s.status === 'active' && s.class_id) {
@@ -794,6 +855,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     classes: result,
     totals,
     grandTotalPaisa: totals.collectionPaisa,
+    paymentGroups,
   };
 }
 

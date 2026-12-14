@@ -172,6 +172,44 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         outstandingPaisa: report.summary.totalOutstandingPaisa,
       },
     });
+    const dayWiseGroups = new Map();
+    for (const row of report.rows) {
+      for (const payment of row.paymentDates ?? []) {
+        const group = dayWiseGroups.get(payment.date) ?? {
+          key: payment.date,
+          label: dateLabel(payment.date),
+          rows: [],
+        };
+        group.rows.push({
+          groupLabel: dateLabel(payment.date),
+          studentName: row.studentName,
+          registrationNo: row.registrationNo,
+          className: row.className,
+          receiptNo: payment.receiptNo ?? null,
+          methodLabel: payment.methodLabel,
+          amountPaisa: payment.amountPaisa,
+        });
+        dayWiseGroups.set(payment.date, group);
+      }
+    }
+    if (dayWiseGroups.size) {
+      tables.push({
+        title: 'Day-wise Collection',
+        columns: [
+          { key: 'groupLabel', label: 'Payment Date', width: 78, type: 'text' },
+          { key: 'studentName', label: 'Student', width: 88, type: 'text' },
+          { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
+          { key: 'className', label: 'Class', width: 44, type: 'text' },
+          { key: 'receiptNo', label: 'Receipt No.', width: 68, type: 'text' },
+          { key: 'methodLabel', label: 'Method', width: 46, type: 'text' },
+          { key: 'amountPaisa', label: 'Amount', width: 52, type: 'money', align: 'right' },
+        ],
+        rows: [...dayWiseGroups.values()]
+          .sort((a, b) => a.key.localeCompare(b.key))
+          .flatMap((group) => group.rows),
+        totals: { groupLabel: 'Total Collected', amountPaisa: report.summary.totalCollectionPaisa },
+      });
+    }
     tables.push({
       title: 'Student Payment Details',
       columns: [
@@ -246,6 +284,32 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         outstandingPaisa: report.totals.outstandingPaisa,
       },
     });
+
+    const dayGroups = report.paymentGroups?.byDay ?? [];
+    const monthGroups = report.paymentGroups?.byMonth ?? [];
+    const groupedRows = (groups) =>
+      groups.flatMap((group) => group.rows.map((row) => ({ ...row, groupLabel: group.label })));
+    const groupedColumns = (label, width) => [
+      { key: 'groupLabel', label, width, type: 'text' },
+      { key: 'studentName', label: 'Student', width: 88, type: 'text' },
+      { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
+      { key: 'className', label: 'Class', width: 44, type: 'text' },
+      { key: 'receiptNo', label: 'Receipt No.', width: 68, type: 'text' },
+      { key: 'methodLabel', label: 'Method', width: 46, type: 'text' },
+      { key: 'amountPaisa', label: 'Amount', width: 52, type: 'money', align: 'right' },
+    ];
+    const groupedTable = (title, groupLabel, width, groups) => ({
+      title,
+      columns: groupedColumns(groupLabel, width),
+      rows: groupedRows(groups),
+      totals: { groupLabel: 'Total Collected', amountPaisa: report.totals.collectionPaisa },
+    });
+    if (dayGroups.length) {
+      tables.push(groupedTable('Day-wise Collection', 'Payment Date', 78, dayGroups));
+    }
+    if (monthGroups.length) {
+      tables.push(groupedTable('Month-wise Collection', 'Month', 78, monthGroups));
+    }
     const detail = report.classes.flatMap((c) =>
       (c.detail || []).map((d) => ({ ...d, className: c.className })),
     );

@@ -616,7 +616,20 @@ export interface ClassWiseReport {
     lifetimePaidPaisa?: number;
     studentsWithOutstanding: number;
   };
+  paymentGroups?: {
+    byDay: ClassWisePaymentGroup[];
+    byMonth: ClassWisePaymentGroup[];
+  };
   grandTotalPaisa: number;
+}
+
+export interface ClassWisePaymentGroup {
+  key: string;
+  label: string;
+  students: number;
+  transactions: number;
+  amountPaisa: number;
+  rows: (ClassWisePaymentRow & { groupLabel: string; className: string })[];
 }
 
 export interface ClassWisePaymentRow {

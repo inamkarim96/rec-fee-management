@@ -41,6 +41,7 @@ export default function ClassWiseReportPage() {
   const [classId, setClassId] = useState(initialClassId);
   const [sessionId, setSessionId] = useState('');
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [groupBy, setGroupBy] = useState<'day' | 'month'>('day');
 
   const params = { from, to, classId, sessionId };
   const { data, loading, error, refetch } = useApi<ClassWiseReport>(`/reports/class-wise${qs(params)}`);
@@ -406,6 +407,82 @@ export default function ClassWiseReportPage() {
               })}
             </div>
           )}
+
+          {data.paymentGroups && (data.paymentGroups.byDay.length > 0 || data.paymentGroups.byMonth.length > 0) ? (
+            <Panel
+              title={groupBy === 'day' ? 'Collections by day' : 'Collections by month'}
+              subtitle="Each payment is listed with the student's name, so the same view is exported to PDF, Excel and CSV."
+              action={
+                <div className="no-print inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy('day')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                      groupBy === 'day'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Day-wise
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy('month')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                      groupBy === 'month'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Month-wise
+                  </button>
+                </div>
+              }
+              noPadding
+            >
+              <div className="divide-y divide-slate-100">
+                {(groupBy === 'day' ? data.paymentGroups.byDay : data.paymentGroups.byMonth).map((group) => (
+                  <div key={group.key}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/80 px-4 py-2 text-xs">
+                      <span className="font-semibold text-slate-700">{group.label}</span>
+                      <span className="text-slate-500">
+                        {group.students} students · {group.transactions} transactions ·{' '}
+                        <span className="font-semibold text-slate-900">{formatMoney(group.amountPaisa)}</span>
+                      </span>
+                    </div>
+                    <div className="table-wrap">
+                      <table className="w-full">
+                        <thead className="thead">
+                          <tr>
+                            <th className="th">Student</th>
+                            <th className="th">Reg. No.</th>
+                            <th className="th">Class</th>
+                            <th className="th">Receipt No.</th>
+                            <th className="th">Method</th>
+                            <th className="th text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.rows.map((payment) => (
+                            <tr key={`${group.key}-${payment.id}`} className="tr">
+                              <td className="td font-medium text-slate-900">{payment.studentName}</td>
+                              <td className="td text-slate-500">{payment.registrationNo}</td>
+                              <td className="td text-slate-500">{payment.className}</td>
+                              <td className="td font-mono text-xs text-slate-500">{payment.receiptNo ?? '—'}</td>
+                              <td className="td text-slate-600">{payment.methodLabel}</td>
+                              <td className="td text-right font-medium text-slate-900">
+                                <Money value={payment.amountPaisa} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          ) : null}
 
           <Panel title="Report totals" subtitle={`${formatDate(data.from)} to ${formatDate(data.to)}`}>
             <div className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
