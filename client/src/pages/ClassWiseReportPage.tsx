@@ -408,6 +408,64 @@ export default function ClassWiseReportPage() {
             </div>
           )}
 
+          <Panel
+            title="Student detail"
+            subtitle={`${data.totals.totalStudents} students · ${data.filters.className} · every student's name, billed, paid and remaining`}
+            noPadding
+          >
+            {data.classes.every((klass) => klass.detail.length === 0) ? (
+              <p className="px-5 py-6 text-center text-sm text-slate-400">No students in this report.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="w-full">
+                  <thead className="thead">
+                    <tr>
+                      <th className="th">Class</th>
+                      <th className="th">Student</th>
+                      <th className="th">Reg. No.</th>
+                      <th className="th text-right">Billed (all)</th>
+                      <th className="th text-right">Paid (all)</th>
+                      <th className="th text-right">Remaining</th>
+                      <th className="th text-right">Paid (range)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.classes.flatMap((klass) =>
+                      klass.detail.map((student) => (
+                        <tr key={`${klass.classId}-${student.studentId}`} className="tr">
+                          <td className="td text-slate-500">{klass.className}</td>
+                          <td className="td font-medium text-slate-900">{student.studentName}</td>
+                          <td className="td text-slate-500">{student.registrationNo}</td>
+                          <td className="td text-right">{formatMoney(student.lifetimeExpectedPaisa ?? 0)}</td>
+                          <td className="td text-right">{formatMoney(student.lifetimePaidPaisa ?? 0)}</td>
+                          <td
+                            className={`td text-right font-medium ${
+                              student.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+                            }`}
+                          >
+                            {formatMoney(student.outstandingPaisa)}
+                          </td>
+                          <td className="td text-right">{formatMoney(student.paidPaisa)}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
+                      <td className="td" colSpan={3}>
+                        Total · {data.totals.totalStudents} students
+                      </td>
+                      <td className="td text-right">{formatMoney(data.totals.lifetimeExpectedPaisa ?? 0)}</td>
+                      <td className="td text-right">{formatMoney(data.totals.lifetimePaidPaisa ?? 0)}</td>
+                      <td className="td text-right">{formatMoney(data.totals.outstandingPaisa)}</td>
+                      <td className="td text-right">{formatMoney(data.totals.collectionPaisa)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </Panel>
+
           {data.paymentGroups && (data.paymentGroups.byDay.length > 0 || data.paymentGroups.byMonth.length > 0) ? (
             <Panel
               title={groupBy === 'day' ? 'Collections by day' : 'Collections by month'}

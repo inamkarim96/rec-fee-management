@@ -92,22 +92,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       },
     );
     tables.push({
-      title: 'Class-Wise Collection',
-      columns: [
-        { key: 'className', label: 'Class', width: 200, type: 'text' },
-        { key: 'students', label: 'Students', width: 70, type: 'number', align: 'right' },
-        { key: 'transactions', label: 'Transactions', width: 80, type: 'number', align: 'right' },
-        { key: 'totalPaisa', label: 'Collection', width: 110, type: 'money', align: 'right' },
-      ],
-      rows: report.classBreakdown,
-      totals: {
-        className: 'Total',
-        students: report.summary.totalStudents,
-        transactions: report.summary.totalTransactions,
-        totalPaisa: report.summary.totalCollectionPaisa,
-      },
-    });
-    tables.push({
       title: 'Payment Transactions',
       columns: [
         col('sr'),
@@ -124,6 +108,22 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       totals: {
         studentName: 'Grand Total',
         amountPaisa: report.summary.totalCollectionPaisa,
+      },
+    });
+    tables.push({
+      title: 'Class-Wise Collection',
+      columns: [
+        { key: 'className', label: 'Class', width: 200, type: 'text' },
+        { key: 'students', label: 'Students', width: 70, type: 'number', align: 'right' },
+        { key: 'transactions', label: 'Transactions', width: 80, type: 'number', align: 'right' },
+        { key: 'totalPaisa', label: 'Collection', width: 110, type: 'money', align: 'right' },
+      ],
+      rows: report.classBreakdown,
+      totals: {
+        className: 'Total',
+        students: report.summary.totalStudents,
+        transactions: report.summary.totalTransactions,
+        totalPaisa: report.summary.totalCollectionPaisa,
       },
     });
   } else if (report.kind === 'monthly') {
@@ -285,31 +285,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       },
     });
 
-    const dayGroups = report.paymentGroups?.byDay ?? [];
-    const monthGroups = report.paymentGroups?.byMonth ?? [];
-    const groupedRows = (groups) =>
-      groups.flatMap((group) => group.rows.map((row) => ({ ...row, groupLabel: group.label })));
-    const groupedColumns = (label, width) => [
-      { key: 'groupLabel', label, width, type: 'text' },
-      { key: 'studentName', label: 'Student', width: 88, type: 'text' },
-      { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
-      { key: 'className', label: 'Class', width: 44, type: 'text' },
-      { key: 'receiptNo', label: 'Receipt No.', width: 68, type: 'text' },
-      { key: 'methodLabel', label: 'Method', width: 46, type: 'text' },
-      { key: 'amountPaisa', label: 'Amount', width: 52, type: 'money', align: 'right' },
-    ];
-    const groupedTable = (title, groupLabel, width, groups) => ({
-      title,
-      columns: groupedColumns(groupLabel, width),
-      rows: groupedRows(groups),
-      totals: { groupLabel: 'Total Collected', amountPaisa: report.totals.collectionPaisa },
-    });
-    if (dayGroups.length) {
-      tables.push(groupedTable('Day-wise Collection', 'Payment Date', 78, dayGroups));
-    }
-    if (monthGroups.length) {
-      tables.push(groupedTable('Month-wise Collection', 'Month', 78, monthGroups));
-    }
     const detail = report.classes.flatMap((c) =>
       (c.detail || []).map((d) => ({ ...d, className: c.className })),
     );
@@ -335,6 +310,31 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
           paidPaisa: report.totals.collectionPaisa,
         },
       });
+    }
+    const dayGroups = report.paymentGroups?.byDay ?? [];
+    const monthGroups = report.paymentGroups?.byMonth ?? [];
+    const groupedRows = (groups) =>
+      groups.flatMap((group) => group.rows.map((row) => ({ ...row, groupLabel: group.label })));
+    const groupedColumns = (label, width) => [
+      { key: 'groupLabel', label, width, type: 'text' },
+      { key: 'studentName', label: 'Student', width: 88, type: 'text' },
+      { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
+      { key: 'className', label: 'Class', width: 44, type: 'text' },
+      { key: 'receiptNo', label: 'Receipt No.', width: 68, type: 'text' },
+      { key: 'methodLabel', label: 'Method', width: 46, type: 'text' },
+      { key: 'amountPaisa', label: 'Amount', width: 52, type: 'money', align: 'right' },
+    ];
+    const groupedTable = (title, groupLabel, width, groups) => ({
+      title,
+      columns: groupedColumns(groupLabel, width),
+      rows: groupedRows(groups),
+      totals: { groupLabel: 'Total Collected', amountPaisa: report.totals.collectionPaisa },
+    });
+    if (dayGroups.length) {
+      tables.push(groupedTable('Day-wise Collection', 'Payment Date', 78, dayGroups));
+    }
+    if (monthGroups.length) {
+      tables.push(groupedTable('Month-wise Collection', 'Month', 78, monthGroups));
     }
     const paymentDetail = report.classes.flatMap((c) =>
       (c.detail || []).flatMap((d) =>
