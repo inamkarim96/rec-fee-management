@@ -147,28 +147,31 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
     );
     tables.push({
-      title: 'Class-Wise Monthly Summary',
+      title: 'Student Payment Details',
       columns: [
-        { key: 'className', label: 'Class', width: 90, type: 'text' },
-        { key: 'totalStudents', label: 'Students', width: 48, type: 'number', align: 'right' },
-        { key: 'studentsPaid', label: 'Paid', width: 40, type: 'number', align: 'right' },
-        { key: 'studentsPartial', label: 'Partial', width: 42, type: 'number', align: 'right' },
-        { key: 'studentsNoPayment', label: 'No Pay', width: 44, type: 'number', align: 'right' },
-        { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
-        { key: 'collectionPaisa', label: 'Collection', width: 70, type: 'money', align: 'right' },
-        { key: 'expectedPaisa', label: 'Expected', width: 65, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Outstanding', width: 78, type: 'money', align: 'right' },
+        { key: 'studentName', label: 'Student', width: 90, type: 'text' },
+        { key: 'registrationNo', label: 'Reg. No.', width: 58, type: 'text' },
+        { key: 'className', label: 'Class', width: 42, type: 'text' },
+        {
+          key: 'paymentDatesText',
+          label: 'Payment Dates',
+          width: 118,
+          type: 'text',
+          value: (row) =>
+            row.paymentDates.length
+              ? row.paymentDates.map((d) => `${d.date.slice(8, 10)} ${dateLabel(d.date).slice(3)}`).join(', ')
+              : '—',
+        },
+        { key: 'monthPaidPaisa', label: 'Paid', width: 58, type: 'money', align: 'right' },
+        { key: 'monthExpectedPaisa', label: 'Expected', width: 55, type: 'money', align: 'right' },
+        { key: 'outstandingPaisa', label: 'Outstanding', width: 62, type: 'money', align: 'right' },
+        { key: 'status', label: 'Status', width: 32, type: 'status' },
       ],
-      rows: report.classSummary,
+      rows: report.rows,
       totals: {
-        className: 'Grand Total',
-        totalStudents: report.summary.totalStudents,
-        studentsPaid: report.summary.studentsPaid,
-        studentsPartial: report.summary.studentsPartial,
-        studentsNoPayment: report.summary.studentsNoPayment,
-        transactions: report.summary.totalTransactions,
-        collectionPaisa: report.summary.totalCollectionPaisa,
-        expectedPaisa: report.summary.totalExpectedPaisa,
+        studentName: 'Grand Total',
+        monthPaidPaisa: report.summary.totalCollectionPaisa,
+        monthExpectedPaisa: report.summary.totalExpectedPaisa,
         outstandingPaisa: report.summary.totalOutstandingPaisa,
       },
     });
@@ -211,31 +214,28 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       });
     }
     tables.push({
-      title: 'Student Payment Details',
+      title: 'Class-Wise Monthly Summary',
       columns: [
-        { key: 'studentName', label: 'Student', width: 90, type: 'text' },
-        { key: 'registrationNo', label: 'Reg. No.', width: 58, type: 'text' },
-        { key: 'className', label: 'Class', width: 42, type: 'text' },
-        {
-          key: 'paymentDatesText',
-          label: 'Payment Dates',
-          width: 118,
-          type: 'text',
-          value: (row) =>
-            row.paymentDates.length
-              ? row.paymentDates.map((d) => `${d.date.slice(8, 10)} ${dateLabel(d.date).slice(3)}`).join(', ')
-              : '—',
-        },
-        { key: 'monthPaidPaisa', label: 'Paid', width: 58, type: 'money', align: 'right' },
-        { key: 'monthExpectedPaisa', label: 'Expected', width: 55, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Outstanding', width: 62, type: 'money', align: 'right' },
-        { key: 'status', label: 'Status', width: 32, type: 'status' },
+        { key: 'className', label: 'Class', width: 90, type: 'text' },
+        { key: 'totalStudents', label: 'Students', width: 48, type: 'number', align: 'right' },
+        { key: 'studentsPaid', label: 'Paid', width: 40, type: 'number', align: 'right' },
+        { key: 'studentsPartial', label: 'Partial', width: 42, type: 'number', align: 'right' },
+        { key: 'studentsNoPayment', label: 'No Pay', width: 44, type: 'number', align: 'right' },
+        { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
+        { key: 'collectionPaisa', label: 'Collection', width: 70, type: 'money', align: 'right' },
+        { key: 'expectedPaisa', label: 'Expected', width: 65, type: 'money', align: 'right' },
+        { key: 'outstandingPaisa', label: 'Outstanding', width: 78, type: 'money', align: 'right' },
       ],
-      rows: report.rows,
+      rows: report.classSummary,
       totals: {
-        studentName: 'Grand Total',
-        monthPaidPaisa: report.summary.totalCollectionPaisa,
-        monthExpectedPaisa: report.summary.totalExpectedPaisa,
+        className: 'Grand Total',
+        totalStudents: report.summary.totalStudents,
+        studentsPaid: report.summary.studentsPaid,
+        studentsPartial: report.summary.studentsPartial,
+        studentsNoPayment: report.summary.studentsNoPayment,
+        transactions: report.summary.totalTransactions,
+        collectionPaisa: report.summary.totalCollectionPaisa,
+        expectedPaisa: report.summary.totalExpectedPaisa,
         outstandingPaisa: report.summary.totalOutstandingPaisa,
       },
     });
@@ -258,33 +258,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Billed (All Time)', value: money(report.totals.lifetimeExpectedPaisa) },
       { label: 'Paid (All Time)', value: money(report.totals.lifetimePaidPaisa) },
     );
-    tables.push({
-      title: 'Class-Wise Summary',
-      columns: [
-        { key: 'className', label: 'Class', width: 120, type: 'text' },
-        { key: 'totalStudents', label: 'Students', width: 48, type: 'number', align: 'right' },
-        { key: 'studentsPaid', label: 'Paid', width: 40, type: 'number', align: 'right' },
-        { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
-        { key: 'collectionPaisa', label: 'Collection (Range)', width: 68, type: 'money', align: 'right' },
-        { key: 'expectedPaisa', label: 'Expected (Range)', width: 64, type: 'money', align: 'right' },
-        { key: 'lifetimeExpectedPaisa', label: 'Billed (All)', width: 62, type: 'money', align: 'right' },
-        { key: 'lifetimePaidPaisa', label: 'Paid (All)', width: 60, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Remaining (All)', width: 70, type: 'money', align: 'right' },
-      ],
-      rows: report.classes,
-      totals: {
-        className: 'Grand Total',
-        totalStudents: report.totals.totalStudents,
-        studentsPaid: report.totals.studentsPaid,
-        transactions: report.totals.transactions,
-        collectionPaisa: report.totals.collectionPaisa,
-        expectedPaisa: report.totals.expectedPaisa,
-        lifetimeExpectedPaisa: report.totals.lifetimeExpectedPaisa,
-        lifetimePaidPaisa: report.totals.lifetimePaidPaisa,
-        outstandingPaisa: report.totals.outstandingPaisa,
-      },
-    });
-
     const detail = report.classes.flatMap((c) =>
       (c.detail || []).map((d) => ({ ...d, className: c.className })),
     );
@@ -311,6 +284,32 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         },
       });
     }
+    tables.push({
+      title: 'Class-Wise Summary',
+      columns: [
+        { key: 'className', label: 'Class', width: 120, type: 'text' },
+        { key: 'totalStudents', label: 'Students', width: 48, type: 'number', align: 'right' },
+        { key: 'studentsPaid', label: 'Paid', width: 40, type: 'number', align: 'right' },
+        { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
+        { key: 'collectionPaisa', label: 'Collection (Range)', width: 68, type: 'money', align: 'right' },
+        { key: 'expectedPaisa', label: 'Expected (Range)', width: 64, type: 'money', align: 'right' },
+        { key: 'lifetimeExpectedPaisa', label: 'Billed (All)', width: 62, type: 'money', align: 'right' },
+        { key: 'lifetimePaidPaisa', label: 'Paid (All)', width: 60, type: 'money', align: 'right' },
+        { key: 'outstandingPaisa', label: 'Remaining (All)', width: 70, type: 'money', align: 'right' },
+      ],
+      rows: report.classes,
+      totals: {
+        className: 'Grand Total',
+        totalStudents: report.totals.totalStudents,
+        studentsPaid: report.totals.studentsPaid,
+        transactions: report.totals.transactions,
+        collectionPaisa: report.totals.collectionPaisa,
+        expectedPaisa: report.totals.expectedPaisa,
+        lifetimeExpectedPaisa: report.totals.lifetimeExpectedPaisa,
+        lifetimePaidPaisa: report.totals.lifetimePaidPaisa,
+        outstandingPaisa: report.totals.outstandingPaisa,
+      },
+    });
     const dayGroups = report.paymentGroups?.byDay ?? [];
     const monthGroups = report.paymentGroups?.byMonth ?? [];
     const groupedRows = (groups) =>
