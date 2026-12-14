@@ -1,14 +1,18 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
   Building2,
   Download,
   FileText,
   Printer,
   ReceiptText,
+  RotateCcw,
 } from 'lucide-react';
-import { downloadFile, errorDetails, useApi } from '../lib/api';
+import { api, downloadFile, errorDetails, useApi } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
   amountInWords,
@@ -17,7 +21,8 @@ import {
   formatMoney,
   paymentMethodLabel,
 } from '../lib/format';
-import type { Receipt } from '../lib/types';
+import type { Payment, Receipt } from '../lib/types';
+import { CorrectPaymentModal, ReversePaymentModal } from '../components/PaymentModals';
 import {
   Badge,
   Button,
@@ -33,9 +38,27 @@ export default function ReceiptDetailPage() {
   const receiptId = Number(id);
   const navigate = useNavigate();
   const toast = useToast();
+  const { has } = useAuth();
   const { data, loading, error, refetch } = useApi<Receipt>(
     Number.isFinite(receiptId) ? `/receipts/${receiptId}` : null,
   );
+  const [reversing, setReversing] = useState<Payment | null>(null);
+  const [correcting, setCorrecting] = useState<Payment | null>(null);
+  const [loadingPayment, setLoadingPayment] = useState(false);
+
+  const openPaymentAction = async (action: 'reverse' | 'correct') => {
+    if (!data) return;
+    setLoadingPayment(true);
+    try {
+      const payment = await api<Payment>(`/payments/${data.paymentId}`);
+      if (action === 'reverse') setReversing(payment);
+      else setCorrecting(payment);
+    } catch (err) {
+      toast.error('Could not load payment', errorDetails(err));
+    } finally {
+      setLoadingPayment(false);
+    }
+  };
 
   if (loading && !data) return <PageLoader label="Loading receipt…" />;
   if (error && !data) return <ErrorState message={error} onRetry={refetch} />;
@@ -43,6 +66,9 @@ export default function ReceiptDetailPage() {
 
   const snapshot = data.snapshot;
   const voided = data.status === 'void';
+  const paymentPosted = data.paymentStatus === 'posted';
+  const canReverse = paymentPosted && !voided && has('payments.reverse');
+  const canCorrect = paymentPosted && !voided && has('payments.correct');
 
   const download = async () => {
     try {
@@ -71,6 +97,26 @@ export default function ReceiptDetailPage() {
           subtitle={`${data.studentName} · ${formatDate(snapshot.paymentDate)}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {canReverse ? (
+                <Button
+                  variant="danger"
+                  icon={<RotateCcw className="h-4 w-4" />}
+                  onClick={() => openPaymentAction('reverse')}
+                  loading={loadingPayment}
+                >
+                  Reverse / remove
+                </Button>
+              ) : null}
+              {canCorrect ? (
+                <Button
+                  variant="secondary"
+                  icon={<ArrowLeftRight className="h-4 w-4" />}
+                  onClick={() => openPaymentAction('correct')}
+                  loading={loadingPayment}
+                >
+                  Correct amount
+                </Button>
+              ) : null}
               <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={download}>
                 Download PDF
               </Button>
@@ -213,8 +259,22 @@ export default function ReceiptDetailPage() {
 
       <div className="no-print mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
         <ReceiptText className="h-3.5 w-3.5" />
-        Receipt and payment records are immutable. Voided receipts are retained for audit.
+        Receipt and payment records are never deleted. Reverse removes a payment from the student&apos;s
+        balance; voided receipts are kept for audit.
       </div>
+
+      <ReversePaymentModal
+        payment={reversing}
+        open={Boolean(reversing)}
+        onClose={() => setReversing(null)}
+        onDone={refetch}
+      />
+      <CorrectPaymentModal
+        payment={correcting}
+        open={Boolean(correcting)}
+        onClose={() => setCorrecting(null)}
+        onDone={refetch}
+      />
     </div>
   );
 }
