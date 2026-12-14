@@ -13,10 +13,10 @@ interface FormState {
   contact: string;
   admissionDate: string;
   classId: string;
-  feeMethod: 'monthly' | 'class_day';
-  monthlyFee: string;
+  ContributionMethod: 'monthly' | 'class_day';
+  monthlyContribution: string;
   classDayRate: string;
-  transportFee: string;
+  transportContribution: string;
   transportEnabled: boolean;
   status: Student['status'];
   notes: string;
@@ -30,13 +30,13 @@ function toForm(student: Student | null, today: string): FormState {
     contact: student?.contact ?? '',
     admissionDate: student?.admissionDate ?? today,
     classId: student?.classId ? String(student.classId) : '',
-    feeMethod: student?.feeMethod ?? 'monthly',
-    monthlyFee:
-      student?.monthlyFeePaisa != null ? (student.monthlyFeePaisa / 100).toFixed(2) : '',
+    ContributionMethod: student?.ContributionMethod ?? 'monthly',
+    monthlyContribution:
+      student?.monthlyContributionPaisa != null ? (student.monthlyContributionPaisa / 100).toFixed(2) : '',
     classDayRate:
       student?.classDayRatePaisa != null ? (student.classDayRatePaisa / 100).toFixed(2) : '',
-    transportFee:
-      student?.transportFeePaisa != null ? (student.transportFeePaisa / 100).toFixed(2) : '',
+    transportContribution:
+      student?.transportContributionPaisa != null ? (student.transportContributionPaisa / 100).toFixed(2) : '',
     transportEnabled: Boolean(student?.transportEnabled),
     status: student?.status ?? 'active',
     notes: student?.notes ?? '',
@@ -83,10 +83,10 @@ export default function StudentFormModal({
       contact: form.contact.trim() || null,
       admissionDate: form.admissionDate,
       classId: Number(form.classId),
-      feeMethod: form.feeMethod,
-      monthlyFee: form.monthlyFee.trim() || null,
+      ContributionMethod: form.ContributionMethod,
+      monthlyContribution: form.monthlyContribution.trim() || null,
       classDayRate: form.classDayRate.trim() || null,
-      transportFee: form.transportFee.trim() || null,
+      transportContribution: form.transportContribution.trim() || null,
       transportEnabled: form.transportEnabled,
       status: form.status,
       notes: form.notes.trim() || null,
@@ -121,7 +121,7 @@ export default function StudentFormModal({
       description={
         student
           ? `Update the profile for ${student.name}. Financial history is preserved.`
-          : 'Register a new student and set their fee method.'
+          : 'Register a new student and set their Contribution method.'
       }
       size="lg"
       footer={
@@ -220,7 +220,7 @@ export default function StudentFormModal({
           <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              Changing the class creates a class history entry effective today. Fee obligations will be
+              Changing the class creates a class history entry effective today. Contribution obligations will be
               recalculated from that date.
             </p>
           </div>
@@ -229,32 +229,32 @@ export default function StudentFormModal({
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <div className="mb-3 flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-indigo-600" />
-            <h3 className="text-sm font-semibold text-slate-800">Fee method & override</h3>
+            <h3 className="text-sm font-semibold text-slate-800">Contribution method & override</h3>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Fee method" htmlFor="fee-method">
+            <Field label="Contribution method" htmlFor="Contribution-method">
               <Select
-                id="fee-method"
-                value={form.feeMethod}
-                onChange={(event) => set('feeMethod', event.target.value as FormState['feeMethod'])}
+                id="Contribution-method"
+                value={form.ContributionMethod}
+                onChange={(event) => set('ContributionMethod', event.target.value as FormState['ContributionMethod'])}
               >
-                <option value="monthly">Monthly fee</option>
+                <option value="monthly">Monthly Contribution</option>
                 <option value="class_day">Per class day</option>
               </Select>
             </Field>
             <Field
-              label="Monthly fee (Rs)"
-              hint="Leave blank to use the class fee structure."
-              htmlFor="monthly-fee"
+              label="Monthly Contribution (Rs)"
+              hint="Leave blank to use the class Contribution structure."
+              htmlFor="monthly-Contribution"
             >
               <Input
-                id="monthly-fee"
+                id="monthly-Contribution"
                 type="number"
                 min="0"
                 step="0.01"
-                value={form.monthlyFee}
-                onChange={(event) => set('monthlyFee', event.target.value)}
-                disabled={form.feeMethod !== 'monthly'}
+                value={form.monthlyContribution}
+                onChange={(event) => set('monthlyContribution', event.target.value)}
+                disabled={form.ContributionMethod !== 'monthly'}
                 placeholder="0.00"
               />
             </Field>
@@ -270,22 +270,22 @@ export default function StudentFormModal({
                 step="0.01"
                 value={form.classDayRate}
                 onChange={(event) => set('classDayRate', event.target.value)}
-                disabled={form.feeMethod !== 'class_day'}
+                disabled={form.ContributionMethod !== 'class_day'}
                 placeholder="0.00"
               />
             </Field>
             <Field
-              label="Transport fee (Rs)"
-              hint="Leave blank to use the class transport fee."
-              htmlFor="transport-fee"
+              label="Transport Contribution (Rs)"
+              hint="Leave blank to use the class Transport Contribution."
+              htmlFor="transport-Contribution"
             >
               <Input
-                id="transport-fee"
+                id="transport-Contribution"
                 type="number"
                 min="0"
                 step="0.01"
-                value={form.transportFee}
-                onChange={(event) => set('transportFee', event.target.value)}
+                value={form.transportContribution}
+                onChange={(event) => set('transportContribution', event.target.value)}
                 disabled={!form.transportEnabled}
                 placeholder="0.00"
               />
@@ -298,7 +298,7 @@ export default function StudentFormModal({
               onChange={(event) => set('transportEnabled', event.target.checked)}
               className="h-4 w-4 rounded border-slate-300"
             />
-            Student uses transport (transport fee applies)
+            Student uses transport (Transport Contribution applies)
           </label>
         </div>
 

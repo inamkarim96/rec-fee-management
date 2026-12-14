@@ -4,7 +4,7 @@ import { requireAuth, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, setSetting, validate } from '../util.js';
-import { markAllObligationsStale } from '../services/fees.js';
+import { markAllObligationsStale } from '../services/Contributions.js';
 
 const router = express.Router();
 
@@ -16,8 +16,8 @@ const KEYS = [
   'address_line',
   'contact_line',
   'report_footer',
-  'default_tuition_fee_paisa',
-  'default_transport_fee_paisa',
+  'default_tuition_Contribution_paisa',
+  'default_transport_Contribution_paisa',
   'proration_policy',
   'auto_generate_obligations',
 ];
@@ -30,19 +30,19 @@ const DEFAULTS = {
   address_line: '',
   contact_line: '',
   report_footer: 'This is a computer-generated document.',
-  default_tuition_fee_paisa: '0',
-  default_transport_fee_paisa: '0',
+  default_tuition_Contribution_paisa: '0',
+  default_transport_Contribution_paisa: '0',
   proration_policy: 'full_month',
   auto_generate_obligations: '0',
 };
 
-const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
+const MONEY_KEYS = ['default_tuition_Contribution_paisa', 'default_transport_Contribution_paisa'];
 
 // Settings that change what students owe; obligations must be rebuilt so the
 // current month reflects the new amounts immediately.
-const FEE_AFFECTING_KEYS = new Set([
-  'default_tuition_fee_paisa',
-  'default_transport_fee_paisa',
+const Contribution_AFFECTING_KEYS = new Set([
+  'default_tuition_Contribution_paisa',
+  'default_transport_Contribution_paisa',
   'proration_policy',
 ]);
 
@@ -86,8 +86,8 @@ const settingsSchema = z.object({
   address_line: z.string().trim().max(200).optional(),
   contact_line: z.string().trim().max(200).optional(),
   report_footer: z.string().trim().max(300).optional(),
-  default_tuition_fee_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
-  default_transport_fee_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
+  default_tuition_Contribution_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
+  default_transport_Contribution_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
   proration_policy: z.enum(['full_month', 'daily']).optional(),
   auto_generate_obligations: z
     .union([z.boolean(), z.enum(['0', '1', 'true', 'false'])])
@@ -114,15 +114,15 @@ router.put(
       await setSetting(db, key, normalized, req.user.id);
       changed[key] = normalized;
     }
-    if (changed.default_transport_fee_paisa !== undefined) {
-      // A newly set (or changed) default transport fee starts from the current
+    if (changed.default_transport_Contribution_paisa !== undefined) {
+      // A newly set (or changed) default Transport Contribution starts from the current
       // month so it is never back-filled across historical months.
-      if ((Number(changed.default_transport_fee_paisa) || 0) > 0) {
+      if ((Number(changed.default_transport_Contribution_paisa) || 0) > 0) {
         await setSetting(db, 'default_transport_effective_from', currentPeriodPKT(), req.user.id);
       }
     }
     if (Object.keys(changed).length) {
-      if (Object.keys(changed).some((key) => FEE_AFFECTING_KEYS.has(key))) {
+      if (Object.keys(changed).some((key) => Contribution_AFFECTING_KEYS.has(key))) {
         await markAllObligationsStale(db);
       }
       await writeAudit(db, {

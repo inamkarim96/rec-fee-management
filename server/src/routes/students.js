@@ -20,7 +20,7 @@ import {
   ensureAllObligations,
   markStudentObligationsStale,
   studentFinancials,
-} from '../services/fees.js';
+} from '../services/Contributions.js';
 import { paymentLedgerForStudent } from '../services/payments.js';
 import { buildStudentStatement } from '../services/reports.js';
 import {
@@ -57,10 +57,10 @@ const studentBase = z.object({
   contact: z.string().trim().max(40).optional().nullable(),
   admissionDate: dateField,
   classId: z.coerce.number().int().positive(),
-  feeMethod: z.enum(['monthly', 'class_day']).optional(),
-  monthlyFee: optionalMoney,
+  ContributionMethod: z.enum(['monthly', 'class_day']).optional(),
+  monthlyContribution: optionalMoney,
   classDayRate: optionalMoney,
-  transportFee: optionalMoney,
+  transportContribution: optionalMoney,
   transportEnabled: z.boolean().optional(),
   status: z.enum(STUDENT_STATUSES).optional(),
   statusDate: dateField.optional().nullable(),
@@ -85,10 +85,10 @@ function studentSnapshot(s) {
     contact: s.contact,
     admissionDate: s.admission_date,
     classId: s.class_id,
-    feeMethod: s.fee_method,
-    monthlyFeePaisa: s.monthly_fee_paisa,
+    ContributionMethod: s.Contribution_method,
+    monthlyContributionPaisa: s.monthly_Contribution_paisa,
     classDayRatePaisa: s.class_day_rate_paisa,
-    transportFeePaisa: s.transport_fee_paisa,
+    transportContributionPaisa: s.transport_Contribution_paisa,
     transportEnabled: Boolean(s.transport_enabled),
     status: s.status,
     statusDate: s.status_date,
@@ -108,12 +108,12 @@ async function requireClass(db, classId, { mustBeActive = false } = {}) {
 async function assertRegistrationFree(db, registrationNo, excludeId = null) {
   const duplicate = excludeId
     ? await db.get('SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1) AND id != $2', [
-        registrationNo,
-        excludeId,
-      ])
+      registrationNo,
+      excludeId,
+    ])
     : await db.get('SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1)', [
-        registrationNo,
-      ]);
+      registrationNo,
+    ]);
   if (duplicate) {
     throw new HttpError(
       409,
@@ -124,10 +124,10 @@ async function assertRegistrationFree(db, registrationNo, excludeId = null) {
 }
 
 async function insertStudentRecord(db, data, user, ts) {
-  const monthlyFee = parseOptionalMoney(data.monthlyFee) ?? null;
+  const monthlyContribution = parseOptionalMoney(data.monthlyContribution) ?? null;
   const classDayRate = parseOptionalMoney(data.classDayRate) ?? null;
-  const transportFee = parseOptionalMoney(data.transportFee) ?? null;
-  const feeMethod = data.feeMethod || 'monthly';
+  const transportContribution = parseOptionalMoney(data.transportContribution) ?? null;
+  const ContributionMethod = data.ContributionMethod || 'monthly';
   const status = data.status || 'active';
   const statusDate =
     status === 'active'
@@ -135,8 +135,8 @@ async function insertStudentRecord(db, data, user, ts) {
       : data.statusDate || data.admissionDate || todayPKT();
   const result = await db.run(
     `INSERT INTO students
-      (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
-       monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
+      (registration_no, name, father_name, contact, admission_date, class_id, Contribution_method,
+       monthly_Contribution_paisa, class_day_rate_paisa, transport_Contribution_paisa, transport_enabled,
        status, status_date, notes, obligations_stale, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 1, $15, $16)
      RETURNING id`,
@@ -147,10 +147,10 @@ async function insertStudentRecord(db, data, user, ts) {
       data.contact || null,
       data.admissionDate,
       data.classId,
-      feeMethod,
-      monthlyFee,
+      ContributionMethod,
+      monthlyContribution,
       classDayRate,
-      transportFee,
+      transportContribution,
       data.transportEnabled ? 1 : 0,
       status,
       statusDate,
@@ -235,7 +235,7 @@ router.get(
     const rows = (
       await db.all(
         `SELECT s.*, c.name AS class_name, ${classColumn} AS display_class_id,
-           (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
+           (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM Contribution_obligations o
              WHERE o.student_id = s.id) AS expected_paisa,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
              WHERE p.student_id = s.id AND p.status = 'posted') AS paid_paisa,
@@ -258,10 +258,10 @@ router.get(
         admissionDate: s.admission_date,
         classId: s.display_class_id,
         className: s.class_name,
-        feeMethod: s.fee_method,
-        monthlyFeePaisa: s.monthly_fee_paisa,
+        ContributionMethod: s.Contribution_method,
+        monthlyContributionPaisa: s.monthly_Contribution_paisa,
         classDayRatePaisa: s.class_day_rate_paisa,
-        transportFeePaisa: s.transport_fee_paisa,
+        transportContributionPaisa: s.transport_Contribution_paisa,
         transportEnabled: Boolean(s.transport_enabled),
         status: s.status,
         statusDate: s.status_date,
@@ -270,7 +270,7 @@ router.get(
         outstandingPaisa: Math.max(0, expected - paid),
         overpaidPaisa: Math.max(0, paid - expected),
         paymentCount: s.payment_count,
-        feeStatus:
+        ContributionStatus:
           expected === 0 && paid === 0
             ? 'NO_DUES'
             : paid > expected
@@ -394,13 +394,13 @@ const HEADER_ALIASES = {
   contact: 'contact',
   phone: 'contact',
   'contact number': 'contact',
-  monthlyfee: 'monthlyFee',
-  monthly_fee: 'monthlyFee',
-  'monthly fee': 'monthlyFee',
-  'expected monthly fee': 'monthlyFee',
-  transportfee: 'transportFee',
-  transport_fee: 'transportFee',
-  'transport fee': 'transportFee',
+  monthlyContribution: 'monthlyContribution',
+  monthly_Contribution: 'monthlyContribution',
+  'monthly Contribution': 'monthlyContribution',
+  'expected monthly Contribution': 'monthlyContribution',
+  transportContribution: 'transportContribution',
+  transport_Contribution: 'transportContribution',
+  'Transport Contribution': 'transportContribution',
   transportenabled: 'transportEnabled',
   transport_enabled: 'transportEnabled',
   'transport enabled': 'transportEnabled',
@@ -515,10 +515,10 @@ router.post(
           contact: record.contact ? String(record.contact).trim() : null,
           admissionDate,
           classId: klass.id,
-          feeMethod: 'monthly',
-          monthlyFee: record.monthlyFee ? String(record.monthlyFee).trim() : null,
+          ContributionMethod: 'monthly',
+          monthlyContribution: record.monthlyContribution ? String(record.monthlyContribution).trim() : null,
           classDayRate: null,
-          transportFee: record.transportFee ? String(record.transportFee).trim() : null,
+          transportContribution: record.transportContribution ? String(record.transportContribution).trim() : null,
           transportEnabled: truthy(record.transportEnabled),
           status,
           notes: record.notes ? String(record.notes).trim() : null,
@@ -610,14 +610,14 @@ router.put(
       }
     }
 
-    const monthlyFee = parseOptionalMoney(data.monthlyFee);
+    const monthlyContribution = parseOptionalMoney(data.monthlyContribution);
     const classDayRate = parseOptionalMoney(data.classDayRate);
-    const transportFee = parseOptionalMoney(data.transportFee);
-    const feeChanged =
-      (data.feeMethod !== undefined && data.feeMethod !== old.fee_method) ||
-      (monthlyFee !== undefined && monthlyFee !== old.monthly_fee_paisa) ||
+    const transportContribution = parseOptionalMoney(data.transportContribution);
+    const ContributionChanged =
+      (data.ContributionMethod !== undefined && data.ContributionMethod !== old.Contribution_method) ||
+      (monthlyContribution !== undefined && monthlyContribution !== old.monthly_Contribution_paisa) ||
       (classDayRate !== undefined && classDayRate !== old.class_day_rate_paisa) ||
-      (transportFee !== undefined && transportFee !== old.transport_fee_paisa) ||
+      (transportContribution !== undefined && transportContribution !== old.transport_Contribution_paisa) ||
       (data.transportEnabled !== undefined &&
         (data.transportEnabled ? 1 : 0) !== old.transport_enabled);
     const admissionChanged =
@@ -646,8 +646,8 @@ router.put(
       await tx.run(
         `UPDATE students SET
            registration_no = $1, name = $2, father_name = $3, contact = $4, admission_date = $5,
-           class_id = $6, fee_method = $7, monthly_fee_paisa = $8, class_day_rate_paisa = $9,
-           transport_fee_paisa = $10, transport_enabled = $11, status = $12, status_date = $13,
+           class_id = $6, Contribution_method = $7, monthly_Contribution_paisa = $8, class_day_rate_paisa = $9,
+           transport_Contribution_paisa = $10, transport_enabled = $11, status = $12, status_date = $13,
            notes = $14, updated_at = $15, obligations_stale = $16
          WHERE id = $17`,
         [
@@ -657,10 +657,10 @@ router.put(
           data.contact === undefined ? old.contact : data.contact || null,
           data.admissionDate ?? old.admission_date,
           data.classId ?? old.class_id,
-          data.feeMethod ?? old.fee_method,
-          monthlyFee === undefined ? old.monthly_fee_paisa : monthlyFee,
+          data.ContributionMethod ?? old.Contribution_method,
+          monthlyContribution === undefined ? old.monthly_Contribution_paisa : monthlyContribution,
           classDayRate === undefined ? old.class_day_rate_paisa : classDayRate,
-          transportFee === undefined ? old.transport_fee_paisa : transportFee,
+          transportContribution === undefined ? old.transport_Contribution_paisa : transportContribution,
           data.transportEnabled === undefined
             ? old.transport_enabled
             : data.transportEnabled
@@ -670,7 +670,7 @@ router.put(
           nextStatusDate,
           data.notes === undefined ? old.notes : data.notes || null,
           ts,
-          feeChanged || admissionChanged || classChanged || statusChanged ? 1 : old.obligations_stale,
+          ContributionChanged || admissionChanged || classChanged || statusChanged ? 1 : old.obligations_stale,
           id,
         ],
       );
@@ -958,10 +958,10 @@ router.get(
         admissionDate: student.admission_date,
         classId: student.class_id,
         className: student.class_name,
-        feeMethod: student.fee_method,
-        monthlyFeePaisa: student.monthly_fee_paisa,
+        ContributionMethod: student.Contribution_method,
+        monthlyContributionPaisa: student.monthly_Contribution_paisa,
         classDayRatePaisa: student.class_day_rate_paisa,
-        transportFeePaisa: student.transport_fee_paisa,
+        transportContributionPaisa: student.transport_Contribution_paisa,
         transportEnabled: Boolean(student.transport_enabled),
         status: student.status,
         statusDate: student.status_date,

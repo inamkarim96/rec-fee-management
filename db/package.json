@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "main": "src/index.js",
-  "description": "PostgreSQL (Neon / local Postgres) schema, migrations, seed initializer, and backup utilities for REC Fee Management",
+  "description": "PostgreSQL (Neon / local Postgres) schema, migrations, seed initializer, and backup utilities for REC Contribution Management",
   "scripts": {
     "migrate": "node src/migrate.js",
     "seed": "node src/seed.js",

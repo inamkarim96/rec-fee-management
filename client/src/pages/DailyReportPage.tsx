@@ -178,7 +178,7 @@ export default function DailyReportPage() {
               )}
             </Panel>
 
-            <Panel title="By method" subtitle="How fees were paid" noPadding>
+            <Panel title="By method" subtitle="How Contributions were paid" noPadding>
               {data.methodBreakdown.length === 0 ? (
                 <p className="px-5 py-6 text-center text-sm text-slate-400">No payment methods used.</p>
               ) : (
@@ -216,107 +216,107 @@ export default function DailyReportPage() {
               />
             ) : (
               <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {data.rows.map((row) => (
-                  <div key={row.paymentId} className="px-4 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900">{row.studentName}</p>
-                        <p className="text-[11px] text-slate-400">
-                          {row.registrationNo} · {row.className}
-                        </p>
-                      </div>
-                      <Money value={row.amountPaisa} className="shrink-0 text-sm font-semibold" />
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                      <span className="font-mono">{row.transactionNo}</span>
-                      <span className="text-slate-300">·</span>
-                      <span>{paymentMethodLabel(row.method)}</span>
-                      {row.reference ? (
-                        <>
-                          <span className="text-slate-300">·</span>
-                          <span>{row.reference}</span>
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                      {row.receiptNo ? (
-                        <Link
-                          to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
-                          className="link font-mono text-xs"
-                        >
-                          {row.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-slate-400">No receipt</span>
-                      )}
-                      <span className="truncate text-slate-400">{row.enteredByName}</span>
-                    </div>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between bg-slate-50 px-4 py-3">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Grand total</span>
-                  <Money value={data.grandTotalPaisa} className="text-sm font-semibold" />
-                </div>
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th">#</th>
-                      <th className="th">Student</th>
-                      <th className="th">Class</th>
-                      <th className="th">Transaction</th>
-                      <th className="th">Method</th>
-                      <th className="th hidden lg:table-cell">Collector</th>
-                      <th className="th">Reference</th>
-                      <th className="th text-right">Amount</th>
-                      <th className="th">Receipt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <tr key={row.paymentId} className="tr">
-                        <td className="td text-slate-400">{row.srNo}</td>
-                        <td className="td">
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {data.rows.map((row) => (
+                    <div key={row.paymentId} className="px-4 py-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
                           <p className="font-medium text-slate-900">{row.studentName}</p>
                           <p className="text-[11px] text-slate-400">
-                            {row.registrationNo} · s/o {row.fatherName}
+                            {row.registrationNo} · {row.className}
                           </p>
-                        </td>
-                        <td className="td">{row.className}</td>
-                        <td className="td font-mono text-xs">{row.transactionNo}</td>
-                        <td className="td">{paymentMethodLabel(row.method)}</td>
-                        <td className="td hidden lg:table-cell text-xs text-slate-600">{row.enteredByName}</td>
-                        <td className="td text-xs text-slate-500">{row.reference || '—'}</td>
-                        <td className="td text-right font-medium">
-                          <Money value={row.amountPaisa} />
-                        </td>
-                        <td className="td">
-                          {row.receiptNo ? (
-                            <Link to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`} className="link font-mono text-xs">
-                              {row.receiptNo}
-                            </Link>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
+                        </div>
+                        <Money value={row.amountPaisa} className="shrink-0 text-sm font-semibold" />
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                        <span className="font-mono">{row.transactionNo}</span>
+                        <span className="text-slate-300">·</span>
+                        <span>{paymentMethodLabel(row.method)}</span>
+                        {row.reference ? (
+                          <>
+                            <span className="text-slate-300">·</span>
+                            <span>{row.reference}</span>
+                          </>
+                        ) : null}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                        {row.receiptNo ? (
+                          <Link
+                            to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
+                            className="link font-mono text-xs"
+                          >
+                            {row.receiptNo}
+                          </Link>
+                        ) : (
+                          <span className="text-slate-400">No receipt</span>
+                        )}
+                        <span className="truncate text-slate-400">{row.enteredByName}</span>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between bg-slate-50 px-4 py-3">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Grand total</span>
+                    <Money value={data.grandTotalPaisa} className="text-sm font-semibold" />
+                  </div>
+                </div>
+                <div className="table-wrap hidden md:block">
+                  <table className="w-full">
+                    <thead className="thead">
+                      <tr>
+                        <th className="th">#</th>
+                        <th className="th">Student</th>
+                        <th className="th">Class</th>
+                        <th className="th">Transaction</th>
+                        <th className="th">Method</th>
+                        <th className="th hidden lg:table-cell">Collector</th>
+                        <th className="th">Reference</th>
+                        <th className="th text-right">Amount</th>
+                        <th className="th">Receipt</th>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50/80">
-                      <td colSpan={7} className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Grand total
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                        <Money value={data.grandTotalPaisa} />
-                      </td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((row) => (
+                        <tr key={row.paymentId} className="tr">
+                          <td className="td text-slate-400">{row.srNo}</td>
+                          <td className="td">
+                            <p className="font-medium text-slate-900">{row.studentName}</p>
+                            <p className="text-[11px] text-slate-400">
+                              {row.registrationNo} · s/o {row.fatherName}
+                            </p>
+                          </td>
+                          <td className="td">{row.className}</td>
+                          <td className="td font-mono text-xs">{row.transactionNo}</td>
+                          <td className="td">{paymentMethodLabel(row.method)}</td>
+                          <td className="td hidden lg:table-cell text-xs text-slate-600">{row.enteredByName}</td>
+                          <td className="td text-xs text-slate-500">{row.reference || '—'}</td>
+                          <td className="td text-right font-medium">
+                            <Money value={row.amountPaisa} />
+                          </td>
+                          <td className="td">
+                            {row.receiptNo ? (
+                              <Link to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`} className="link font-mono text-xs">
+                                {row.receiptNo}
+                              </Link>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 bg-slate-50/80">
+                        <td colSpan={7} className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Grand total
+                        </td>
+                        <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
+                          <Money value={data.grandTotalPaisa} />
+                        </td>
+                        <td />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               </>
             )}
           </Panel>

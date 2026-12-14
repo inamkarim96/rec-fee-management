@@ -16,7 +16,7 @@ import {
   paidThrough,
   paymentStatusFor,
   studentFinancials,
-} from './fees.js';
+} from './Contributions.js';
 import { sessionForDate } from './sessions.js';
 
 export const PAYMENT_METHODS = ['cash', 'bank', 'online', 'other'];

@@ -55,7 +55,7 @@ export function resolvePgConfig(override = null) {
 
   const host = process.env.PGHOST || process.env.DB_HOST || 'localhost';
   const port = Number(process.env.PGPORT || process.env.DB_PORT || 5432);
-  const database = process.env.PGDATABASE || process.env.DB_NAME || 'rec_fee';
+  const database = process.env.PGDATABASE || process.env.DB_NAME || 'rec_Contribution';
   const user = process.env.PGUSER || process.env.DB_USER || 'postgres';
   const password = process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '';
 

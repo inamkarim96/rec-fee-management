@@ -6,7 +6,7 @@ import { closeDb, ensureDbReady } from './index.js';
  * Configuration Initializer (PostgreSQL / Neon)
  * ----------------------------------------------------------------------------
  * Creates configuration only — roles, users, settings, classes, and the current
- * academic session. Fees are left unconfigured until an administrator enters
+ * academic session. Contributions are left unconfigured until an administrator enters
  * them in Settings. No students and no payments.
  *
  *   npm run db:seed         -> initialize if empty
@@ -29,9 +29,9 @@ const ALL_PERMISSION_KEYS = [
   'sessions.view',
   'sessions.manage',
   'promotions.manage',
-  'fees.view',
-  'fees.manage',
-  'fees.generate',
+  'Contributions.view',
+  'Contributions.manage',
+  'Contributions.generate',
   'reports.view',
   'reports.export',
   'receipts.view',
@@ -63,14 +63,14 @@ if (reset) {
       payment_corrections,
       payment_reversals,
       payments,
-      fee_generation_runs,
-      fee_obligations,
+      Contribution_generation_runs,
+      Contribution_obligations,
       promotion_records,
       promotion_batches,
       student_enrollments,
       student_class_history,
       scheduled_class_dates,
-      fee_structures,
+      Contribution_structures,
       students,
       academic_sessions,
       classes,
@@ -101,7 +101,7 @@ const accountantPermissions = [
   'students.manage',
   'classes.view',
   'payments.create',
-  'fees.view',
+  'Contributions.view',
   'sessions.view',
   'reports.view',
   'reports.export',
@@ -111,7 +111,7 @@ const viewerPermissions = [
   'dashboard.view',
   'students.view',
   'classes.view',
-  'fees.view',
+  'Contributions.view',
   'sessions.view',
   'reports.view',
   'receipts.view',
@@ -127,7 +127,7 @@ const roles = [
   {
     name: 'accountant',
     label: 'Accountant / Finance Officer',
-    description: 'Fee collection, students, receipts, sessions and reports.',
+    description: 'Contribution collection, students, receipts, sessions and reports.',
     permissions: accountantPermissions,
   },
   {
@@ -181,8 +181,8 @@ const settings = {
   address_line: 'Main Campus, Islamabad, Pakistan',
   contact_line: '+92 51 1234567',
   report_footer: 'This is a computer-generated document. Please retain receipts for your records.',
-  default_tuition_fee_paisa: '0',
-  default_transport_fee_paisa: '0',
+  default_tuition_Contribution_paisa: '0',
+  default_transport_Contribution_paisa: '0',
   proration_policy: 'full_month',
   auto_generate_obligations: '0',
 };
