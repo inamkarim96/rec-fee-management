@@ -342,7 +342,7 @@ export default function StudentPicker({
           >
             {options.length === 0 && !loading ? (
               <p className="px-3 py-6 text-center text-sm text-slate-400">
-                No matching active students found{classId ? ' in this class' : ''}.
+                No matching {transportOnly ? 'transport ' : ''}students found{classId ? ' in this class' : ''}.
               </p>
             ) : (
               options.map((option, index) => (

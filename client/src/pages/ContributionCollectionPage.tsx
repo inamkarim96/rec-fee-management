@@ -235,7 +235,9 @@ export default function ContributionCollectionPage() {
   const [selected, setSelected] = useState<StudentOption | null>(null);
   const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
   const [fatherFilter, setFatherFilter] = useState('');
-  const [transportOnly, setTransportOnly] = useState(false);
+  // Quick collection is used for transport fee collection, so the student search
+  // starts limited to transport riders. The toggle below can still widen it.
+  const [transportOnly, setTransportOnly] = useState(true);
   const [paymentDate, setPaymentDate] = useState(bootstrap?.today ?? '');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
@@ -367,7 +369,7 @@ export default function ContributionCollectionPage() {
     idempotencyRef.current = `pay-${window.crypto.randomUUID()}`;
     if (!keepClassAndDate) {
       setSelectedClassId(null);
-      setTransportOnly(false);
+      setTransportOnly(true);
       setMethod('cash');
       setPaymentDate(bootstrap?.today ?? '');
     }
@@ -596,7 +598,9 @@ export default function ContributionCollectionPage() {
                   preloading
                     ? 'Loading student…'
                     : selectedClassId
-                      ? 'Search by name, reg. no, or father’s name'
+                      ? transportOnly
+                        ? 'Only transport students are listed — by name, reg. no, or father’s name'
+                        : 'Search by name, reg. no, or father’s name'
                       : 'Select a class above to search students'
                 }
               >
@@ -655,10 +659,10 @@ export default function ContributionCollectionPage() {
                     className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                   />
                   <Bus className="h-3.5 w-3.5 text-sky-600" />
-                  Show transport students only
+                  Transport students only
                 </label>
                 <span className="text-[11px] text-slate-400">
-                  {transportOnly ? 'Filtering autocomplete to bus/transport riders' : 'Showing all active students in class'}
+                  {transportOnly ? 'Listing only students who opted in to transport' : 'Showing all active students in class'}
                 </span>
               </div>
             ) : null}
