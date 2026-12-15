@@ -539,13 +539,25 @@ function UserFormModal({
           </Field>
         ) : null}
         <Field label="Role" required htmlFor="user-role">
-          <Select id="user-role" value={roleId} onChange={(event) => setRoleId(event.target.value)} disabled={Boolean(user?.isSuperAdmin)}>
+          <Select
+            id="user-role"
+            value={roleId}
+            onChange={(event) => setRoleId(event.target.value)}
+            disabled={Boolean(user?.isSuperAdmin) || roles.length === 0}
+            aria-describedby="user-role-help"
+          >
+            {roles.length === 0 ? <option value="">No roles available</option> : null}
             {roles.filter((role) => role.name !== 'admin' || user?.role === 'admin').map((role) => (
               <option key={role.id} value={role.id}>
                 {role.label}
               </option>
             ))}
           </Select>
+          {roles.length === 0 ? (
+            <p id="user-role-help" className="mt-1.5 text-xs text-rose-600">
+              Roles could not be loaded. Close this form and reload the Users page before creating the account.
+            </p>
+          ) : null}
         </Field>
         <Field label="Account status" htmlFor="user-active">
           <Select id="user-active" value={active ? 'active' : 'inactive'} onChange={(event) => setActive(event.target.value === 'active')} disabled={Boolean(user?.isSuperAdmin)}>

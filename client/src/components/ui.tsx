@@ -7,6 +7,7 @@ import {
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Inbox,
@@ -291,9 +292,15 @@ export function Select({
   ...props
 }: React.SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) {
   return (
-    <select className={cx('input appearance-none pr-8', invalid && 'input-error', className)} {...props}>
-      {children}
-    </select>
+    <span className="relative block">
+      <select className={cx('input appearance-none pr-10', invalid && 'input-error', className)} {...props}>
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+      />
+    </span>
   );
 }
 
