@@ -79,7 +79,13 @@ async function paymentRowsForPeriod(db, { from, to, classId, studentId, method }
 }
 
 export async function buildDailyReport(db, { date, classId, studentId, method, search, sessionId }) {
-  const where = ["p.status = 'posted'", 'p.payment_date = $1'];
+  // Only active transport students appear in reports.
+  const where = [
+    "p.status = 'posted'",
+    'p.payment_date = $1',
+    "s.status = 'active'",
+    's.transport_enabled = 1',
+  ];
   const params = [date];
   if (classId) {
     params.push(Number(classId));
@@ -138,8 +144,10 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
   );
 
   const excluded = await db.get(
-    `SELECT COUNT(*) AS count, COALESCE(SUM(amount_paisa), 0) AS total
-     FROM payments WHERE payment_date = $1 AND status != 'posted'`,
+    `SELECT COUNT(*) AS count, COALESCE(SUM(p.amount_paisa), 0) AS total
+     FROM payments p JOIN students s ON s.id = p.student_id
+     WHERE p.payment_date = $1 AND p.status != 'posted'
+       AND s.status = 'active' AND s.transport_enabled = 1`,
     [date],
   );
 
@@ -295,15 +303,15 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
   const activeByClass = new Map();
   for (const s of meta.values()) {
     if (s.status !== 'active' || !s.class_id) continue;
+    if (Number(s.transport_enabled) !== 1) continue;
     activeByClass.set(s.class_id, (activeByClass.get(s.class_id) ?? 0) + 1);
   }
 
+  // Reports only ever list students who are active AND use transport, across
+  // every session, so non-transport and inactive students never appear.
   const cohort = new Set();
   for (const s of meta.values()) {
-    if (s.status === 'active') cohort.add(s.id);
-    if (monthObligations.has(s.id)) cohort.add(s.id);
-    if (monthPayments.has(s.id)) cohort.add(s.id);
-    if ((cumulativeExpected.get(s.id) ?? 0) > 0) cohort.add(s.id);
+    if (s.status === 'active' && Number(s.transport_enabled) === 1) cohort.add(s.id);
   }
 
   const rows = [];
@@ -431,7 +439,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
     cs.discountPaisa += row.discountPaisa;
   }
   const classSummary = [...classSummaryMap.values()]
-    .filter((c) => !classId || c.classId === Number(classId) || c.collectionPaisa > 0)
+    .filter((c) => c.totalStudents > 0 && (!classId || c.classId === Number(classId)))
     .sort((a, b) => a.classSort - b.classSort || a.className.localeCompare(b.className));
 
   const totalExpected = sumRows(rows, 'monthExpectedPaisa');
@@ -450,7 +458,10 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
   const summary = {
     totalStudents: rows.length,
     activeStudents: [...meta.values()].filter(
-      (s) => s.status === 'active' && (!classId || s.class_id === Number(classId)),
+      (s) =>
+        s.status === 'active' &&
+        Number(s.transport_enabled) === 1 &&
+        (!classId || s.class_id === Number(classId)),
     ).length,
     studentsPaid: rows.filter((r) => r.monthPaidPaisa > 0).length,
     studentsPartial: rows.filter(
@@ -514,6 +525,11 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const periods = periodsBetween(startPeriod, endPeriod);
   const meta = await studentMetaMap(db);
   const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, name');
+  // Report scope: only students who are currently active and use transport.
+  const isReportStudent = (studentId) => {
+    const student = meta.get(studentId);
+    return Boolean(student) && student.status === 'active' && Number(student.transport_enabled) === 1;
+  };
 
   const rangeExpectedParams = [startPeriod, endPeriod];
   const rangeExpectedFilter = sessionId
@@ -589,6 +605,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       `SELECT p.id, p.student_id, p.class_id, p.transaction_no, p.payment_date,
               p.amount_paisa, p.method, p.reference, p.remarks, r.receipt_no
        FROM payments p
+       JOIN students s ON s.id = p.student_id AND s.status = 'active' AND s.transport_enabled = 1
        LEFT JOIN receipts r ON r.payment_id = p.id
        WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${paymentDetailFilter}
        ORDER BY p.payment_date ASC, p.id ASC`,
@@ -666,13 +683,13 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   };
   const activeCountByClass = new Map();
   for (const s of meta.values()) {
-    if (s.status === 'active' && s.class_id) {
+    if (s.class_id && isReportStudent(s.id)) {
       activeCountByClass.set(s.class_id, (activeCountByClass.get(s.class_id) ?? 0) + 1);
     }
   }
   const activeStudentIdsInScope = new Set();
   for (const s of meta.values()) {
-    if (s.status === 'active' && (!classId || s.class_id === Number(classId))) {
+    if (isReportStudent(s.id) && (!classId || s.class_id === Number(classId))) {
       activeStudentIdsInScope.add(s.id);
     }
   }
@@ -684,26 +701,26 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     if (classId && klass.id !== Number(classId)) continue;
     const studentIds = new Set();
     for (const s of meta.values()) {
-      if (s.class_id === klass.id && s.status === 'active') studentIds.add(s.id);
+      if (s.class_id === klass.id && isReportStudent(s.id)) studentIds.add(s.id);
     }
     for (const key of rangeExpected.keys()) {
       const [cid, sid] = key.split(':').map(Number);
-      if (cid === klass.id) studentIds.add(sid);
+      if (cid === klass.id && isReportStudent(sid)) studentIds.add(sid);
     }
     for (const key of rangePaid.keys()) {
       const [cid, sid] = key.split(':').map(Number);
-      if (cid === klass.id) studentIds.add(sid);
+      if (cid === klass.id && isReportStudent(sid)) studentIds.add(sid);
     }
     for (const key of overallExpected.keys()) {
       const [cid, sid] = key.split(':').map(Number);
-      if (cid === klass.id) studentIds.add(sid);
+      if (cid === klass.id && isReportStudent(sid)) studentIds.add(sid);
     }
     for (const key of overallPaid.keys()) {
       const [cid, sid] = key.split(':').map(Number);
-      if (cid === klass.id) studentIds.add(sid);
+      if (cid === klass.id && isReportStudent(sid)) studentIds.add(sid);
     }
     if (studentIds.size === 0) {
-      if (!classId) {
+      if (classId) {
         result.push({
           classId: klass.id,
           className: klass.name,
