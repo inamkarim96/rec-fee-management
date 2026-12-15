@@ -144,7 +144,7 @@ export default function SessionsPage() {
           ) : (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               No academic session is currently active. Create a session and activate it to start tracking
-              enrolments and fee obligations.
+              enrolments and contribution obligations.
             </div>
           )}
 
@@ -178,7 +178,7 @@ export default function SessionsPage() {
               <EmptyState
                 icon={CalendarRange}
                 title="No academic sessions yet"
-                description="Create your first session to organise students, promotions and fee history by academic year."
+                description="Create your first session to organise students, promotions and contribution history by academic year."
                 action={
                   canManage ? (
                     <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
@@ -366,7 +366,7 @@ export default function SessionsPage() {
           </Panel>
 
           <p className="text-xs text-slate-400">
-            Closing a session archives it. Students, classes, fee obligations and payments from that
+            Closing a session archives it. Students, classes, contribution obligations and payments from that
             session are never deleted.
           </p>
         </div>
@@ -499,7 +499,7 @@ function SessionFormModal({
       open={open}
       onClose={onClose}
       title={session ? 'Edit academic session' : 'New academic session'}
-      description="Sessions group students, promotions and fees into yearly academic periods."
+      description="Sessions group students, promotions and contributions into yearly academic periods."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>

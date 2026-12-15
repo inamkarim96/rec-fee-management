@@ -811,7 +811,7 @@ test('21 · Daily report reconciles with posted payments and exports in all form
   const csv = await fetchRaw(`/reports/daily?date=${state.today}&format=csv`);
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
-  assert.ok(csv.buffer.toString('utf8').includes('Daily Fee Collection Report'));
+  assert.ok(csv.buffer.toString('utf8').includes('Daily Contribution Collection Report'));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -846,7 +846,7 @@ test('22 · Monthly report reconciles totals and student counts', async () => {
 
   const csv = await fetchRaw(`/reports/monthly?month=${state.period}&format=csv`);
   assert.equal(csv.status, 200);
-  assert.ok(csv.buffer.toString('utf8').includes('Monthly Fee Collection Report'));
+  assert.ok(csv.buffer.toString('utf8').includes('Monthly Contribution Collection Report'));
 });
 
 /* -------------------------------------------------------------------------- */

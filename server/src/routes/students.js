@@ -20,7 +20,7 @@ import {
   ensureAllObligations,
   markStudentObligationsStale,
   studentFinancials,
-} from '../services/fees.js';
+} from '../services/contributions.js';
 import { paymentLedgerForStudent } from '../services/payments.js';
 import { buildStudentStatement } from '../services/reports.js';
 import {
@@ -394,10 +394,17 @@ const HEADER_ALIASES = {
   contact: 'contact',
   phone: 'contact',
   'contact number': 'contact',
+  monthlycontribution: 'monthlyFee',
+  monthly_contribution: 'monthlyFee',
+  'monthly contribution': 'monthlyFee',
+  'expected monthly contribution': 'monthlyFee',
   monthlyfee: 'monthlyFee',
   monthly_fee: 'monthlyFee',
   'monthly fee': 'monthlyFee',
   'expected monthly fee': 'monthlyFee',
+  transportcontribution: 'transportFee',
+  transport_contribution: 'transportFee',
+  'transport contribution': 'transportFee',
   transportfee: 'transportFee',
   transport_fee: 'transportFee',
   'transport fee': 'transportFee',

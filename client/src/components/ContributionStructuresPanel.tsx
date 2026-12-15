@@ -45,8 +45,8 @@ const CATEGORY_TONES: Record<FeeCategory, 'indigo' | 'sky' | 'violet'> = {
   other: 'violet',
 };
 
-export default function FeeStructuresPanel({
-  title = 'Fee structures',
+export default function ContributionStructuresPanel({
+  title = 'Contribution structures',
   subtitle = 'Class-level defaults and student-level overrides. The most specific applicable entry wins.',
   fixedCategory,
   fixedScope,
@@ -100,11 +100,11 @@ export default function FeeStructuresPanel({
         method: 'DELETE',
         body: JSON.stringify({}),
       });
-      toast.success('Fee structure removed', 'Obligations will be recalculated from the remaining configuration.');
+      toast.success('Contribution structure removed', 'Obligations will be recalculated from the remaining configuration.');
       setDeleting(null);
       refresh();
     } catch (err) {
-      toast.error('Could not remove fee structure', errorDetails(err));
+      toast.error('Could not remove contribution structure', errorDetails(err));
     } finally {
       setSavingDelete(false);
     }
@@ -139,7 +139,7 @@ export default function FeeStructuresPanel({
                 aria-label="Filter by scope"
               >
                 <option value="all">All targets</option>
-                <option value="class">Class fees</option>
+                <option value="class">Class contributions</option>
                 <option value="student">Student overrides</option>
               </Select>
             ) : null}
@@ -158,12 +158,12 @@ export default function FeeStructuresPanel({
         ) : rows.length === 0 ? (
           <EmptyState
             icon={CircleDollarSign}
-            title="No fee structures yet"
-            description="Add a fee structure to start generating monthly obligations for students."
+            title="No contribution structures yet"
+            description="Add a contribution structure to start generating monthly obligations for students."
             action={
               canManage ? (
                 <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
-                  Add fee structure
+                  Add contribution structure
                 </Button>
               ) : undefined
             }
@@ -187,14 +187,14 @@ export default function FeeStructuresPanel({
                         {row.scope === 'class' ? row.className : row.studentName}
                       </p>
                       <p className="truncate text-[11px] text-slate-400">
-                        {row.scope === 'class' ? 'Class fee' : `Student override · ${row.registrationNo ?? '—'}`}
+                        {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
                       </p>
                     </div>
                   </div>
                   {canManage ? (
                     <div className="flex shrink-0 items-center gap-1">
                       <IconButton
-                        label="Edit fee structure"
+                        label="Edit contribution structure"
                         icon={Pencil}
                         variant="secondary"
                         onClick={() => {
@@ -203,7 +203,7 @@ export default function FeeStructuresPanel({
                         }}
                       />
                       <IconButton
-                        label="Delete fee structure"
+                        label="Delete contribution structure"
                         icon={Trash2}
                         variant="danger"
                         onClick={() => setDeleting(row)}
@@ -281,7 +281,7 @@ export default function FeeStructuresPanel({
                             {row.scope === 'class' ? row.className : row.studentName}
                           </p>
                           <p className="text-[11px] text-slate-400">
-                            {row.scope === 'class' ? 'Class fee' : `Student override · ${row.registrationNo ?? '—'}`}
+                            {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
                           </p>
                         </div>
                       </div>
@@ -323,7 +323,7 @@ export default function FeeStructuresPanel({
                       <td className="td text-right">
                         <div className="flex items-center justify-end gap-1">
                           <IconButton
-                            label="Edit fee structure"
+                            label="Edit contribution structure"
                             icon={Pencil}
                             variant="secondary"
                             onClick={() => {
@@ -332,7 +332,7 @@ export default function FeeStructuresPanel({
                             }}
                           />
                           <IconButton
-                            label="Delete fee structure"
+                            label="Delete contribution structure"
                             icon={Trash2}
                             variant="danger"
                             onClick={() => setDeleting(row)}
@@ -363,12 +363,12 @@ export default function FeeStructuresPanel({
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
         onConfirm={confirmDelete}
-        title="Delete fee structure"
+        title="Delete contribution structure"
         description={
           <span>
             Remove the {deleting?.scope === 'class' ? 'class' : 'student'} structure for{' '}
             <strong>{deleting?.scope === 'class' ? deleting?.className : deleting?.studentName}</strong>? Existing
-            obligations will be recalculated using the remaining fee configuration.
+            obligations will be recalculated using the remaining contribution configuration.
           </span>
         }
         confirmLabel="Delete structure"
@@ -452,11 +452,11 @@ export function FeeStructureModal({
       return;
     }
     if (!isExempt && (!amount || Number(amount) <= 0)) {
-      setError('Enter a fee amount greater than zero, or mark the fee as exempt.');
+      setError('Enter a contribution amount greater than zero, or mark the contribution as exempt.');
       return;
     }
     if (!isExempt && discount && Number(discount) > Number(amount)) {
-      setError('Discount cannot exceed the fee amount.');
+      setError('Discount cannot exceed the contribution amount.');
       return;
     }
     if (!effectiveFrom) {
@@ -481,17 +481,17 @@ export function FeeStructureModal({
     try {
       if (structure) {
         await api(`/fees/structures/${structure.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-        toast.success('Fee structure updated', 'Future obligations will use the new configuration.');
+        toast.success('Contribution structure updated', 'Future obligations will use the new configuration.');
       } else {
         await api('/fees/structures', { method: 'POST', body: JSON.stringify(payload) });
-        toast.success('Fee structure added', 'Obligations have been recalculated.');
+        toast.success('Contribution structure added', 'Obligations have been recalculated.');
       }
       onSaved();
       onClose();
     } catch (err) {
       const message = errorDetails(err);
       setError(message);
-      toast.error('Could not save fee structure', message);
+      toast.error('Could not save contribution structure', message);
     } finally {
       setSaving(false);
     }
@@ -501,8 +501,8 @@ export function FeeStructureModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={structure ? 'Edit fee structure' : 'Add fee structure'}
-      description="Class fees apply to all students; student entries override them. Historical obligations are preserved."
+      title={structure ? 'Edit contribution structure' : 'Add contribution structure'}
+      description="Class contributions apply to all students; student entries override them. Historical obligations are preserved."
       size="md"
       footer={
         <>
@@ -510,7 +510,7 @@ export function FeeStructureModal({
             Cancel
           </Button>
           <Button variant="primary" onClick={submit} loading={saving}>
-            {structure ? 'Save changes' : 'Add fee structure'}
+            {structure ? 'Save changes' : 'Add contribution structure'}
           </Button>
         </>
       }
@@ -518,9 +518,9 @@ export function FeeStructureModal({
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {!fixedScope ? (
-            <Field label="Applies to" htmlFor="fee-scope">
+            <Field label="Applies to" htmlFor="contribution-scope">
               <Select
-                id="fee-scope"
+                id="contribution-scope"
                 value={scope}
                 onChange={(event) => setScope(event.target.value as FeeScope)}
               >
@@ -530,8 +530,8 @@ export function FeeStructureModal({
             </Field>
           ) : null}
           {scope === 'class' ? (
-            <Field label="Class" required htmlFor="fee-class">
-              <Select id="fee-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
+            <Field label="Class" required htmlFor="contribution-class">
+              <Select id="contribution-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
                 <option value="">Select a class…</option>
                 {(bootstrap?.classes ?? []).map((klass) => (
                   <option key={klass.id} value={klass.id}>
@@ -546,36 +546,36 @@ export function FeeStructureModal({
             </Field>
           )}
           {!fixedCategory ? (
-            <Field label="Category" htmlFor="fee-category">
+            <Field label="Category" htmlFor="contribution-category">
               <Select
-                id="fee-category"
+                id="contribution-category"
                 value={category}
                 onChange={(event) => setCategory(event.target.value as FeeCategory)}
               >
-                <option value="tuition">Tuition fee</option>
-                <option value="transport">Transport fee</option>
+                <option value="tuition">Tuition contribution</option>
+                <option value="transport">Transport contribution</option>
                 <option value="other">Other charge</option>
               </Select>
             </Field>
           ) : null}
-          <Field label="Method" htmlFor="fee-method">
+          <Field label="Method" htmlFor="contribution-method">
             <Select
-              id="fee-method"
+              id="contribution-method"
               value={method}
               disabled={isExempt}
               onChange={(event) => setMethod(event.target.value as 'monthly' | 'class_day')}
             >
-              <option value="monthly">Monthly fee</option>
+              <option value="monthly">Monthly contribution</option>
               <option value="class_day">Per class day</option>
             </Select>
           </Field>
           <Field
-            label={method === 'class_day' ? 'Rate per class day (Rs)' : 'Monthly fee (Rs)'}
+            label={method === 'class_day' ? 'Rate per class day (Rs)' : 'Monthly contribution (Rs)'}
             required={!isExempt}
-            htmlFor="fee-amount"
+            htmlFor="contribution-amount"
           >
             <Input
-              id="fee-amount"
+              id="contribution-amount"
               type="number"
               min="0"
               step="0.01"
@@ -585,9 +585,9 @@ export function FeeStructureModal({
               placeholder="0.00"
             />
           </Field>
-          <Field label="Discount (Rs)" hint="Applied to the tuition component first." htmlFor="fee-discount">
+          <Field label="Discount (Rs)" hint="Applied to the tuition component first." htmlFor="contribution-discount">
             <Input
-              id="fee-discount"
+              id="contribution-discount"
               type="number"
               min="0"
               step="0.01"
@@ -597,17 +597,17 @@ export function FeeStructureModal({
               placeholder="0.00"
             />
           </Field>
-          <Field label="Effective from" required htmlFor="fee-from">
+          <Field label="Effective from" required htmlFor="contribution-from">
             <Input
-              id="fee-from"
+              id="contribution-from"
               type="month"
               value={effectiveFrom}
               onChange={(event) => setEffectiveFrom(event.target.value)}
             />
           </Field>
-          <Field label="Effective to" hint="Leave blank for ongoing." htmlFor="fee-to">
+          <Field label="Effective to" hint="Leave blank for ongoing." htmlFor="contribution-to">
             <Input
-              id="fee-to"
+              id="contribution-to"
               type="month"
               value={effectiveTo}
               min={effectiveFrom}
@@ -625,16 +625,16 @@ export function FeeStructureModal({
           />
           <span>
             Full exemption
-            <span className="block text-xs text-slate-500">No fee is charged for this category and period.</span>
+            <span className="block text-xs text-slate-500">No contribution is charged for this category and period.</span>
           </span>
         </label>
 
-        <Field label="Note" error={error} htmlFor="fee-note">
+        <Field label="Note" error={error} htmlFor="contribution-note">
           <Textarea
-            id="fee-note"
+            id="contribution-note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Reason for the fee, discount or exemption…"
+            placeholder="Reason for the contribution, discount or exemption…"
           />
         </Field>
       </div>

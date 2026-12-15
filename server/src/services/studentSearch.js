@@ -103,7 +103,7 @@ function scoreField(rawTarget, rawQuery) {
 }
 
 /**
- * Intelligent student search for Quick Fee Collection and StudentPicker.
+ * Intelligent student search for Quick Contribution Collection and StudentPicker.
  * Filters active students in the selected class/session and ranks matches across
  * name, registration number, and father's name with spacing and spelling tolerance.
  */

@@ -23,7 +23,7 @@ import {
   markAllObligationsStale,
   markClassObligationsStale,
   markStudentObligationsStale,
-} from '../services/fees.js';
+} from '../services/contributions.js';
 import { buildMonthlyReport } from '../services/reports.js';
 
 const router = express.Router();
@@ -49,13 +49,13 @@ const structureSchema = z.object({
 async function validateTarget(db, data) {
   if (data.scope === 'class') {
     if (!data.classId) {
-      throw new HttpError(422, 'CLASS_REQUIRED', 'Select a class for a class-level fee structure.');
+      throw new HttpError(422, 'CLASS_REQUIRED', 'Select a class for a class-level contribution structure.');
     }
     const klass = await db.get('SELECT * FROM classes WHERE id = $1', [data.classId]);
     if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
   } else {
     if (!data.studentId) {
-      throw new HttpError(422, 'STUDENT_REQUIRED', 'Select a student for a student-level fee structure.');
+      throw new HttpError(422, 'STUDENT_REQUIRED', 'Select a student for a student-level contribution structure.');
     }
     const student = await db.get('SELECT * FROM students WHERE id = $1', [data.studentId]);
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
@@ -137,10 +137,10 @@ router.post(
     const amountPaisa = parseMoneyToPaisa(data.amount);
     const discountPaisa = data.discount == null || data.discount === '' ? 0 : parseMoneyToPaisa(data.discount);
     if (!isExempt && amountPaisa <= 0) {
-      throw new HttpError(422, 'INVALID_AMOUNT', 'Fee amount must be greater than zero.');
+      throw new HttpError(422, 'INVALID_AMOUNT', 'Contribution amount must be greater than zero.');
     }
     if (discountPaisa > amountPaisa) {
-      throw new HttpError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the fee amount.');
+      throw new HttpError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the contribution amount.');
     }
     if (data.effectiveTo && data.effectiveTo < data.effectiveFrom) {
       throw new HttpError(422, 'INVALID_RANGE', 'Effective-to month cannot be before effective-from.');
@@ -200,7 +200,7 @@ router.put(
     const db = getDb();
     const id = Number(req.params.id);
     const old = await db.get('SELECT * FROM fee_structures WHERE id = $1', [id]);
-    if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Fee structure not found.');
+    if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Contribution structure not found.');
     const data = validate(structureSchema.partial(), req.body);
     const merged = {
       scope: data.scope ?? old.scope,
@@ -225,10 +225,10 @@ router.put(
     const discountPaisa =
       merged.discount == null || merged.discount === '' ? 0 : parseMoneyToPaisa(merged.discount);
     if (!merged.isExempt && amountPaisa <= 0) {
-      throw new HttpError(422, 'INVALID_AMOUNT', 'Fee amount must be greater than zero.');
+      throw new HttpError(422, 'INVALID_AMOUNT', 'Contribution amount must be greater than zero.');
     }
     if (discountPaisa > amountPaisa) {
-      throw new HttpError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the fee amount.');
+      throw new HttpError(422, 'INVALID_DISCOUNT', 'Discount cannot exceed the contribution amount.');
     }
     if (merged.effectiveTo && merged.effectiveTo < merged.effectiveFrom) {
       throw new HttpError(422, 'INVALID_RANGE', 'Effective-to month cannot be before effective-from.');
@@ -302,7 +302,7 @@ router.delete(
     const db = getDb();
     const id = Number(req.params.id);
     const old = await db.get('SELECT * FROM fee_structures WHERE id = $1', [id]);
-    if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Fee structure not found.');
+    if (!old) throw new HttpError(404, 'FEE_STRUCTURE_NOT_FOUND', 'Contribution structure not found.');
     await db.run('DELETE FROM fee_structures WHERE id = $1', [id]);
     await markStaleFor(db, { scope: old.scope, class_id: old.class_id, student_id: old.student_id });
     await writeAudit(db, {

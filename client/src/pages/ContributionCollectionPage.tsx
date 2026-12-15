@@ -223,7 +223,7 @@ function SearchableClassSelect({
   );
 }
 
-export default function FeeCollectionPage() {
+export default function ContributionCollectionPage() {
   const { bootstrap, user, has } = useAuth();
   const toast = useToast();
   const [searchParams] = useSearchParams();
@@ -371,7 +371,7 @@ export default function FeeCollectionPage() {
       await refetchFinancials();
       toast.success(
         transportEnabledDraft ? 'Transport enabled' : 'Transport disabled',
-        `${selected.name}'s fee obligations were recalculated.`,
+        `${selected.name}'s contribution obligations were recalculated.`,
       );
     } catch (err) {
       toast.error('Could not update transport', errorDetails(err));
@@ -480,8 +480,8 @@ export default function FeeCollectionPage() {
   return (
     <div className="pb-20 lg:pb-0">
       <PageHeader
-        eyebrow="Fee collection"
-        title="Quick Fee Collection"
+        eyebrow="Contribution collection"
+        title="Quick Contribution Collection"
         subtitle="Select a class, search by student name or registration number, verify balance, and record payment in seconds."
       />
 
@@ -885,7 +885,7 @@ export default function FeeCollectionPage() {
                         ? (financials.outstandingPaisa / 100).toFixed(2)
                         : '',
                     );
-                    if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
+                    if (remarks === 'Transport contribution' || remarks === 'Tuition contribution') setRemarks('');
                   }}
                   className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                 >
@@ -907,8 +907,8 @@ export default function FeeCollectionPage() {
                             : financials.transportConfig?.effectiveRatePaisa ?? 0;
                       if (transportDue > 0) {
                         setAmount((transportDue / 100).toFixed(2));
-                        if (!remarks.trim() || remarks === 'Tuition fee') {
-                          setRemarks('Transport fee');
+                        if (!remarks.trim() || remarks === 'Tuition contribution') {
+                          setRemarks('Transport contribution');
                         }
                       }
                     }}
@@ -930,8 +930,8 @@ export default function FeeCollectionPage() {
                     type="button"
                     onClick={() => {
                       setAmount((financials.tuitionRemainingPaisa! / 100).toFixed(2));
-                      if (!remarks.trim() || remarks === 'Transport fee') {
-                        setRemarks('Tuition fee');
+                      if (!remarks.trim() || remarks === 'Transport contribution') {
+                        setRemarks('Tuition contribution');
                       }
                     }}
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
@@ -946,7 +946,7 @@ export default function FeeCollectionPage() {
                     type="button"
                     onClick={() => {
                       setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
-                      if (remarks === 'Transport fee' || remarks === 'Tuition fee') setRemarks('');
+                      if (remarks === 'Transport contribution' || remarks === 'Tuition contribution') setRemarks('');
                     }}
                     className="chip shrink-0 transition hover:border-indigo-300 hover:text-indigo-700"
                   >
@@ -1023,8 +1023,8 @@ export default function FeeCollectionPage() {
         <div className="space-y-5">
           {!selected ? (
             <Panel
-              title="Student fee summary"
-              subtitle="Select a class and student to auto-fill fee details"
+              title="Student contribution summary"
+              subtitle="Select a class and student to auto-fill contribution details"
             >
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
@@ -1033,18 +1033,18 @@ export default function FeeCollectionPage() {
                 <p className="mt-3 text-sm font-medium text-slate-700">No student selected</p>
                 <p className="mt-1 max-w-xs text-xs text-slate-400">
                   Choose a class and start typing a name, registration number, or father&apos;s name.
-                  All fee details load automatically on selection.
+                  All contribution details load automatically on selection.
                 </p>
               </div>
             </Panel>
           ) : financialLoading && !financialData ? (
-            <Panel title="Student fee summary">
+            <Panel title="Student contribution summary">
               <p className="py-8 text-center text-sm text-slate-400">Loading student record…</p>
             </Panel>
           ) : financials && financialData ? (
             <>
               <Panel
-                title="Student fee summary"
+                title="Student contribution summary"
                 subtitle={`${activeSessionName} · As of ${formatDate(financialData.financials.asOfDate)}`}
               >
                 <div className="space-y-3">
@@ -1100,7 +1100,7 @@ export default function FeeCollectionPage() {
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-500">
-                        {monthLabel(financialData.currentPeriod)} expected fee
+                        {monthLabel(financialData.currentPeriod)} expected contribution
                       </p>
                       {financials.currentMonthStatus ? (
                         <StatusBadge status={financials.currentMonthStatus} />
@@ -1115,8 +1115,8 @@ export default function FeeCollectionPage() {
                           ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
                               currentObligation.detail?.ratePaisa ?? 0,
                             )}`
-                          : 'Monthly fee structure'
-                        : 'No fee obligation configured for this month'}
+                          : 'Monthly contribution structure'
+                        : 'No contribution obligation configured for this month'}
                       {financials.currentMonthPaidPaisa !== undefined
                         ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
                         : ''}

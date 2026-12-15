@@ -6,7 +6,7 @@ import {
   classAtDate,
   ensureAllObligations,
   markAllObligationsStale,
-} from '../src/services/fees.js';
+} from '../src/services/contributions.js';
 import { correctPayment, createPayment, reversePayment } from '../src/services/payments.js';
 import {
   addMonths,

@@ -42,7 +42,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             {orgName}
           </p>
           <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">
-            Fee Management
+            Contribution Management
           </p>
         </div>
       </div>

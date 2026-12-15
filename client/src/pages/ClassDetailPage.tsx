@@ -67,7 +67,7 @@ export default function ClassDetailPage() {
             {data.class.active ? null : <Badge tone="slate">Inactive</Badge>}
           </span>
         }
-        subtitle={`${data.students.length} students · ${monthLabel(data.month)} fee performance`}
+        subtitle={`${data.students.length} students · ${monthLabel(data.month)} contribution performance`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -80,7 +80,7 @@ export default function ClassDetailPage() {
             {has('payments.create') ? (
               <Link to={`/collect?classId=${classId}`}>
                 <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
-                  Collect fees
+                  Collect contributions
                 </Button>
               </Link>
             ) : null}
@@ -100,7 +100,7 @@ export default function ClassDetailPage() {
         <StatCard label="Outstanding" value={<Money value={card?.outstandingPaisa ?? 0} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'} />} sub="Lifetime balance" icon={Wallet} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'} />
       </div>
 
-      <Panel title="Month progress" subtitle={`${monthLabel(data.month)} collection against expected fees`}>
+      <Panel title="Month progress" subtitle={`${monthLabel(data.month)} collection against expected contributions`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
           <div className="flex-1">
             <div className="flex items-end justify-between">
@@ -131,7 +131,7 @@ export default function ClassDetailPage() {
 
       <Panel
         title="Students"
-        subtitle="Fee position for each student in this class"
+        subtitle="Contribution position for each student in this class"
         noPadding
         action={
           <Link to={`/students?classId=${classId}`} className="link inline-flex items-center gap-1 text-xs">

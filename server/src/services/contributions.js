@@ -15,11 +15,11 @@ import { sessionForPeriod } from './sessions.js';
 
 /**
  * ============================================================================
- * Fee obligations engine
+ * Contribution obligations engine
  * ----------------------------------------------------------------------------
  * Obligations are the single source of truth for "what should have been paid".
  * Each obligation is split into tuition, transport, other charges and a
- * discount. Amounts are derived from effective-dated fee rules and scheduled
+ * discount. Amounts are derived from effective-dated contribution rules and scheduled
  * class days, never from client input.
  *
  * Resolution priority for every category:
@@ -28,7 +28,7 @@ import { sessionForPeriod } from './sessions.js';
  *   3. legacy student fields / institution default
  *
  * Historical obligations (periods before the current month) are frozen: a
- * later fee change never silently rewrites a previous month's records.
+ * later contribution change never silently rewrites a previous month's records.
  * ============================================================================
  */
 
@@ -379,7 +379,7 @@ async function otherResolution(db, student, classId, period) {
 }
 
 /**
- * Resolve all fee components for a student/class/period.
+ * Resolve all contribution components for a student/class/period.
  * The returned amountPaisa always equals tuition + transport + other - discount.
  */
 export async function feeComponentsFor(db, student, classId, period) {
@@ -569,8 +569,8 @@ export async function ensureStudentObligations(db, studentId) {
 
 /**
  * A student can be flagged as up to date while having no obligation rows at all
- * (for example records imported before any fee rule or institution default
- * existed). Without this guard no fee is ever billed, so reports show a zero
+ * (for example records imported before any contribution rule or institution default
+ * existed). Without this guard no contribution is ever billed, so reports show a zero
  * remaining balance. Rebuilding is safe here because there is nothing to keep.
  */
 async function obligationsNeedRebuild(db, student, cutoff) {
@@ -614,7 +614,7 @@ export async function markStudentObligationsStale(db, studentId) {
   await db.run('UPDATE students SET obligations_stale = 1 WHERE id = $1', [studentId]);
 }
 
-/** Sum of expected fees through the given period (inclusive). */
+/** Sum of expected contributions through the given period (inclusive). */
 export async function expectedThrough(db, studentId, period) {
   await ensureStudentObligations(db, studentId);
   const row = await db.get(
@@ -841,7 +841,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
 }
 
 /**
- * Aggregate fee components and collections for a scope. Used by the dashboard,
+ * Aggregate contribution components and collections for a scope. Used by the dashboard,
  * session report and class-wise report so tuition/transport are reported
  * separately and consistently.
  */

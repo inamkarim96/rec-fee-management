@@ -56,8 +56,8 @@ export default function MonthlyReportPage() {
     <div>
       <PageHeader
         eyebrow="Reports"
-        title="Monthly fee report"
-        subtitle="Month-wise expected fees, collections, outstanding balances and per-student detail."
+        title="Monthly contribution report"
+        subtitle="Month-wise expected contributions, collections, outstanding balances and per-student detail."
         actions={
           <ExportButtons
             path="/reports/monthly"

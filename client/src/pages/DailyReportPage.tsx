@@ -178,7 +178,7 @@ export default function DailyReportPage() {
               )}
             </Panel>
 
-            <Panel title="By method" subtitle="How fees were paid" noPadding>
+            <Panel title="By method" subtitle="How contributions were paid" noPadding>
               {data.methodBreakdown.length === 0 ? (
                 <p className="px-5 py-6 text-center text-sm text-slate-400">No payment methods used.</p>
               ) : (

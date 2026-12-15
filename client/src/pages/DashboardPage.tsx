@@ -105,7 +105,7 @@ export default function DashboardPage() {
                   className="w-full sm:w-auto"
                   icon={<Wallet className="h-4 w-4" />}
                 >
-                  Collect fees
+                  Collect contributions
                 </Button>
               </Link>
             ) : null}
@@ -176,7 +176,7 @@ export default function DashboardPage() {
       </div>
 
       <Panel
-        title="Fee components"
+        title="Contribution components"
         subtitle={`Expected and collected split for ${monthLabel(data.month)}`}
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -205,7 +205,7 @@ export default function DashboardPage() {
           <TrendChart data={data.last14Days} />
         </Panel>
 
-        <Panel title="Overall position" subtitle="Lifetime fee position across all students">
+        <Panel title="Overall position" subtitle="Lifetime contribution position across all students">
           <div className="space-y-4">
             <div>
               <div className="flex items-end justify-between">
@@ -336,12 +336,12 @@ export default function DashboardPage() {
           <EmptyState
             icon={ReceiptText}
             title="No payments recorded yet"
-            description="Once fees are collected they will appear here."
+            description="Once contributions are collected they will appear here."
             action={
               has('payments.create') ? (
                 <Link to="/collect">
                   <Button variant="primary" size="sm" icon={<Wallet className="h-4 w-4" />}>
-                    Collect fees
+                    Collect contributions
                   </Button>
                 </Link>
               ) : undefined

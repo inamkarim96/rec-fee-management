@@ -225,7 +225,7 @@ export function renderReportPdf(model) {
         info: {
           Title: model.title || 'Report',
           Author: model.orgName || '',
-          Creator: 'REC Fee Management',
+          Creator: 'REC Contribution Management',
         },
       });
       setupFonts(doc);
@@ -282,7 +282,7 @@ export function renderReceiptPdf(receipt) {
         info: {
           Title: `Receipt ${receipt.receiptNo}`,
           Author: receipt.orgName,
-          Creator: 'REC Fee Management',
+          Creator: 'REC Contribution Management',
         },
       });
       setupFonts(doc);

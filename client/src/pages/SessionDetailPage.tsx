@@ -145,7 +145,7 @@ export default function SessionDetailPage() {
           tone="sky"
         />
         <StatCard
-          label="Expected fees"
+          label="Expected contributions"
           value={<Money value={data.money.expectedPaisa} />}
           sub={<Money value={data.money.netExpectedPaisa} />}
           icon={TrendingUp}
@@ -195,11 +195,11 @@ export default function SessionDetailPage() {
 
           <Panel
             title="Monthly breakdown"
-            subtitle="Expected fees, collections and component split for each month of the session."
+            subtitle="Expected contributions, collections and component split for each month of the session."
             noPadding
           >
             {data.months.length === 0 ? (
-              <EmptyState title="No monthly records" description="No fee obligations have been generated for this session yet." />
+              <EmptyState title="No monthly records" description="No contribution obligations have been generated for this session yet." />
             ) : (
               <>
               <div className="divide-y divide-slate-100 md:hidden">

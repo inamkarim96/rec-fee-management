@@ -12,7 +12,7 @@ import {
   periodOf,
   todayPKT,
 } from '../util.js';
-import { ensureAllObligations, feeComponentTotals } from './fees.js';
+import { ensureAllObligations, feeComponentTotals } from './contributions.js';
 import { sessionPeriods, sessionRow, sessionSummary } from './sessions.js';
 
 const METHOD_LABELS = { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' };
@@ -152,7 +152,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
 
   return {
     kind: 'daily',
-    title: 'Daily Fee Collection Report',
+    title: 'Daily Contribution Collection Report',
     date,
     filters: {
       date,
@@ -476,7 +476,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
 
   return {
     kind: 'monthly',
-    title: 'Monthly Fee Collection Report',
+    title: 'Monthly Contribution Collection Report',
     month: period,
     monthLabel: monthLabel(period),
     from: start,
@@ -773,7 +773,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
           // Range figures (selected from/to) for period performance.
           expectedPaisa: expRange,
           paidPaisa: paidRange,
-          // Lifetime figures up to the report end date for the true remaining fee.
+          // Lifetime figures up to the report end date for the true remaining contribution.
           lifetimeExpectedPaisa: expOverall,
           lifetimePaidPaisa: paidOverall,
           outstandingPaisa: outstanding,
@@ -942,7 +942,7 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
       : payments;
   return {
     kind: 'student-statement',
-    title: 'Student Fee Statement',
+    title: 'Student Contribution Statement',
     student: {
       id: student.id,
       registrationNo: student.registration_no,

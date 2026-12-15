@@ -121,7 +121,7 @@ export default function StudentFormModal({
       description={
         student
           ? `Update the profile for ${student.name}. Financial history is preserved.`
-          : 'Register a new student and set their fee method.'
+          : 'Register a new student and set their contribution method.'
       }
       size="lg"
       footer={
@@ -220,7 +220,7 @@ export default function StudentFormModal({
           <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              Changing the class creates a class history entry effective today. Fee obligations will be
+              Changing the class creates a class history entry effective today. Contribution obligations will be
               recalculated from that date.
             </p>
           </div>
@@ -229,26 +229,26 @@ export default function StudentFormModal({
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <div className="mb-3 flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-indigo-600" />
-            <h3 className="text-sm font-semibold text-slate-800">Fee method & override</h3>
+            <h3 className="text-sm font-semibold text-slate-800">Contribution method & override</h3>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Fee method" htmlFor="fee-method">
+            <Field label="Contribution method" htmlFor="contribution-method">
               <Select
-                id="fee-method"
+                id="contribution-method"
                 value={form.feeMethod}
                 onChange={(event) => set('feeMethod', event.target.value as FormState['feeMethod'])}
               >
-                <option value="monthly">Monthly fee</option>
+                <option value="monthly">Monthly contribution</option>
                 <option value="class_day">Per class day</option>
               </Select>
             </Field>
             <Field
-              label="Monthly fee (Rs)"
-              hint="Leave blank to use the class fee structure."
-              htmlFor="monthly-fee"
+              label="Monthly contribution (Rs)"
+              hint="Leave blank to use the class contribution structure."
+              htmlFor="monthly-contribution"
             >
               <Input
-                id="monthly-fee"
+                id="monthly-contribution"
                 type="number"
                 min="0"
                 step="0.01"
@@ -275,12 +275,12 @@ export default function StudentFormModal({
               />
             </Field>
             <Field
-              label="Transport fee (Rs)"
-              hint="Leave blank to use the class transport fee."
-              htmlFor="transport-fee"
+              label="Transport contribution (Rs)"
+              hint="Leave blank to use the class transport contribution."
+              htmlFor="transport-contribution"
             >
               <Input
-                id="transport-fee"
+                id="transport-contribution"
                 type="number"
                 min="0"
                 step="0.01"
@@ -298,7 +298,7 @@ export default function StudentFormModal({
               onChange={(event) => set('transportEnabled', event.target.checked)}
               className="h-4 w-4 rounded border-slate-300"
             />
-            Student uses transport (transport fee applies)
+            Student uses transport (transport contribution applies)
           </label>
         </div>
 

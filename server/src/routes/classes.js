@@ -13,7 +13,7 @@ import {
   todayPKT,
   validate,
 } from '../util.js';
-import { ensureAllObligations } from '../services/fees.js';
+import { ensureAllObligations } from '../services/contributions.js';
 import { buildClassDetail } from '../services/reports.js';
 
 const router = express.Router();

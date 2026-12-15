@@ -4,7 +4,7 @@ import { requireAuth, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, setSetting, validate } from '../util.js';
-import { markAllObligationsStale } from '../services/fees.js';
+import { markAllObligationsStale } from '../services/contributions.js';
 
 const router = express.Router();
 

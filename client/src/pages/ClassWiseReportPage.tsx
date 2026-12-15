@@ -60,7 +60,7 @@ export default function ClassWiseReportPage() {
       <PageHeader
         eyebrow="Reports"
         title="Class-wise report"
-        subtitle="Compare fee performance across classes for any date range, with full student detail."
+        subtitle="Compare contribution performance across classes for any date range, with full student detail."
         actions={
           <ExportButtons
             path="/reports/class-wise"

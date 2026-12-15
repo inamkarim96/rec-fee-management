@@ -82,7 +82,7 @@ export default function StudentsPage() {
       <PageHeader
         eyebrow="Students"
         title="Students"
-        subtitle="Search, manage and review every student's fee position."
+        subtitle="Search, manage and review every student's contribution position."
         actions={
           has('students.manage') ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -197,7 +197,7 @@ export default function StudentsPage() {
             description={
               search || classId || status !== 'all'
                 ? 'Try adjusting your filters or search term.'
-                : 'Add your first student to start collecting fees.'
+                : 'Add your first student to start collecting contributions.'
             }
             action={
               has('students.manage') && !search && !classId && !sessionId && status === 'all' ? (
@@ -290,7 +290,7 @@ export default function StudentsPage() {
                   <tr>
                     <th className="th">Student</th>
                     <th className="th">Class</th>
-                    <th className="th hidden lg:table-cell">Fee method</th>
+                    <th className="th hidden lg:table-cell">Contribution method</th>
                     <th className="th text-right">Expected</th>
                     <th className="th text-right">Paid</th>
                     <th className="th text-right">Outstanding</th>
@@ -340,7 +340,7 @@ export default function StudentsPage() {
                                 : 'Class rate'
                               : student.monthlyFeePaisa != null
                                 ? `${formatMoney(student.monthlyFeePaisa)} / month`
-                                : 'Class fee'}
+                                : 'Class contribution'}
                           </span>
                         </div>
                       </td>
@@ -413,7 +413,7 @@ export default function StudentsPage() {
       </div>
 
       <p className="mt-3 text-xs text-slate-400">
-        Showing fee position as of today. Outstanding is calculated from all fee obligations.
+        Showing contribution position as of today. Outstanding is calculated from all contribution obligations.
         {data ? ` Last updated ${formatDate(bootstrap?.today ?? '')}.` : ''}
       </p>
 
@@ -574,7 +574,7 @@ function ImportStudentsModal({
 
   const downloadTemplate = () => {
     const rows = [
-      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly Fee', 'Transport Fee', 'Transport Enabled', 'Status'],
+      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly Contribution', 'Transport Contribution', 'Transport Enabled', 'Status'],
       ['REC-2027-001', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', '500', '200', 'yes', 'active'],
     ];
     const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\r\n');

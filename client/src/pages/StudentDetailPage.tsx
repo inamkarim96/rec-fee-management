@@ -147,7 +147,7 @@ export default function StudentDetailPage() {
             {has('payments.create') ? (
               <Link to={`/collect?studentId=${student.id}`}>
                 <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
-                  Collect fee
+                  Collect contribution
                 </Button>
               </Link>
             ) : null}
@@ -163,7 +163,7 @@ export default function StudentDetailPage() {
       {student.status !== 'active' ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           This student is <strong>{statusLabel(student.status)}</strong>
-          {student.statusDate ? ` as of ${formatDate(student.statusDate)}` : ''}. Historical fees and
+          {student.statusDate ? ` as of ${formatDate(student.statusDate)}` : ''}. Historical contributions and
           payments are preserved and included in reports.
         </div>
       ) : null}
@@ -181,7 +181,7 @@ export default function StudentDetailPage() {
         <StatCard
           label={`${monthLabel(data.currentPeriod)} obligation`}
           value={<Money value={currentObligation} />}
-          sub={monthly ? (monthly.method === 'class_day' ? `Per class day · ${monthly.detail?.classDays ?? 0} days` : 'Monthly fee') : 'No fee configured'}
+          sub={monthly ? (monthly.method === 'class_day' ? `Per class day · ${monthly.detail?.classDays ?? 0} days` : 'Monthly contribution') : 'No contribution configured'}
           icon={CalendarDays}
           tone="amber"
         />
@@ -213,7 +213,7 @@ export default function StudentDetailPage() {
                   student.transportFeePaisa != null ? (
                     `${formatMoney(student.transportFeePaisa)} / month`
                   ) : (
-                    'Class transport fee'
+                    'Class transport contribution'
                   )
                 ) : (
                   <span className="text-slate-400">Not availed</span>
@@ -221,7 +221,7 @@ export default function StudentDetailPage() {
               }
             />
             <InfoRow
-              label="Fee method"
+              label="Contribution method"
               value={
                 <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
                   {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
@@ -251,14 +251,14 @@ export default function StudentDetailPage() {
 
         <Panel
           className="xl:col-span-2"
-          title="Fee obligations"
-          subtitle="Monthly fees generated from the class and student fee configuration"
+          title="Contribution obligations"
+          subtitle="Monthly contributions generated from the class and student contribution configuration"
           noPadding
         >
           {data.obligations.length === 0 ? (
             <EmptyState
-              title="No fee obligations yet"
-              description="Fees appear here once a fee structure is configured and the student has an active class."
+              title="No contribution obligations yet"
+              description="Contributions appear here once a contribution structure is configured and the student has an active class."
             />
           ) : (
             <>
@@ -375,7 +375,7 @@ export default function StudentDetailPage() {
               has('payments.create') ? (
                 <Link to={`/collect?studentId=${student.id}`}>
                   <Button size="sm" variant="primary" icon={<Wallet className="h-4 w-4" />}>
-                    Collect first fee
+                    Collect first contribution
                   </Button>
                 </Link>
               ) : undefined
@@ -751,7 +751,7 @@ function StudentStatusModal({
       open={open}
       onClose={onClose}
       title="Change student status"
-      description="Deactivating a student stops future fee obligations but keeps all history."
+      description="Deactivating a student stops future contribution obligations but keeps all history."
       size="sm"
       footer={
         <>

@@ -46,7 +46,7 @@ import {
   Tabs,
   Textarea,
 } from '../components/ui';
-import FeeStructuresPanel from '../components/FeeStructuresPanel';
+import ContributionStructuresPanel from '../components/ContributionStructuresPanel';
 
 interface SettingsShape {
   org_name: string;
@@ -92,9 +92,9 @@ const TABS: { key: SettingsTab; label: string }[] = [
   { key: 'sessions', label: 'Academic sessions' },
   { key: 'classes', label: 'Classes' },
   { key: 'promotion', label: 'Promotion' },
-  { key: 'tuition', label: 'Tuition fees' },
-  { key: 'transport', label: 'Transport fees' },
-  { key: 'individual', label: 'Student fees' },
+  { key: 'tuition', label: 'Tuition contributions' },
+  { key: 'transport', label: 'Transport contributions' },
+  { key: 'individual', label: 'Student contributions' },
   { key: 'discounts', label: 'Discounts & exemptions' },
   { key: 'generation', label: 'Monthly generation' },
   { key: 'permissions', label: 'Permissions' },
@@ -119,7 +119,7 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Administration"
         title="Settings"
-        subtitle="Configure organization identity, academic sessions, classes, promotion rules and every fee category."
+        subtitle="Configure organization identity, academic sessions, classes, promotion rules and every contribution category."
       />
 
       <div className="mb-5">
@@ -133,14 +133,14 @@ export default function SettingsPage() {
       {tab === 'tuition' ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-800">
-            Class-level tuition fees apply to every student in the class. Student overrides take priority, and the
+            Class-level tuition contributions apply to every student in the class. Student overrides take priority, and the
             institution default applies when neither is configured. Changes only affect obligations from the chosen
             effective month onwards.
           </div>
-          <FeeStructuresPanel
+          <ContributionStructuresPanel
             fixedCategory="tuition"
-            title="Tuition fee structures"
-            subtitle="Monthly or per-class-day tuition fees by class, with optional student overrides."
+            title="Tuition contribution structures"
+            subtitle="Monthly or per-class-day tuition contributions by class, with optional student overrides."
           />
         </div>
       ) : null}
@@ -148,27 +148,27 @@ export default function SettingsPage() {
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-xs leading-relaxed text-sky-800">
             Transport is charged separately from tuition and shown as its own component in reports. When a default
-            transport fee is set in General settings, it applies to every student in every class each month. Exempt a
+            transport contribution is set in General settings, it applies to every student in every class each month. Exempt a
             student with a student-level transport structure marked <strong>Full exemption</strong>. To charge only bus
-            riders, leave the default at zero and add class or student transport fees.
+            riders, leave the default at zero and add class or student transport contributions.
           </div>
-          <FeeStructuresPanel
+          <ContributionStructuresPanel
             fixedCategory="transport"
-            title="Transport fee structures"
-            subtitle="Per-class or per-student transport fees and exemptions; overrides the institution default."
+            title="Transport contribution structures"
+            subtitle="Per-class or per-student transport contributions and exemptions; overrides the institution default."
           />
         </div>
       ) : null}
       {tab === 'individual' ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-xs leading-relaxed text-violet-800">
-            Student-level structures override class and institution defaults. Use them for special fees, partial
+            Student-level structures override class and institution defaults. Use them for special contributions, partial
             discounts or full exemptions, and set an effective period with a remark.
           </div>
-          <FeeStructuresPanel
+          <ContributionStructuresPanel
             fixedScope="student"
-            title="Individual student fee overrides"
-            subtitle="Every student-specific fee, discount or exemption across all categories."
+            title="Individual student contribution overrides"
+            subtitle="Every student-specific contribution, discount or exemption across all categories."
           />
         </div>
       ) : null}
@@ -178,7 +178,7 @@ export default function SettingsPage() {
             Discounts reduce the tuition component first, then any remaining balance. Full exemptions charge nothing for
             that category. Every change is recorded in the audit log.
           </div>
-          <FeeStructuresPanel
+          <ContributionStructuresPanel
             onlyAdjusted
             title="Discounts & exemptions"
             subtitle="Structures with a discount amount or a full exemption."
@@ -238,9 +238,9 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
           </div>
         </Panel>
 
-        <Panel title="Institution-wide fee defaults" subtitle="Applied automatically when no class or student structure overrides them">
+        <Panel title="Institution-wide contribution defaults" subtitle="Applied automatically when no class or student structure overrides them">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Default tuition fee (Rs / month)" htmlFor="default-tuition">
+            <Field label="Default tuition contribution (Rs / month)" htmlFor="default-tuition">
               <Input
                 id="default-tuition"
                 type="number"
@@ -251,7 +251,7 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
               />
             </Field>
             <Field
-              label="Default transport fee (Rs / month)"
+              label="Default transport contribution (Rs / month)"
               hint="Charged to every student in every class each month."
               htmlFor="default-transport"
             >
@@ -266,7 +266,7 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
             </Field>
           </div>
           <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
-            A default transport fee above zero applies to every active student in every class each month, starting
+            A default transport contribution above zero applies to every active student in every class each month, starting
             from the month it is set. Class or student transport structures override it, and a student-level{' '}
             <strong>Full exemption</strong> removes transport for that student. Partial payments of any amount are
             accepted and count toward the month and student totals. Saving recalculates the current month
@@ -337,8 +337,8 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
             {[
               'All money is stored as integer paisa — no floating-point rounding.',
               'Payments, receipts and audit entries are written atomically.',
-              'Historical fee obligations are never silently overwritten.',
-              'Promotions and fee changes preserve prior sessions and classes.',
+              'Historical contribution obligations are never silently overwritten.',
+              'Promotions and contribution changes preserve prior sessions and classes.',
               'Every correction and reversal is recorded in the audit log.',
             ].map((item) => (
               <li key={item} className="flex gap-2">
@@ -391,7 +391,7 @@ function SessionsTab() {
           <EmptyState
             icon={CalendarRange}
             title="No sessions yet"
-            description="Create your first academic session to organise students and fees by year."
+            description="Create your first academic session to organise students and contributions by year."
             action={
               <Link to="/sessions">
                 <Button size="sm" variant="primary">Create session</Button>
@@ -518,7 +518,7 @@ function ClassesTab() {
           <EmptyState
             icon={GraduationCap}
             title="No classes yet"
-            description="Add classes before enrolling students or configuring fees."
+            description="Add classes before enrolling students or configuring contributions."
             action={
               <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>
                 Add class
@@ -649,7 +649,7 @@ function ClassesTab() {
         description={
           <>
             Deactivate <strong>{deactivating?.name}</strong>? It will no longer be available for new
-            students, fee structures or promotions. History and payments are preserved.
+            students, contribution structures or promotions. History and payments are preserved.
           </>
         }
         confirmLabel="Deactivate class"
@@ -961,7 +961,7 @@ function GenerationTab() {
         <StatCard label="Last total" value={<Money value={latest?.totalPaisa ?? 0} />} sub={latest ? formatDateTime(latest.createdAt) : '—'} icon={TrendingUp} tone="emerald" />
       </div>
 
-      <Panel title="Generate monthly obligations" subtitle="Creates expected fees for eligible students. Duplicate obligations are prevented.">
+      <Panel title="Generate monthly obligations" subtitle="Creates expected contributions for eligible students. Duplicate obligations are prevented.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Month" required htmlFor="gen-month">
             <Input id="gen-month" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
@@ -975,7 +975,7 @@ function GenerationTab() {
           <span>
             Rebuild existing obligations
             <span className="block text-xs text-amber-700">
-              Recalculates the selected month using the latest fee configuration. Past months remain frozen.
+              Recalculates the selected month using the latest contribution configuration. Past months remain frozen.
             </span>
           </span>
         </label>
