@@ -600,13 +600,21 @@ async function obligationsNeedRebuild(db, student, cutoff) {
 }
 
 export async function ensureAllObligations(db) {
+  // Single round-trip: previously this issued one query per student, which made
+  // every students/report request take ~1 minute on a remote database.
   const students = await db.all(
-    `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
-     FROM students`,
+    `SELECT s.id, s.admission_date, s.status, s.status_date, s.obligations_stale,
+            s.obligations_through,
+            EXISTS (SELECT 1 FROM fee_obligations o WHERE o.student_id = s.id) AS has_obligations
+     FROM students s`,
   );
   for (const s of students) {
     const cutoff = cutoffPeriodFor(s);
-    if (await obligationsNeedRebuild(db, s, cutoff)) {
+    const needsRebuild =
+      Boolean(s.obligations_stale) ||
+      s.obligations_through !== cutoff ||
+      (periodOf(s.admission_date) <= cutoff && !s.has_obligations);
+    if (needsRebuild) {
       await rebuildStudentObligations(db, s.id);
     }
   }

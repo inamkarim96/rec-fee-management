@@ -152,7 +152,7 @@ export default function MonthlyReportPage() {
                         <p className="font-medium text-slate-900">{row.className}</p>
                         <p className="text-[11px] text-slate-500">
                           {row.totalStudents} students · {row.studentsPaid} paid · {row.studentsPartial} partial ·{' '}
-                          {row.studentsNoPayment} unpaid
+                          {row.studentsNoPayment} no payment
                         </p>
                       </div>
                       <span className="shrink-0 text-xs font-semibold text-slate-600">{percent(rate, 0)}</span>

@@ -32,6 +32,14 @@ function paymentStatus(expected, paid) {
   return 'UNPAID';
 }
 
+// Mutually exclusive buckets used by the paid/partial/no-payment counts:
+// fully paid (including overpaid), partly paid, and nothing paid at all.
+function paymentBucket(expected, paid) {
+  if (paid > 0 && paid >= expected) return 'paid';
+  if (paid > 0) return 'partial';
+  return expected > 0 ? 'noPayment' : 'none';
+}
+
 function sumRows(rows, key) {
   return rows.reduce((acc, row) => acc + Number(row[key] || 0), 0);
 }
@@ -419,15 +427,10 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
     }
     const cs = classSummaryMap.get(row.classId);
     cs.totalStudents += 1;
-    if (row.monthPaidPaisa > 0) cs.studentsPaid += 1;
-    if (
-      row.monthExpectedPaisa > 0 &&
-      row.monthPaidPaisa > 0 &&
-      row.monthPaidPaisa < row.monthExpectedPaisa
-    ) {
-      cs.studentsPartial += 1;
-    }
-    if (row.monthExpectedPaisa > 0 && row.monthPaidPaisa === 0) cs.studentsNoPayment += 1;
+    const bucket = paymentBucket(row.monthExpectedPaisa, row.monthPaidPaisa);
+    if (bucket === 'paid') cs.studentsPaid += 1;
+    else if (bucket === 'partial') cs.studentsPartial += 1;
+    else if (bucket === 'noPayment') cs.studentsNoPayment += 1;
     cs.transactions += row.paymentCount;
     cs.collectionPaisa += row.monthPaidPaisa;
     cs.expectedPaisa += row.monthExpectedPaisa;
@@ -463,12 +466,15 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
         Number(s.transport_enabled) === 1 &&
         (!classId || s.class_id === Number(classId)),
     ).length,
-    studentsPaid: rows.filter((r) => r.monthPaidPaisa > 0).length,
-    studentsPartial: rows.filter(
-      (r) => r.monthExpectedPaisa > 0 && r.monthPaidPaisa > 0 && r.monthPaidPaisa < r.monthExpectedPaisa,
+    studentsPaid: rows.filter(
+      (r) => paymentBucket(r.monthExpectedPaisa, r.monthPaidPaisa) === 'paid',
     ).length,
-    studentsNoPayment: rows.filter((r) => r.monthExpectedPaisa > 0 && r.monthPaidPaisa === 0)
-      .length,
+    studentsPartial: rows.filter(
+      (r) => paymentBucket(r.monthExpectedPaisa, r.monthPaidPaisa) === 'partial',
+    ).length,
+    studentsNoPayment: rows.filter(
+      (r) => paymentBucket(r.monthExpectedPaisa, r.monthPaidPaisa) === 'noPayment',
+    ).length,
     totalTransactions: sumRows(rows, 'paymentCount'),
     totalCollectionPaisa: totalCollection,
     totalCollection: formatPaisa(totalCollection, { symbol: true }),
@@ -774,7 +780,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       transportExpectedPaisa += expRangeRow?.transport ?? 0;
       otherExpectedPaisa += expRangeRow?.other ?? 0;
       discountPaisa += expRangeRow?.discount ?? 0;
-      if (paidRange > 0) {
+      if (paymentBucket(expRange, paidRange) === 'paid') {
         studentsPaid += 1;
         paidStudentIds.add(sid);
       }
@@ -1012,92 +1018,231 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
 
   const todayParams = [today];
   const todayFilter = sessionParam ? ` AND session_id = $${todayParams.push(sessionParam)}` : '';
-  const todayStats = await scalar(
-    `SELECT COALESCE(SUM(amount_paisa), 0) AS total, COUNT(*) AS transactions,
-            COUNT(DISTINCT student_id) AS students
-     FROM payments WHERE status = 'posted' AND payment_date = $1${todayFilter}`,
-    todayParams,
-  );
   const monthParams = [start, end];
   const monthFilter = sessionParam ? ` AND session_id = $${monthParams.push(sessionParam)}` : '';
-  const monthStats = await scalar(
-    `SELECT COALESCE(SUM(amount_paisa), 0) AS total, COUNT(*) AS transactions,
-            COUNT(DISTINCT student_id) AS students
-     FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2${monthFilter}`,
-    monthParams,
-  );
   const yearParams = [yearStart, yearEnd];
   const yearFilter = sessionParam ? ` AND session_id = $${yearParams.push(sessionParam)}` : '';
-  const yearStats = await scalar(
-    `SELECT COALESCE(SUM(amount_paisa), 0) AS total, COUNT(*) AS transactions
-     FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2${yearFilter}`,
-    yearParams,
-  );
   const allParams = [];
   const allFilter = sessionParam ? ` AND session_id = $${allParams.push(sessionParam)}` : '';
-  const allStats = await scalar(
-    `SELECT COALESCE(SUM(amount_paisa), 0) AS total, COUNT(*) AS transactions,
-            COUNT(DISTINCT student_id) AS students
-     FROM payments WHERE status = 'posted'${allFilter}`,
-    allParams,
-  );
   const expectedParams = [];
   const expectedFilter = sessionParam ? ` AND session_id = $${expectedParams.push(sessionParam)}` : '';
-  const expectedTotal = (
-    await scalar(
-      `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total FROM fee_obligations
-       WHERE 1 = 1${expectedFilter}`,
-      expectedParams,
-    )
-  ).total;
   const balanceParams = sessionParam ? [sessionParam, sessionParam] : [];
-  const balanceStats = await scalar(
-    `SELECT
-       COALESCE(SUM(CASE WHEN expected > paid THEN expected - paid ELSE 0 END), 0) AS outstanding,
-       COALESCE(SUM(CASE WHEN paid > expected THEN paid - expected ELSE 0 END), 0) AS overpaid
-     FROM (
-       SELECT s.id,
-         COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o
-           WHERE o.student_id = s.id${sessionParam ? ' AND o.session_id = $1' : ''}), 0) AS expected,
-         COALESCE((SELECT SUM(amount_paisa) FROM payments p
-           WHERE p.student_id = s.id AND p.status = 'posted'${sessionParam ? ' AND p.session_id = $2' : ''}), 0) AS paid
-       FROM students s
-     ) AS balances`,
-    balanceParams,
-  );
-  const studentStats = await scalar(
-    `SELECT COUNT(*) AS total,
-            SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
-            SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) AS inactive,
-            SUM(CASE WHEN status = 'transferred' THEN 1 ELSE 0 END) AS transferred,
-            SUM(CASE WHEN status = 'graduated' THEN 1 ELSE 0 END) AS graduated,
-            SUM(CASE WHEN status = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn,
-            SUM(CASE WHEN admission_date BETWEEN $1 AND $2 THEN 1 ELSE 0 END) AS newly_registered
-     FROM students`,
-    [start, end],
-  );
   const promotedParams = sessionParam ? [sessionParam] : [];
   const promotedFilter = sessionParam ? ' AND to_session_id = $1' : '';
-  const promotedStats = await scalar(
-    `SELECT COUNT(*) AS total FROM promotion_records
-     WHERE status = 'applied'${promotedFilter}`,
-    promotedParams,
-  );
-  const classCount = (await scalar('SELECT COUNT(*) AS c FROM classes WHERE active = 1')).c;
-  const receiptCount = (await scalar('SELECT COUNT(*) AS c FROM receipts WHERE status = $1', ['active'])).c;
-  const componentTotals = await feeComponentTotals(db, {
-    fromPeriod: period,
-    toPeriod: period,
-    sessionId: sessionParam,
-  });
-
+  const vanObsParams = [period];
+  const vanObsFilter = sessionParam ? ` AND o.session_id = $${vanObsParams.push(sessionParam)}` : '';
+  const vanPayParams = [start, end];
+  const vanPayFilter = sessionParam ? ` AND p.session_id = $${vanPayParams.push(sessionParam)}` : '';
   const seriesFrom = addDays(today, -13);
-  const seriesRows = await db.all(
-    `SELECT payment_date, SUM(amount_paisa) AS total, COUNT(*) AS transactions
-     FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
-     GROUP BY payment_date`,
-    [seriesFrom, today],
-  );
+
+  // Every dashboard query is independent, so run them concurrently. Each remote
+  // Postgres round-trip costs ~300ms and sequential queries made this page crawl.
+  const [
+    todayStats,
+    monthStats,
+    yearStats,
+    allStats,
+    expectedRow,
+    balanceStats,
+    studentStats,
+    promotedStats,
+    classCountRow,
+    receiptCountRow,
+    componentTotals,
+    seriesRows,
+    monthDailyRows,
+    classes,
+    monthExpByClassRows,
+    monthPayByClassRows,
+    todayPayByClassRows,
+    allPayByClassRows,
+    allExpByClassRows,
+    activeByClassRows,
+    monthStudentRows,
+    vans,
+    vanStudentRows,
+    vanObsRows,
+    vanPayRows,
+    labelMap,
+  ] = await Promise.all([
+    scalar(
+      `SELECT COALESCE(SUM(p.amount_paisa), 0) AS total, COUNT(*) AS transactions,
+              COUNT(DISTINCT p.student_id) AS students
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date = $1${todayFilter}`,
+      todayParams,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(p.amount_paisa), 0) AS total, COUNT(*) AS transactions,
+              COUNT(DISTINCT p.student_id) AS students
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date BETWEEN $1 AND $2${monthFilter}`,
+      monthParams,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(p.amount_paisa), 0) AS total, COUNT(*) AS transactions
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date BETWEEN $1 AND $2${yearFilter}`,
+      yearParams,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(p.amount_paisa), 0) AS total, COUNT(*) AS transactions,
+              COUNT(DISTINCT p.student_id) AS students
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1${allFilter}`,
+      allParams,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(o.amount_due_paisa), 0) AS total
+       FROM fee_obligations o JOIN students s ON s.id = o.student_id
+       WHERE s.status = 'active' AND s.transport_enabled = 1${expectedFilter}`,
+      expectedParams,
+    ),
+    scalar(
+      `SELECT
+         COALESCE(SUM(CASE WHEN expected > paid THEN expected - paid ELSE 0 END), 0) AS outstanding,
+         COALESCE(SUM(CASE WHEN paid > expected THEN paid - expected ELSE 0 END), 0) AS overpaid
+       FROM (
+         SELECT s.id,
+           COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o
+             WHERE o.student_id = s.id${sessionParam ? ' AND o.session_id = $1' : ''}), 0) AS expected,
+           COALESCE((SELECT SUM(amount_paisa) FROM payments p
+             WHERE p.student_id = s.id AND p.status = 'posted'${sessionParam ? ' AND p.session_id = $2' : ''}), 0) AS paid
+         FROM students s
+         WHERE s.status = 'active' AND s.transport_enabled = 1
+       ) AS balances`,
+      balanceParams,
+    ),
+    scalar(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
+              SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) AS inactive,
+              SUM(CASE WHEN status = 'transferred' THEN 1 ELSE 0 END) AS transferred,
+              SUM(CASE WHEN status = 'graduated' THEN 1 ELSE 0 END) AS graduated,
+              SUM(CASE WHEN status = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn,
+              SUM(CASE WHEN admission_date BETWEEN $1 AND $2 THEN 1 ELSE 0 END) AS newly_registered
+       FROM students
+       WHERE status = 'active' AND transport_enabled = 1`,
+      [start, end],
+    ),
+    scalar(
+      `SELECT COUNT(*) AS total FROM promotion_records
+       WHERE status = 'applied'${promotedFilter}`,
+      promotedParams,
+    ),
+    scalar('SELECT COUNT(*) AS c FROM classes WHERE active = 1'),
+    scalar(
+      `SELECT COUNT(*) AS c FROM receipts r
+       JOIN payments p ON p.id = r.payment_id
+       JOIN students s ON s.id = p.student_id
+       WHERE r.status = $1 AND s.status = 'active' AND s.transport_enabled = 1`,
+      ['active'],
+    ),
+    feeComponentTotals(db, {
+      fromPeriod: period,
+      toPeriod: period,
+      sessionId: sessionParam,
+    }),
+    db.all(
+      `SELECT p.payment_date, SUM(p.amount_paisa) AS total, COUNT(*) AS transactions
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date BETWEEN $1 AND $2
+       GROUP BY p.payment_date`,
+      [seriesFrom, today],
+    ),
+    db.all(
+      `SELECT p.payment_date, SUM(p.amount_paisa) AS total, COUNT(*) AS transactions
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date BETWEEN $1 AND $2
+       GROUP BY p.payment_date`,
+      [start, end],
+    ),
+    db.all('SELECT * FROM classes ORDER BY sort_order, name'),
+    db.all(
+      `SELECT o.class_id, SUM(o.amount_due_paisa) AS total, COUNT(DISTINCT o.student_id) AS students
+       FROM fee_obligations o JOIN students s ON s.id = o.student_id
+       WHERE o.period = $1 AND s.status = 'active' AND s.transport_enabled = 1
+       GROUP BY o.class_id`,
+      [period],
+    ),
+    db.all(
+      `SELECT p.class_id, SUM(p.amount_paisa) AS total, COUNT(*) AS transactions,
+              COUNT(DISTINCT p.student_id) AS students
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date BETWEEN $1 AND $2
+       GROUP BY p.class_id`,
+      [start, end],
+    ),
+    db.all(
+      `SELECT p.class_id, SUM(p.amount_paisa) AS total
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+         AND p.payment_date = $1
+       GROUP BY p.class_id`,
+      [today],
+    ),
+    db.all(
+      `SELECT p.class_id, SUM(p.amount_paisa) AS total
+       FROM payments p JOIN students s ON s.id = p.student_id
+       WHERE p.status = 'posted' AND s.status = 'active' AND s.transport_enabled = 1
+       GROUP BY p.class_id`,
+    ),
+    db.all(
+      `SELECT o.class_id, SUM(o.amount_due_paisa) AS total
+       FROM fee_obligations o JOIN students s ON s.id = o.student_id
+       WHERE s.status = 'active' AND s.transport_enabled = 1
+       GROUP BY o.class_id`,
+    ),
+    db.all(
+      `SELECT class_id, COUNT(*) AS c FROM students
+       WHERE status = 'active' AND transport_enabled = 1 AND class_id IS NOT NULL
+       GROUP BY class_id`,
+    ),
+    db.all(
+      `SELECT o.class_id, o.student_id, o.amount_due_paisa AS expected,
+              COALESCE(p.paid, 0) AS paid
+       FROM fee_obligations o
+       JOIN students s ON s.id = o.student_id
+       LEFT JOIN (
+         SELECT p.class_id, p.student_id, SUM(p.amount_paisa) AS paid
+         FROM payments p JOIN students ps ON ps.id = p.student_id
+         WHERE p.status = 'posted' AND ps.status = 'active' AND ps.transport_enabled = 1
+           AND p.payment_date BETWEEN $1 AND $2
+         GROUP BY p.class_id, p.student_id
+       ) p ON p.class_id = o.class_id AND p.student_id = o.student_id
+       WHERE o.period = $3 AND s.status = 'active' AND s.transport_enabled = 1`,
+      [start, end, period],
+    ),
+    db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id'),
+    db.all(`SELECT id, van_id FROM students WHERE status = 'active' AND transport_enabled = 1`),
+    db.all(
+      `SELECT o.id, o.student_id, o.period, o.amount_due_paisa, o.tuition_paisa,
+              o.transport_paisa, o.other_paisa, o.discount_paisa,
+              s.transport_enabled, s.van_id
+       FROM fee_obligations o
+       JOIN students s ON s.id = o.student_id
+       WHERE o.period = $1${vanObsFilter}`,
+      vanObsParams,
+    ),
+    db.all(
+      `SELECT p.student_id, COALESCE(SUM(p.amount_paisa), 0) AS paid
+       FROM payments p
+       WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${vanPayFilter}
+       GROUP BY p.student_id`,
+      vanPayParams,
+    ),
+    getPaymentMethods(db).then(methodLabelMap),
+  ]);
+
+  const expectedTotal = expectedRow.total;
+  const classCount = classCountRow.c;
+  const receiptCount = receiptCountRow.c;
   const seriesMap = new Map(seriesRows.map((r) => [r.payment_date, r]));
   const last14Days = [];
   for (let i = 0; i < 14; i += 1) {
@@ -1106,12 +1251,6 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     last14Days.push({ date: d, totalPaisa: row?.total ?? 0, transactions: row?.transactions ?? 0 });
   }
 
-  const monthDailyRows = await db.all(
-    `SELECT payment_date, SUM(amount_paisa) AS total, COUNT(*) AS transactions
-     FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
-     GROUP BY payment_date`,
-    [start, end],
-  );
   const monthDailyMap = new Map(monthDailyRows.map((r) => [r.payment_date, r]));
   const daysInMonth = Number(end.slice(8, 10));
   const monthDaily = [];
@@ -1121,110 +1260,60 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     monthDaily.push({ date: day, totalPaisa: row?.total ?? 0, transactions: row?.transactions ?? 0 });
   }
 
-  const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, name');
-  const monthExpByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, SUM(amount_due_paisa) AS total, COUNT(DISTINCT student_id) AS students
-         FROM fee_obligations WHERE period = $1 GROUP BY class_id`,
-        [period],
-      )
-    ).map((r) => [r.class_id, r]),
-  );
-  const monthPayByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, SUM(amount_paisa) AS total, COUNT(*) AS transactions,
-                COUNT(DISTINCT student_id) AS students
-         FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
-         GROUP BY class_id`,
-        [start, end],
-      )
-    ).map((r) => [r.class_id, r]),
-  );
-  const todayPayByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, SUM(amount_paisa) AS total FROM payments
-         WHERE status = 'posted' AND payment_date = $1 GROUP BY class_id`,
-        [today],
-      )
-    ).map((r) => [r.class_id, r]),
-  );
-  const allPayByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, SUM(amount_paisa) AS total FROM payments
-         WHERE status = 'posted' GROUP BY class_id`,
-      )
-    ).map((r) => [r.class_id, r]),
-  );
-  const allExpByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, SUM(amount_due_paisa) AS total FROM fee_obligations GROUP BY class_id`,
-      )
-    ).map((r) => [r.class_id, r]),
-  );
-  const activeByClass = new Map(
-    (
-      await db.all(
-        `SELECT class_id, COUNT(*) AS c FROM students
-         WHERE status = 'active' AND class_id IS NOT NULL GROUP BY class_id`,
-      )
-    ).map((r) => [r.class_id, r.c]),
-  );
+  const monthExpByClass = new Map(monthExpByClassRows.map((r) => [r.class_id, r]));
+  const monthPayByClass = new Map(monthPayByClassRows.map((r) => [r.class_id, r]));
+  const todayPayByClass = new Map(todayPayByClassRows.map((r) => [r.class_id, r]));
+  const allPayByClass = new Map(allPayByClassRows.map((r) => [r.class_id, r]));
+  const allExpByClass = new Map(allExpByClassRows.map((r) => [r.class_id, r]));
+  const activeByClass = new Map(activeByClassRows.map((r) => [r.class_id, r.c]));
   const partialByClass = new Map();
-  const monthStudentRows = await db.all(
-    `SELECT o.class_id, o.student_id, o.amount_due_paisa AS expected,
-            COALESCE(p.paid, 0) AS paid
-     FROM fee_obligations o
-     LEFT JOIN (
-       SELECT class_id, student_id, SUM(amount_paisa) AS paid
-       FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
-       GROUP BY class_id, student_id
-     ) p ON p.class_id = o.class_id AND p.student_id = o.student_id
-     WHERE o.period = $3`,
-    [start, end, period],
-  );
   for (const row of monthStudentRows) {
     const entry = partialByClass.get(row.class_id) ?? {
       partial: 0,
       pending: 0,
       paid: 0,
     };
-    if (row.paid > 0) entry.paid += 1;
-    if (row.paid > 0 && row.paid < row.expected) entry.partial += 1;
-    if (row.paid < row.expected) entry.pending += 1;
+    const bucket = paymentBucket(Number(row.expected) || 0, Number(row.paid) || 0);
+    if (bucket === 'paid') entry.paid += 1;
+    else if (bucket === 'partial') entry.partial += 1;
+    else if (bucket === 'noPayment') entry.pending += 1;
     partialByClass.set(row.class_id, entry);
   }
 
-  const classCards = classes.map((c) => {
-    const exp = monthExpByClass.get(c.id)?.total ?? 0;
-    const paid = monthPayByClass.get(c.id)?.total ?? 0;
-    const allExp = allExpByClass.get(c.id)?.total ?? 0;
-    const allPaid = allPayByClass.get(c.id)?.total ?? 0;
-    const counts = partialByClass.get(c.id) ?? { partial: 0, pending: 0, paid: 0 };
-    return {
-      classId: c.id,
-      className: c.name,
-      active: Boolean(c.active),
-      sortOrder: c.sort_order,
-      totalStudents: activeByClass.get(c.id) ?? 0,
-      studentsPaid: monthPayByClass.get(c.id)?.students ?? 0,
-      studentsPartial: counts.partial,
-      studentsPending: counts.pending,
-      todayCollectionPaisa: todayPayByClass.get(c.id)?.total ?? 0,
-      monthCollectionPaisa: paid,
-      overallCollectionPaisa: allPaid,
-      monthExpectedPaisa: exp,
-      overallExpectedPaisa: allExp,
-      outstandingPaisa: Math.max(0, allExp - allPaid),
-      monthTransactions: monthPayByClass.get(c.id)?.transactions ?? 0,
-    };
-  });
+  const classCards = classes
+    .map((c) => {
+      const exp = monthExpByClass.get(c.id)?.total ?? 0;
+      const paid = monthPayByClass.get(c.id)?.total ?? 0;
+      const allExp = allExpByClass.get(c.id)?.total ?? 0;
+      const allPaid = allPayByClass.get(c.id)?.total ?? 0;
+      const counts = partialByClass.get(c.id) ?? { partial: 0, pending: 0, paid: 0 };
+      return {
+        classId: c.id,
+        className: c.name,
+        active: Boolean(c.active),
+        sortOrder: c.sort_order,
+        totalStudents: activeByClass.get(c.id) ?? 0,
+        studentsPaid: counts.paid,
+        studentsPartial: counts.partial,
+        studentsPending: counts.pending,
+        todayCollectionPaisa: todayPayByClass.get(c.id)?.total ?? 0,
+        monthCollectionPaisa: paid,
+        overallCollectionPaisa: allPaid,
+        monthExpectedPaisa: exp,
+        overallExpectedPaisa: allExp,
+        outstandingPaisa: Math.max(0, allExp - allPaid),
+        monthTransactions: monthPayByClass.get(c.id)?.transactions ?? 0,
+      };
+    })
+    .filter(
+      (card) =>
+        card.totalStudents > 0 ||
+        card.monthExpectedPaisa > 0 ||
+        card.monthCollectionPaisa > 0 ||
+        card.overallExpectedPaisa > 0 ||
+        card.overallCollectionPaisa > 0,
+    );
 
-  const vans = await db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id');
   const vanStats = new Map(
     vans.map((v) => [
       v.id,
@@ -1260,37 +1349,12 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     monthCollectedPaisa: 0,
     monthOutstandingPaisa: 0,
   };
-  for (const row of await db.all(
-    `SELECT id, van_id FROM students WHERE status = 'active' AND transport_enabled = 1`,
-  )) {
+  for (const row of vanStudentRows) {
     const target =
       row.van_id && vanStats.has(row.van_id) ? vanStats.get(row.van_id) : unassignedTransportStats;
     target.studentCount += 1;
   }
-  const vanObsParams = [period];
-  const vanObsFilter = sessionParam ? ` AND o.session_id = $${vanObsParams.push(sessionParam)}` : '';
-  const vanObsRows = await db.all(
-    `SELECT o.id, o.student_id, o.period, o.amount_due_paisa, o.tuition_paisa,
-            o.transport_paisa, o.other_paisa, o.discount_paisa,
-            s.transport_enabled, s.van_id
-     FROM fee_obligations o
-     JOIN students s ON s.id = o.student_id
-     WHERE o.period = $1${vanObsFilter}`,
-    vanObsParams,
-  );
-  const vanPayParams = [start, end];
-  const vanPayFilter = sessionParam ? ` AND p.session_id = $${vanPayParams.push(sessionParam)}` : '';
-  const vanPayMap = new Map(
-    (
-      await db.all(
-        `SELECT p.student_id, COALESCE(SUM(p.amount_paisa), 0) AS paid
-         FROM payments p
-         WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${vanPayFilter}
-         GROUP BY p.student_id`,
-        vanPayParams,
-      )
-    ).map((r) => [r.student_id, Number(r.paid) || 0]),
-  );
+  const vanPayMap = new Map(vanPayRows.map((r) => [r.student_id, Number(r.paid) || 0]));
   for (const row of vanObsRows) {
     if (!row.transport_enabled && !(row.transport_paisa > 0)) continue;
     const allocation = allocatePaymentPool([row], vanPayMap.get(row.student_id) ?? 0);
@@ -1312,7 +1376,6 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     vanCards.push(unassignedTransportStats);
   }
 
-  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const recent = (
     await db.all(
       `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.method,
@@ -1322,6 +1385,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
        JOIN students s ON s.id = p.student_id
        JOIN classes c ON c.id = p.class_id
        LEFT JOIN receipts r ON r.payment_id = p.id
+       WHERE s.status = 'active' AND s.transport_enabled = 1
        ORDER BY p.created_at DESC, p.id DESC LIMIT 8`,
     )
   ).map((p) => ({

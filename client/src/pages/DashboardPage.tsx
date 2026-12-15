@@ -176,22 +176,6 @@ export default function DashboardPage() {
         />
       </div>
 
-      <Panel
-        title="Contribution components"
-        subtitle={`Expected and collected split for ${monthLabel(data.month)}`}
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <ComponentCard label="Tuition expected" expected={k.monthTuitionPaisa} collected={k.monthTuitionCollectedPaisa} tone="indigo" />
-          <ComponentCard label="Transport expected" expected={k.monthTransportPaisa} collected={k.monthTransportCollectedPaisa} tone="sky" />
-          <ComponentCard label="Other charges" expected={k.monthOtherPaisa} collected={k.monthOtherCollectedPaisa} tone="violet" />
-          <div className="rounded-xl border border-amber-100 bg-amber-50/50 px-3.5 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-amber-700">Discounts</p>
-            <p className="mt-1 text-lg font-semibold text-slate-900"><Money value={k.monthDiscountPaisa} /></p>
-            <p className="text-[11px] text-amber-700">Applied to tuition first</p>
-          </div>
-        </div>
-      </Panel>
-
       <div className="grid gap-5 xl:grid-cols-3">
         <Panel
           className="xl:col-span-2"
@@ -309,7 +293,7 @@ export default function DashboardPage() {
 
                 <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px]">
                   <span className="text-slate-400">
-                    {klass.studentsPaid} paid · {klass.studentsPartial} partial · {klass.studentsPending} pending
+                    {klass.studentsPaid} paid · {klass.studentsPartial} partial · {klass.studentsPending} no payment
                   </span>
                   <span className={klass.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'text-emerald-600'}>
                     {klass.outstandingPaisa > 0 ? `${formatMoneyShort(klass.outstandingPaisa)} due` : 'Clear'}
@@ -511,35 +495,6 @@ export default function DashboardPage() {
           </>
         )}
       </Panel>
-    </div>
-  );
-}
-
-function ComponentCard({
-  label,
-  expected,
-  collected,
-  tone,
-}: {
-  label: string;
-  expected: number;
-  collected: number;
-  tone: 'indigo' | 'sky' | 'violet';
-}) {
-  const tones: Record<string, string> = {
-    indigo: 'border-indigo-100 bg-indigo-50/50 text-indigo-700',
-    sky: 'border-sky-100 bg-sky-50/50 text-sky-700',
-    violet: 'border-violet-100 bg-violet-50/50 text-violet-700',
-  };
-  return (
-    <div className={`rounded-xl border px-3.5 py-3 ${tones[tone]}`}>
-      <p className="text-[11px] font-medium uppercase tracking-wide">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-slate-900">
-        <Money value={expected} />
-      </p>
-      <p className="text-[11px]">
-        <Money value={collected} muted /> collected
-      </p>
     </div>
   );
 }
