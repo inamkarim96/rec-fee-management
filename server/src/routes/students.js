@@ -211,6 +211,8 @@ router.get(
     const classId = req.query.classId ? Number(req.query.classId) : null;
     const sessionId = req.query.sessionId ? Number(req.query.sessionId) : null;
     const status = String(req.query.status || 'all');
+    const transportOnly =
+      req.query.transportOnly === '1' || req.query.transportOnly === 'true';
     const where = [];
     const params = [];
     const ph = (value) => {
@@ -238,6 +240,9 @@ router.get(
     }
     if (status !== 'all') {
       where.push(`s.status = ${ph(status)}`);
+    }
+    if (transportOnly) {
+      where.push('s.transport_enabled = 1');
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = (

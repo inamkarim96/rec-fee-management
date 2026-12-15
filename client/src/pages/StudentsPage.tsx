@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Bus,
   ChevronRight,
   Download,
   GraduationCap,
@@ -35,7 +36,11 @@ import {
 } from '../components/ui';
 import StudentFormModal from '../components/StudentFormModal';
 
-export default function StudentsPage() {
+export default function StudentsPage({
+  transportOnly = false,
+}: {
+  transportOnly?: boolean;
+} = {}) {
   const { bootstrap, has } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -63,7 +68,15 @@ export default function StudentsPage() {
   }, [debounced, classId, status, sessionId]);
 
   const { data, loading, error, refetch } = useApi<Paged<Student>>(
-    `/students${qs({ search: debounced, classId, sessionId, status, page, pageSize: 20 })}`,
+    `/students${qs({
+      search: debounced,
+      classId,
+      sessionId,
+      status,
+      page,
+      pageSize: 20,
+      transportOnly: transportOnly ? 1 : undefined,
+    })}`,
   );
 
   const openCreate = () => {
@@ -81,8 +94,12 @@ export default function StudentsPage() {
     <div>
       <PageHeader
         eyebrow="Students"
-        title="Students"
-        subtitle="Search, manage and review every student's contribution position."
+        title={transportOnly ? 'Transport Students' : 'Students'}
+        subtitle={
+          transportOnly
+            ? 'Students who use transport, with their van and monthly transport contribution.'
+            : "Search, manage and review every student's contribution position."
+        }
         actions={
           has('students.manage') ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -192,12 +209,14 @@ export default function StudentsPage() {
           </div>
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={Users}
-            title="No students found"
+            icon={transportOnly ? Bus : Users}
+            title={transportOnly ? 'No transport students found' : 'No students found'}
             description={
               search || classId || status !== 'all'
                 ? 'Try adjusting your filters or search term.'
-                : 'Add your first student to start collecting contributions.'
+                : transportOnly
+                  ? 'Mark a student as using transport in their profile to list them here.'
+                  : 'Add your first student to start collecting contributions.'
             }
             action={
               has('students.manage') && !search && !classId && !sessionId && status === 'all' ? (
@@ -248,6 +267,14 @@ export default function StudentsPage() {
                           <GraduationCap className="h-3 w-3 text-slate-400" />
                           {student.className ?? 'Unassigned'}
                         </span>
+                        {transportOnly ? (
+                          <span className="inline-flex items-center gap-1 text-sky-700">
+                            <Bus className="h-3 w-3" />
+                            {student.vanName
+                              ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
+                              : 'Transport'}
+                          </span>
+                        ) : null}
                         <span>
                           Paid <span className="font-medium text-slate-700"><Money value={student.paidPaisa ?? 0} /></span>
                         </span>
@@ -290,7 +317,9 @@ export default function StudentsPage() {
                   <tr>
                     <th className="th">Student</th>
                     <th className="th">Class</th>
-                    <th className="th hidden lg:table-cell">Contribution method</th>
+                    <th className="th hidden lg:table-cell">
+                      {transportOnly ? 'Transport' : 'Contribution method'}
+                    </th>
                     <th className="th text-right">Expected</th>
                     <th className="th text-right">Paid</th>
                     <th className="th text-right">Outstanding</th>
@@ -329,20 +358,35 @@ export default function StudentsPage() {
                         </span>
                       </td>
                       <td className="td hidden lg:table-cell">
-                        <div className="flex flex-col">
-                          <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
-                            {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
-                          </Badge>
-                          <span className="mt-1 text-[11px] text-slate-400">
-                            {student.feeMethod === 'class_day'
-                              ? student.classDayRatePaisa != null
-                                ? `${formatMoney(student.classDayRatePaisa)} / day`
-                                : 'Class rate'
-                              : student.monthlyFeePaisa != null
-                                ? `${formatMoney(student.monthlyFeePaisa)} / month`
-                                : 'Class contribution'}
-                          </span>
-                        </div>
+                        {transportOnly ? (
+                          <div className="flex flex-col">
+                            <Badge tone={student.vanName ? 'sky' : 'emerald'}>
+                              {student.vanName ? 'Van' : 'Transport'}
+                            </Badge>
+                            <span className="mt-1 text-[11px] text-slate-400">
+                              {student.vanName
+                                ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
+                                : student.transportFeePaisa != null
+                                  ? `${formatMoney(student.transportFeePaisa)} / month`
+                                  : 'Default transport rate'}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col">
+                            <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
+                              {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
+                            </Badge>
+                            <span className="mt-1 text-[11px] text-slate-400">
+                              {student.feeMethod === 'class_day'
+                                ? student.classDayRatePaisa != null
+                                  ? `${formatMoney(student.classDayRatePaisa)} / day`
+                                  : 'Class rate'
+                                : student.monthlyFeePaisa != null
+                                  ? `${formatMoney(student.monthlyFeePaisa)} / month`
+                                  : 'Class contribution'}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="td text-right">
                         <Money value={student.expectedPaisa ?? 0} muted />

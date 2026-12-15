@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bus,
   CalendarDays,
   CalendarRange,
   FileBarChart2,
@@ -41,6 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Students',
     items: [
       { to: '/students', label: 'Students', icon: Users, permission: 'students.view' },
+      { to: '/transport', label: 'Transport Students', icon: Bus, permission: 'students.view' },
       { to: '/classes', label: 'Classes', icon: GraduationCap, permission: 'classes.view' },
       { to: '/sessions', label: 'Academic Sessions', icon: CalendarRange, permission: 'sessions.view' },
       { to: '/promotions', label: 'Promotions', icon: ArrowUpCircle, permission: 'promotions.manage' },

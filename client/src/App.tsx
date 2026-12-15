@@ -71,6 +71,7 @@ export default function App() {
           <Route element={<RequirePermission permission="students.view" />}>
             <Route path="students" element={<StudentsPage />} />
             <Route path="students/:id" element={<StudentDetailPage />} />
+            <Route path="transport" element={<StudentsPage transportOnly />} />
           </Route>
 
           <Route element={<RequirePermission permission="classes.view" />}>
