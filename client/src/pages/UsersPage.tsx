@@ -403,6 +403,9 @@ function UserFormModal({
   const [superAdminApproved, setSuperAdminApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const selectableRoles = roles.filter(
+    (role) => role.name !== 'admin' || user?.role === 'admin',
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -410,7 +413,14 @@ function UserFormModal({
     setFullName(user?.fullName ?? '');
     setEmail(user?.email ?? '');
     setPassword('');
-    setRoleId(String(user?.roleId ?? roles.find((role) => role.name === 'accountant')?.id ?? roles[0]?.id ?? ''));
+    setRoleId(
+      String(
+        user?.roleId ??
+          selectableRoles.find((role) => role.name === 'accountant')?.id ??
+          selectableRoles[0]?.id ??
+          '',
+      ),
+    );
     setActive(user?.active ?? true);
     setSuperAdminApproved(false);
     setError(null);
@@ -543,19 +553,20 @@ function UserFormModal({
             id="user-role"
             value={roleId}
             onChange={(event) => setRoleId(event.target.value)}
-            disabled={Boolean(user?.isSuperAdmin) || roles.length === 0}
+            disabled={Boolean(user?.isSuperAdmin) || selectableRoles.length === 0}
             aria-describedby="user-role-help"
           >
-            {roles.length === 0 ? <option value="">No roles available</option> : null}
-            {roles.filter((role) => role.name !== 'admin' || user?.role === 'admin').map((role) => (
+            {selectableRoles.length === 0 ? <option value="">No roles available</option> : null}
+            {selectableRoles.map((role) => (
               <option key={role.id} value={role.id}>
                 {role.label}
               </option>
             ))}
           </Select>
-          {roles.length === 0 ? (
+          {selectableRoles.length === 0 ? (
             <p id="user-role-help" className="mt-1.5 text-xs text-rose-600">
-              Roles could not be loaded. Close this form and reload the Users page before creating the account.
+              No assignable roles are available. Add or configure a role in the Roles &amp; permissions
+              tab before creating the account.
             </p>
           ) : null}
         </Field>

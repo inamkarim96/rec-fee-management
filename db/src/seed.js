@@ -117,6 +117,44 @@ const viewerPermissions = [
   'reports.view',
   'receipts.view',
 ];
+const teamLeadPermissions = [
+  'dashboard.view',
+  'students.view',
+  'students.manage',
+  'classes.view',
+  'classes.manage',
+  'payments.create',
+  'payments.correct',
+  'payments.reverse',
+  'sessions.view',
+  'sessions.manage',
+  'promotions.manage',
+  'fees.view',
+  'fees.manage',
+  'fees.generate',
+  'reports.view',
+  'reports.export',
+  'receipts.view',
+  'audit.view',
+];
+const deputyTeamLeadPermissions = teamLeadPermissions.filter(
+  (permission) => !['payments.reverse', 'audit.view'].includes(permission),
+);
+const financePermissions = [
+  'dashboard.view',
+  'students.view',
+  'students.manage',
+  'classes.view',
+  'payments.create',
+  'payments.correct',
+  'sessions.view',
+  'fees.view',
+  'fees.manage',
+  'fees.generate',
+  'reports.view',
+  'reports.export',
+  'receipts.view',
+];
 
 const roles = [
   {
@@ -126,10 +164,37 @@ const roles = [
     permissions: ALL_PERMISSION_KEYS,
   },
   {
+    name: 'team_lead',
+    label: 'Team Lead',
+    description:
+      'Full operational access to students, contributions, payments, sessions, reports and audit history.',
+    permissions: teamLeadPermissions,
+  },
+  {
+    name: 'deputy_team_lead',
+    label: 'Deputy Team Lead',
+    description:
+      'Operational access to students, contributions, payments, sessions and reports without reversal or audit access.',
+    permissions: deputyTeamLeadPermissions,
+  },
+  {
+    name: 'finance',
+    label: 'Finance',
+    description:
+      'Contribution collection, correction, contribution structures, receipts and financial reports.',
+    permissions: financePermissions,
+  },
+  {
     name: 'accountant',
     label: 'Accountant / Finance Officer',
     description: 'Fee collection, students, receipts, sessions and reports.',
     permissions: accountantPermissions,
+  },
+  {
+    name: 'other',
+    label: 'Other',
+    description: 'Read-only access to students, contributions, sessions, receipts and reports.',
+    permissions: viewerPermissions,
   },
   {
     name: 'viewer',

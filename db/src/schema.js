@@ -371,6 +371,42 @@ const migrations = [
         ON users (google_sub) WHERE google_sub IS NOT NULL;
     `,
   },
+  {
+    version: 4,
+    sql: `
+      INSERT INTO roles (name, label, description, permissions, created_at)
+      SELECT v.name, v.label, v.description, v.permissions,
+             to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      FROM (
+        VALUES
+          (
+            'team_lead',
+            'Team Lead',
+            'Full operational access to students, contributions, payments, sessions, reports and audit history.',
+            '["dashboard.view","students.view","students.manage","classes.view","classes.manage","payments.create","payments.correct","payments.reverse","sessions.view","sessions.manage","promotions.manage","fees.view","fees.manage","fees.generate","reports.view","reports.export","receipts.view","audit.view"]'
+          ),
+          (
+            'deputy_team_lead',
+            'Deputy Team Lead',
+            'Operational access to students, contributions, payments, sessions and reports without reversal or audit access.',
+            '["dashboard.view","students.view","students.manage","classes.view","classes.manage","payments.create","payments.correct","sessions.view","sessions.manage","promotions.manage","fees.view","fees.manage","fees.generate","reports.view","reports.export","receipts.view"]'
+          ),
+          (
+            'finance',
+            'Finance',
+            'Contribution collection, correction, contribution structures, receipts and financial reports.',
+            '["dashboard.view","students.view","students.manage","classes.view","payments.create","payments.correct","sessions.view","fees.view","fees.manage","fees.generate","reports.view","reports.export","receipts.view"]'
+          ),
+          (
+            'other',
+            'Other',
+            'Read-only access to students, contributions, sessions, receipts and reports.',
+            '["dashboard.view","students.view","classes.view","fees.view","sessions.view","reports.view","receipts.view"]'
+          )
+      ) AS v(name, label, description, permissions)
+      ON CONFLICT (name) DO NOTHING;
+    `,
+  },
 ];
 
 export async function migrate(db) {
