@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
+import ExcelJS from 'exceljs';
 
 const serverRoot = process.cwd();
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-fee-pg-test-'));
@@ -1591,6 +1592,19 @@ test('35 · Class-wise report exposes lifetime remaining and individual payment 
   );
   assert.equal(excel.status, 200);
   assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+
+  // The workbook must open on the student table (Summary is the last sheet).
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(excel.buffer);
+  const sheetNames = wb.worksheets.map((s) => s.name);
+  assert.match(sheetNames[0], /Student Detail/, 'first sheet must list the students');
+  assert.equal(sheetNames[sheetNames.length - 1], 'Summary', 'Summary must be the last sheet');
+  const firstSheetText = [];
+  wb.worksheets[0].eachRow((r) => firstSheetText.push(JSON.stringify(r.values)));
+  assert.ok(
+    firstSheetText.join('\n').includes(row.studentName),
+    'the first Excel sheet must show the student name',
+  );
 });
 
 /* -------------------------------------------------------------------------- */
