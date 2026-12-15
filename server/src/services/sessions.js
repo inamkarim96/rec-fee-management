@@ -75,7 +75,7 @@ export async function listSessions(db) {
     `SELECT s.*,
        (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id) AS enrolled_students,
        (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id AND e.status = 'enrolled') AS active_students,
-       (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o WHERE o.session_id = s.id) AS expected_paisa,
+       (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM contribution_obligations o WHERE o.session_id = s.id) AS expected_paisa,
        (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p WHERE p.session_id = s.id AND p.status = 'posted') AS collected_paisa,
        (SELECT COUNT(*) FROM promotion_records pr WHERE pr.from_session_id = s.id AND pr.status = 'applied') AS promoted_out,
        (SELECT COUNT(*) FROM promotion_records pr WHERE pr.to_session_id = s.id AND pr.status = 'applied') AS promoted_in
@@ -396,13 +396,13 @@ export async function sessionSummary(db, sessionId) {
   );
   const money = await db.get(
     `SELECT
-       COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations WHERE session_id = $1), 0) AS expected,
+       COALESCE((SELECT SUM(amount_due_paisa) FROM contribution_obligations WHERE session_id = $1), 0) AS expected,
        COALESCE((SELECT SUM(amount_paisa) FROM payments WHERE session_id = $2 AND status = 'posted'), 0) AS collected,
-       COALESCE((SELECT SUM(tuition_paisa) FROM fee_obligations WHERE session_id = $3), 0) AS tuition,
-       COALESCE((SELECT SUM(transport_paisa) FROM fee_obligations WHERE session_id = $4), 0) AS transport,
-       COALESCE((SELECT SUM(other_paisa) FROM fee_obligations WHERE session_id = $5), 0) AS other,
-       COALESCE((SELECT SUM(discount_paisa) FROM fee_obligations WHERE session_id = $6), 0) AS discount,
-       COALESCE((SELECT SUM(tuition_paisa + transport_paisa + other_paisa - discount_paisa) FROM fee_obligations WHERE session_id = $7), 0) AS net
+       COALESCE((SELECT SUM(tuition_paisa) FROM contribution_obligations WHERE session_id = $3), 0) AS tuition,
+       COALESCE((SELECT SUM(transport_paisa) FROM contribution_obligations WHERE session_id = $4), 0) AS transport,
+       COALESCE((SELECT SUM(other_paisa) FROM contribution_obligations WHERE session_id = $5), 0) AS other,
+       COALESCE((SELECT SUM(discount_paisa) FROM contribution_obligations WHERE session_id = $6), 0) AS discount,
+       COALESCE((SELECT SUM(tuition_paisa + transport_paisa + other_paisa - discount_paisa) FROM contribution_obligations WHERE session_id = $7), 0) AS net
     `,
     [
       Number(sessionId),

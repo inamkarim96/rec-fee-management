@@ -77,7 +77,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
     subtitle = `${dateLabel(report.date)} · ${report.filters.className}`;
     filename = `daily-collection-${report.date}`;
     meta.push(
-      { label: 'Report', value: 'Daily Fee Collection' },
+      { label: 'Report', value: 'Daily contribution Collection' },
       { label: 'Date', value: dateLabel(report.date) },
       { label: 'Class', value: report.filters.className },
       { label: 'Payment Method', value: report.filters.methodLabel },
@@ -130,10 +130,10 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
     subtitle = `${report.monthLabel} · ${report.filters.className}`;
     filename = `monthly-collection-${report.month}`;
     meta.push(
-      { label: 'Report', value: 'Monthly Fee Collection' },
+      { label: 'Report', value: 'Monthly contribution Collection' },
       { label: 'Month', value: report.monthLabel },
       { label: 'Class', value: report.filters.className },
-      { label: 'Fee Period', value: `${dateLabel(report.from)} to ${dateLabel(report.to)}` },
+      { label: 'contribution Period', value: `${dateLabel(report.from)} to ${dateLabel(report.to)}` },
     );
     summary.push(
       { label: 'Students in Report', value: String(report.summary.totalStudents) },
@@ -142,7 +142,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'No Payment', value: String(report.summary.studentsNoPayment) },
       { label: 'Transactions', value: String(report.summary.totalTransactions) },
       { label: 'Monthly Collection', value: money(report.summary.totalCollectionPaisa) },
-      { label: 'Expected Fees', value: money(report.summary.totalExpectedPaisa) },
+      { label: 'Expected contributions', value: money(report.summary.totalExpectedPaisa) },
       { label: 'Outstanding (as of month end)', value: money(report.summary.totalOutstandingPaisa) },
       { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
     );
@@ -369,7 +369,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
     subtitle = `${report.student.name} · ${report.student.registrationNo} · ${report.student.className ?? 'No class'}`;
     filename = `statement-${report.student.registrationNo}`;
     meta.push(
-      { label: 'Report', value: 'Student Fee Statement' },
+      { label: 'Report', value: 'Student contribution Statement' },
       { label: 'Student', value: report.student.name },
       { label: 'Registration No.', value: report.student.registrationNo },
       { label: "Father's Name", value: report.student.fatherName },
@@ -382,16 +382,16 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Total Paid', value: money(report.paidPaisa) },
       { label: 'Outstanding', value: money(report.outstandingPaisa) },
       { label: 'Overpaid', value: money(report.overpaidPaisa) },
-      { label: 'Fee Status', value: statusLabel(report.status) },
+      { label: 'contribution Status', value: statusLabel(report.status) },
     );
     tables.push({
-      title: 'Fee Obligations',
+      title: 'contribution Obligations',
       columns: [
-        { key: 'period', label: 'Fee Month', width: 90, type: 'text' },
+        { key: 'period', label: 'contribution Month', width: 90, type: 'text' },
         { key: 'className', label: 'Class', width: 100, type: 'text' },
         { key: 'methodLabel', label: 'Method', width: 100, type: 'text' },
         { key: 'days', label: 'Class Days', width: 80, type: 'number', align: 'right' },
-        { key: 'amountPaisa', label: 'Expected Fee', width: 120, type: 'money', align: 'right' },
+        { key: 'amountPaisa', label: 'Expected contribution', width: 120, type: 'money', align: 'right' },
       ],
       rows: report.obligations.map((o) => ({
         ...o,
@@ -432,7 +432,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Repeated', value: String(report.counts.repeated) },
       { label: 'Graduated', value: String(report.counts.graduated) },
       { label: 'Withdrawn', value: String(report.counts.withdrawn) },
-      { label: 'Expected Fees', value: money(report.money.expectedPaisa) },
+      { label: 'Expected contributions', value: money(report.money.expectedPaisa) },
       { label: 'Collected', value: money(report.money.collectedPaisa) },
       { label: 'Outstanding', value: money(report.money.outstandingPaisa) },
       { label: 'Discounts', value: money(report.money.discountPaisa) },
@@ -503,7 +503,7 @@ export function buildReceiptDocument(receipt) {
   const s = receipt.snapshot;
   return {
     kind: 'receipt',
-    title: 'Fee Payment Receipt',
+    title: 'contribution Payment Receipt',
     filename: `receipt-${s.receiptNo}`,
     orgName: s.organizationName,
     receiptNo: s.receiptNo,

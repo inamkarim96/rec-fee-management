@@ -23,7 +23,7 @@ import {
   percent,
   toRupeesInput,
 } from '../lib/format';
-import type { FeeStructure, FeeSummaryClass, Student } from '../lib/types';
+import type { contributionStructure, contributionSummaryClass, Student } from '../lib/types';
 import {
   Badge,
   Button,
@@ -45,13 +45,13 @@ import {
   Textarea,
 } from '../components/ui';
 import StudentPicker, { type StudentOption } from '../components/StudentPicker';
-import FeeStructuresPanel from '../components/FeeStructuresPanel';
+import contributionStructuresPanel from '../components/contributionStructuresPanel';
 
-interface FeeSummaryResponse {
+interface contributionSummaryResponse {
   month: string;
   monthLabel: string;
   today: string;
-  classes: FeeSummaryClass[];
+  classes: contributionSummaryClass[];
   summary: {
     totalStudents: number;
     totalExpectedPaisa: number;
@@ -74,14 +74,14 @@ interface ClassDayRow {
 
 type TabKey = 'overview' | 'structures' | 'days';
 
-export default function FeeStructurePage() {
+export default function contributionStructurePage() {
   const { bootstrap, has } = useAuth();
   const toast = useToast();
   const [month, setMonth] = useState(bootstrap?.currentPeriod ?? '');
   const [tab, setTab] = useState<TabKey>('overview');
 
-  const summary = useApi<FeeSummaryResponse>(`/fees/fee-summary${qs({ month })}`);
-  const days = useApi<{ month: string; rows: ClassDayRow[] }>(`/fees/class-days${qs({ month })}`);
+  const summary = useApi<contributionSummaryResponse>(`/contributions/contribution-summary${qs({ month })}`);
+  const days = useApi<{ month: string; rows: ClassDayRow[] }>(`/contributions/class-days${qs({ month })}`);
 
   const refreshAll = () => {
     summary.refetch();
@@ -91,9 +91,9 @@ export default function FeeStructurePage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Fee configuration"
-        title="Fee structure"
-        subtitle="Set monthly or per-class-day fees, manage overrides and schedule class days."
+        eyebrow="contribution configuration"
+        title="contribution structure"
+        subtitle="Set monthly or per-class-day contributions, manage overrides and schedule class days."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -101,7 +101,7 @@ export default function FeeStructurePage() {
               value={month}
               onChange={(event) => setMonth(event.target.value)}
               className="h-9 w-[150px] text-xs"
-              aria-label="Fee month"
+              aria-label="contribution month"
             />
           </div>
         }
@@ -111,7 +111,7 @@ export default function FeeStructurePage() {
         <Tabs
           items={[
             { key: 'overview', label: 'Overview' },
-            { key: 'structures', label: 'Fee structures' },
+            { key: 'structures', label: 'contribution structures' },
             { key: 'days', label: 'Class days', count: days.data?.rows.length },
           ]}
           value={tab}
@@ -121,7 +121,7 @@ export default function FeeStructurePage() {
 
       {tab === 'overview' ? (
         summary.loading && !summary.data ? (
-          <PageLoader label="Loading fee summaryâ€¦" />
+          <PageLoader label="Loading contribution summaryâ€¦" />
         ) : summary.error && !summary.data ? (
           <ErrorState message={summary.error} onRetry={summary.refetch} />
         ) : summary.data ? (
@@ -134,8 +134,8 @@ export default function FeeStructurePage() {
             </div>
 
             <Panel
-              title={`Class fee summary â€” ${monthLabel(summary.data.month)}`}
-              subtitle="Effective fee configuration and month-to-date performance for each class"
+              title={`Class contribution summary â€” ${monthLabel(summary.data.month)}`}
+              subtitle="Effective contribution configuration and month-to-date performance for each class"
               noPadding
             >
               <div className="table-wrap">
@@ -143,14 +143,14 @@ export default function FeeStructurePage() {
                   <thead className="thead">
                     <tr>
                       <th className="th">Class</th>
-                      <th className="th">Fee configuration</th>
+                      <th className="th">contribution configuration</th>
                       <th className="th text-right">Overrides</th>
                       <th className="th text-right">Class days</th>
                       <th className="th text-right">Expected</th>
                       <th className="th text-right">Collected</th>
                       <th className="th text-right">Outstanding</th>
                       <th className="th text-right">Rate</th>
-                      {has('fees.manage') ? <th className="th" /> : null}
+                      {has('contributions.manage') ? <th className="th" /> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -163,18 +163,18 @@ export default function FeeStructurePage() {
                             <p className="text-[11px] text-slate-400">{row.totalStudents} students</p>
                           </td>
                           <td className="td">
-                            {row.feeStructure ? (
+                            {row.contributionStructure ? (
                               <div>
-                                <Badge tone={row.feeStructure.method === 'class_day' ? 'violet' : 'indigo'}>
-                                  {row.feeStructure.method === 'class_day' ? 'Per class day' : 'Monthly'}
+                                <Badge tone={row.contributionStructure.method === 'class_day' ? 'violet' : 'indigo'}>
+                                  {row.contributionStructure.method === 'class_day' ? 'Per class day' : 'Monthly'}
                                 </Badge>
                                 <p className="mt-1 text-xs font-medium text-slate-700">
-                                  {formatMoney(row.feeStructure.amountPaisa)}
-                                  {row.feeStructure.method === 'class_day' ? ' / day' : ' / month'}
+                                  {formatMoney(row.contributionStructure.amountPaisa)}
+                                  {row.contributionStructure.method === 'class_day' ? ' / day' : ' / month'}
                                 </p>
                                 <p className="text-[10px] text-slate-400">
-                                  from {monthLabel(row.feeStructure.effectiveFrom)}
-                                  {row.feeStructure.effectiveTo ? ` to ${monthLabel(row.feeStructure.effectiveTo)}` : ''}
+                                  from {monthLabel(row.contributionStructure.effectiveFrom)}
+                                  {row.contributionStructure.effectiveTo ? ` to ${monthLabel(row.contributionStructure.effectiveTo)}` : ''}
                                 </p>
                               </div>
                             ) : (
@@ -204,7 +204,7 @@ export default function FeeStructurePage() {
                               <span className="w-9 text-right text-xs font-medium text-slate-600">{percent(rate, 0)}</span>
                             </div>
                           </td>
-                          {has('fees.manage') ? (
+                          {has('contributions.manage') ? (
                             <td className="td text-right">
                               <Button
                                 size="sm"
@@ -212,7 +212,7 @@ export default function FeeStructurePage() {
                                 icon={<Settings2 className="h-3.5 w-3.5" />}
                                 onClick={() => setTab('structures')}
                               >
-                                Set fee
+                                Set contribution
                               </Button>
                             </td>
                           ) : null}
@@ -225,8 +225,8 @@ export default function FeeStructurePage() {
             </Panel>
 
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-800">
-              <strong>How fees are calculated:</strong> student overrides take priority, then the class fee
-              structure effective for the month. Per-class-day fees multiply the rate by the number of
+              <strong>How contributions are calculated:</strong> student overrides take priority, then the class contribution
+              structure effective for the month. Per-class-day contributions multiply the rate by the number of
               scheduled class days for that class and month. Historical obligations are preserved when
               structures change.
             </div>
@@ -235,7 +235,7 @@ export default function FeeStructurePage() {
       ) : null}
 
       {tab === 'structures' ? (
-        <FeeStructuresPanel onChanged={refreshAll} />
+        <contributionStructuresPanel onChanged={refreshAll} />
       ) : null}
 
 
@@ -298,7 +298,7 @@ function ClassDaysPanel({
     if (!classId || !date) return;
     setSaving(true);
     try {
-      const result = await api<{ added: number }>('/fees/class-days', {
+      const result = await api<{ added: number }>('/contributions/class-days', {
         method: 'POST',
         body: JSON.stringify({ classId: Number(classId), dates: [date], label: label.trim() || null }),
       });
@@ -319,8 +319,8 @@ function ClassDaysPanel({
   const removeDay = async (id: number) => {
     setRemoving(id);
     try {
-      await api(`/fees/class-days/${id}`, { method: 'DELETE' });
-      toast.success('Class day removed', 'Per-class-day fees will be recalculated.');
+      await api(`/contributions/class-days/${id}`, { method: 'DELETE' });
+      toast.success('Class day removed', 'Per-class-day contributions will be recalculated.');
       onChanged();
     } catch (err) {
       toast.error('Could not remove class day', errorDetails(err));
@@ -345,7 +345,7 @@ function ClassDaysPanel({
     setSavingEdit(true);
     setEditError(null);
     try {
-      await api(`/fees/class-days/${editingDay.id}`, {
+      await api(`/contributions/class-days/${editingDay.id}`, {
         method: 'PUT',
         body: JSON.stringify({ date: editDate, label: editLabel.trim() || null }),
       });
@@ -369,8 +369,8 @@ function ClassDaysPanel({
 
   return (
     <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
-      {has('fees.manage') ? (
-        <Panel title="Schedule a class day" subtitle={`Add dates used to calculate per-class-day fees for ${monthLabel(month)}.`}>
+      {has('contributions.manage') ? (
+        <Panel title="Schedule a class day" subtitle={`Add dates used to calculate per-class-day contributions for ${monthLabel(month)}.`}>
           <div className="space-y-4">
             <Field label="Class" required htmlFor="day-class">
               <Select id="day-class" value={classId} onChange={(event) => setClassId(event.target.value)}>
@@ -391,7 +391,7 @@ function ClassDaysPanel({
               Add class day
             </Button>
             <p className="text-xs leading-relaxed text-slate-500">
-              Classes using the per-class-day fee method are charged for each scheduled date in the month.
+              Classes using the per-class-day contribution method are charged for each scheduled date in the month.
               Removing a date recalculates affected obligations.
             </p>
           </div>
@@ -400,9 +400,9 @@ function ClassDaysPanel({
 
       <Panel
         title={`Scheduled class days â€” ${monthLabel(month)}`}
-        subtitle="Dates used for per-class-day fee calculations"
+        subtitle="Dates used for per-class-day contribution calculations"
         noPadding
-        className={has('fees.manage') ? '' : 'xl:col-span-2'}
+        className={has('contributions.manage') ? '' : 'xl:col-span-2'}
       >
         {loading && days.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-slate-400">Loading class daysâ€¦</p>
@@ -414,7 +414,7 @@ function ClassDaysPanel({
           <EmptyState
             icon={CalendarDays}
             title="No class days scheduled"
-            description="Add dates to support per-class-day fee calculations."
+            description="Add dates to support per-class-day contribution calculations."
           />
         ) : (
           <div className="divide-y divide-slate-100">
@@ -432,7 +432,7 @@ function ClassDaysPanel({
                     >
                       {formatDate(row.date)}
                       {row.label ? <span className="text-slate-400">Â· {row.label}</span> : null}
-                      {has('fees.manage') ? (
+                      {has('contributions.manage') ? (
                         <>
                           <button
                             type="button"

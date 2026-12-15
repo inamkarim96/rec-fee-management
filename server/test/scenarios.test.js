@@ -1,5 +1,5 @@
 /**
- * REC Fee Management — backend scenario test suite
+ * REC contribution Management — backend scenario test suite
  * ----------------------------------------------------------------------------
  * These 33 scenarios exercise the real Express application against a freshly
  * seeded PostgreSQL database. No mocks: every assertion goes through HTTP, the
@@ -17,7 +17,7 @@ import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 
 const serverRoot = process.cwd();
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-fee-pg-test-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-contribution-pg-test-'));
 process.env.NODE_ENV = 'test';
 
 let pgDataDir = null;
@@ -153,10 +153,10 @@ before(async () => {
     );
     execFileSync(
       pgExe('createdb'),
-      ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'rec_fee_test'],
+      ['-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', 'rec_contribution_test'],
       { stdio: 'pipe' },
     );
-    process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/rec_fee_test`;
+    process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:${port}/rec_contribution_test`;
     process.env.PGSSLMODE = 'disable';
   }
 
@@ -231,7 +231,7 @@ test('01 · Health endpoint reports the service as available', async () => {
   const result = await state.admin.get('/health');
   assert.equal(result.status, 200);
   assert.equal(result.json.ok, true);
-  assert.equal(result.json.service, 'rec-fee-management');
+  assert.equal(result.json.service, 'rec-contribution-management');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -299,7 +299,7 @@ test('05 · Report viewer is read-only', async () => {
 /* -------------------------------------------------------------------------- */
 /* 06 — Accountant RBAC                                                       */
 /* -------------------------------------------------------------------------- */
-test('06 · Accountant collects fees but cannot reverse, correct or administer', async () => {
+test('06 · Accountant collects contributions but cannot reverse, correct or administer', async () => {
   const seeded = await state.admin.get('/students?pageSize=1');
   assert.equal(seeded.status, 200);
   const student = seeded.json.rows[0];
@@ -384,7 +384,7 @@ test('09 · Student creation validates duplicates and future admission dates', a
     contact: '0300-0000000',
     admissionDate: state.today,
     classId: state.class1.id,
-    feeMethod: 'monthly',
+    contributionMethod: 'monthly',
     notes: 'Created by automated scenario suite',
   };
 
@@ -462,17 +462,17 @@ test('11 · Student detail exposes obligations, class history and ledger', async
 });
 
 /* -------------------------------------------------------------------------- */
-/* 12 — Monthly fee calculation                                               */
+/* 12 — Monthly contribution calculation                                               */
 /* -------------------------------------------------------------------------- */
-test('12 · Monthly fee obligations derive from the class fee structure', async () => {
-  const structures = await state.admin.get(`/fees/structures?classId=${state.class1.id}&scope=class`);
+test('12 · Monthly contribution obligations derive from the class contribution structure', async () => {
+  const structures = await state.admin.get(`/contributions/structures?classId=${state.class1.id}&scope=class`);
   assert.equal(structures.status, 200);
   const applicable = structures.json.rows.find(
     (row) =>
       row.effectiveFrom <= state.period &&
       (row.effectiveTo === null || row.effectiveTo >= state.period),
   );
-  assert.ok(applicable, 'Class 1 must have a fee structure for the current period');
+  assert.ok(applicable, 'Class 1 must have a contribution structure for the current period');
   assert.equal(applicable.method, 'monthly');
 
   const detail = await state.admin.get(`/students/${state.monthlyStudent.id}`);
@@ -484,11 +484,11 @@ test('12 · Monthly fee obligations derive from the class fee structure', async 
 });
 
 /* -------------------------------------------------------------------------- */
-/* 13 — Class-day fee calculation                                             */
+/* 13 — Class-day contribution calculation                                             */
 /* -------------------------------------------------------------------------- */
-test('13 · Class-day fees equal the rate multiplied by scheduled class days', async () => {
+test('13 · Class-day contributions equal the rate multiplied by scheduled class days', async () => {
   const days = await state.admin.get(
-    `/fees/class-days?month=${state.previousPeriod}&classId=${state.class9.id}`,
+    `/contributions/class-days?month=${state.previousPeriod}&classId=${state.class9.id}`,
   );
   assert.equal(days.status, 200);
   assert.ok(days.json.rows.length > 0, 'Class 9 must have scheduled days in the previous month');
@@ -499,7 +499,7 @@ test('13 · Class-day fees equal the rate multiplied by scheduled class days', a
     fatherName: 'Class Day Father',
     admissionDate: `${state.previousPeriod}-01`,
     classId: state.class9.id,
-    feeMethod: 'class_day',
+    contributionMethod: 'class_day',
   });
   assert.equal(created.status, 201, created.text);
   state.classDayStudent = { id: created.json.student.id };
@@ -509,7 +509,7 @@ test('13 · Class-day fees equal the rate multiplied by scheduled class days', a
   assert.ok(previous, 'previous-period obligation must exist');
   assert.equal(previous.method, 'class_day');
 
-  const structures = await state.admin.get(`/fees/structures?classId=${state.class9.id}&scope=class`);
+  const structures = await state.admin.get(`/contributions/structures?classId=${state.class9.id}&scope=class`);
   const applicable = structures.json.rows.find(
     (row) =>
       row.effectiveFrom <= state.previousPeriod &&
@@ -810,7 +810,7 @@ test('21 · Daily report reconciles with posted payments and exports in all form
   const csv = await fetchRaw(`/reports/daily?date=${state.today}&format=csv`);
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
-  assert.ok(csv.buffer.toString('utf8').includes('Daily Fee Collection Report'));
+  assert.ok(csv.buffer.toString('utf8').includes('Daily contribution Collection Report'));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -845,7 +845,7 @@ test('22 · Monthly report reconciles totals and student counts', async () => {
 
   const csv = await fetchRaw(`/reports/monthly?month=${state.period}&format=csv`);
   assert.equal(csv.status, 200);
-  assert.ok(csv.buffer.toString('utf8').includes('Monthly Fee Collection Report'));
+  assert.ok(csv.buffer.toString('utf8').includes('Monthly contribution Collection Report'));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -1069,10 +1069,10 @@ test('26 · Academic sessions can be created, activated, closed and reported', a
 });
 
 /* -------------------------------------------------------------------------- */
-/* 27 — Monthly fee generation                                                */
+/* 27 — Monthly contribution generation                                                */
 /* -------------------------------------------------------------------------- */
-test('27 · Monthly fee generation records a run and preserves component totals', async () => {
-  const run = await state.admin.post('/fees/generate', {
+test('27 · Monthly contribution generation records a run and preserves component totals', async () => {
+  const run = await state.admin.post('/contributions/generate', {
     period: state.period,
     notes: 'Scenario generation run',
   });
@@ -1085,17 +1085,17 @@ test('27 · Monthly fee generation records a run and preserves component totals'
     run.json.tuitionPaisa + run.json.transportPaisa + run.json.otherPaisa - run.json.discountPaisa,
   );
 
-  const runs = await state.admin.get('/fees/generation-runs');
+  const runs = await state.admin.get('/contributions/generation-runs');
   assert.equal(runs.status, 200);
   assert.ok(runs.json.rows.some((row) => row.period === state.period && row.sessionId === state.sessionId));
 });
 
 /* -------------------------------------------------------------------------- */
-/* 28 — Effective fee resolution                                              */
+/* 28 — Effective contribution resolution                                              */
 /* -------------------------------------------------------------------------- */
-test('28 · Effective fee resolution returns balanced components', async () => {
+test('28 · Effective contribution resolution returns balanced components', async () => {
   const effective = await state.admin.get(
-    `/fees/effective?studentId=${state.monthlyStudent.id}&month=${state.period}`,
+    `/contributions/effective?studentId=${state.monthlyStudent.id}&month=${state.period}`,
   );
   assert.equal(effective.status, 200, effective.text);
   const c = effective.json.components;
@@ -1115,7 +1115,7 @@ test('29 · CSV student import validates rows and rejects duplicates', async () 
   const regA = `IMP-${stamp}-A`;
   const regB = `IMP-${stamp}-B`;
   const csv = [
-    'Registration No,Student Name,Father Name,Class,Admission Date,Contact,Monthly Fee,Transport Fee,Transport Enabled',
+    'Registration No,Student Name,Father Name,Class,Admission Date,Contact,Monthly contribution,Transport contribution,Transport Enabled',
     `${regA},Import Student A,Import Father A,Class 1,${state.today},0300-1111111,3000,,no`,
     `${regB},Import Student B,Import Father B,Class 2,${state.today},0300-2222222,3200,1500,yes`,
   ].join('\r\n');
@@ -1133,7 +1133,7 @@ test('29 · CSV student import validates rows and rejects duplicates', async () 
   const found = await state.admin.get(`/students?search=${encodeURIComponent(regA)}`);
   assert.equal(found.json.total, 1);
   const importedStudent = found.json.rows[0];
-  assert.equal(importedStudent.monthlyFeePaisa, 300000);
+  assert.equal(importedStudent.monthlycontributionPaisa, 300000);
 
   const audit = await state.admin.get(`/audit?action=student.import&entityId=${importedStudent.id}`);
   assert.equal(audit.status, 200);
@@ -1285,9 +1285,9 @@ test('31 · Smart student autocomplete filters by class, session, partial name, 
 });
 
 /* -------------------------------------------------------------------------- */
-/* 32 — Quick Fee Collection end-to-end payments, reports & integrity         */
+/* 32 — Quick contribution Collection end-to-end payments, reports & integrity         */
 /* -------------------------------------------------------------------------- */
-test('32 · Quick Fee Collection updates student, receipt, collector and all reports', async () => {
+test('32 · Quick contribution Collection updates student, receipt, collector and all reports', async () => {
   const studentId = state.qfcStudent.id;
   const classId = state.qfcClass3.id;
 
@@ -1420,14 +1420,14 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
   const studentId = state.qfcStudent.id;
 
   // Class-level transport rule (Rs 1200)
-  const classRule = await state.admin.post('/fees/structures', {
+  const classRule = await state.admin.post('/contributions/structures', {
     scope: 'class',
     classId: class3Id,
     category: 'transport',
     method: 'monthly',
     amount: '1200.00',
     effectiveFrom: state.period,
-    note: 'Class 3 transport fee',
+    note: 'Class 3 transport contribution',
   });
   assert.equal(classRule.status, 201, classRule.text);
 
@@ -1441,7 +1441,7 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
   // Enable transport with a custom rate (Rs 1500) -> must override class rule (Rs 1200)
   const enabled = await state.admin.put(`/students/${studentId}`, {
     transportEnabled: true,
-    transportFee: '1500.00',
+    transportcontribution: '1500.00',
   });
   assert.equal(enabled.status, 200, enabled.text);
 
@@ -1462,10 +1462,10 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
   assert.equal(fin.json.financials.currentMonthTransportPaisa, 150000);
   assert.equal(fin.json.financials.transportRemainingPaisa, 150000);
 
-  // Clear custom fee (blank) -> falls back to class transport rule (Rs 1200)
+  // Clear custom contribution (blank) -> falls back to class transport rule (Rs 1200)
   const resetCustom = await state.admin.put(`/students/${studentId}`, {
     transportEnabled: true,
-    transportFee: null,
+    transportcontribution: null,
   });
   assert.equal(resetCustom.status, 200, resetCustom.text);
   assert.equal(resetCustom.json.financials.transportConfig.source, 'class');
@@ -1476,15 +1476,15 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
 /* -------------------------------------------------------------------------- */
 /* 34 - Default transport applies to all classes; partial payments count      */
 /* -------------------------------------------------------------------------- */
-test('34 · Default transport fee applies to every class and partial payments count', async () => {
+test('34 · Default transport contribution applies to every class and partial payments count', async () => {
   const studentId = state.monthlyStudent.id;
   const classId = state.monthlyStudent.classId;
 
-  // Setting an institution default transport fee applies it to students who
+  // Setting an institution default transport contribution applies it to students who
   // have not opted into transport, and recalculates the current month.
-  const settings = await state.admin.put('/settings', { default_transport_fee_paisa: 50000 });
+  const settings = await state.admin.put('/settings', { default_transport_contribution_paisa: 50000 });
   assert.equal(settings.status, 200, settings.text);
-  assert.equal(settings.json.settings.default_transport_fee_paisa, 50000);
+  assert.equal(settings.json.settings.default_transport_contribution_paisa, 50000);
 
   const before = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
   assert.equal(before.status, 200, before.text);
@@ -1524,7 +1524,7 @@ test('34 · Default transport fee applies to every class and partial payments co
 });
 
 /* -------------------------------------------------------------------------- */
-/* 35 - Class-wise report shows remaining fee + payment rows                  */
+/* 35 - Class-wise report shows remaining contribution + payment rows                  */
 /* -------------------------------------------------------------------------- */
 test('35 · Class-wise report exposes lifetime remaining and individual payment rows', async () => {
   const studentId = state.monthlyStudent.id;
@@ -1603,7 +1603,7 @@ test('36 · Students flagged up to date with no obligations are rebuilt on read'
     fatherName: 'Self Heal Father',
     admissionDate: state.today,
     classId: state.class1.id,
-    feeMethod: 'monthly',
+    contributionMethod: 'monthly',
   });
   assert.equal(created.status, 201, created.text);
   const studentId = created.json.student.id;
@@ -1615,13 +1615,13 @@ test('36 · Students flagged up to date with no obligations are rebuilt on read'
   // Simulate the imported state: flagged current, but no obligation rows at all.
   const dbModule = await import('../src/db.js');
   const db = dbModule.getDb();
-  await db.run('DELETE FROM fee_obligations WHERE student_id = $1', [studentId]);
+  await db.run('DELETE FROM contribution_obligations WHERE student_id = $1', [studentId]);
   await db.run(
     'UPDATE students SET obligations_stale = 0, obligations_through = $1 WHERE id = $2',
     [state.period, studentId],
   );
   const empty = await db.get(
-    'SELECT COUNT(*)::int AS c FROM fee_obligations WHERE student_id = $1',
+    'SELECT COUNT(*)::int AS c FROM contribution_obligations WHERE student_id = $1',
     [studentId],
   );
   assert.equal(empty.c, 0);
@@ -1631,7 +1631,7 @@ test('36 · Students flagged up to date with no obligations are rebuilt on read'
   assert.ok(after.json.financials.expectedPaisa > 0, 'missing obligations must be rebuilt');
   assert.ok(after.json.financials.outstandingPaisa > 0);
   const rows = await db.all(
-    'SELECT period, amount_due_paisa FROM fee_obligations WHERE student_id = $1',
+    'SELECT period, amount_due_paisa FROM contribution_obligations WHERE student_id = $1',
     [studentId],
   );
   assert.ok(rows.length >= 1);

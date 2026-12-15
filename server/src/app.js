@@ -13,7 +13,7 @@ import studentRoutes from './routes/students.js';
 import paymentRoutes from './routes/payments.js';
 import receiptRoutes from './routes/receipts.js';
 import reportRoutes from './routes/reports.js';
-import feeRoutes from './routes/fees.js';
+import contributionRoutes from './routes/contributions.js';
 import sessionRoutes from './routes/sessions.js';
 import promotionRoutes from './routes/promotions.js';
 import userRoutes from './routes/users.js';
@@ -29,7 +29,7 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Fee and student records change during daily operations. Prevent browsers
+  // contribution and student records change during daily operations. Prevent browsers
   // and intermediary proxies from serving a cached API response.
   app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -88,7 +88,7 @@ export function createApp() {
   }
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, service: 'rec-fee-management', time: new Date().toISOString() });
+    res.json({ ok: true, service: 'rec-contribution-management', time: new Date().toISOString() });
   });
 
   app.use('/api/auth', authRoutes);
@@ -100,7 +100,7 @@ export function createApp() {
   app.use('/api/payments', paymentRoutes);
   app.use('/api/receipts', receiptRoutes);
   app.use('/api/reports', reportRoutes);
-  app.use('/api/fees', feeRoutes);
+  app.use('/api/contributions', contributionRoutes);
   app.use('/api/sessions', sessionRoutes);
   app.use('/api/promotions', promotionRoutes);
   app.use('/api/audit', auditRoutes);
@@ -135,7 +135,7 @@ export function createApp() {
   } else {
     app.get('/', (req, res) => {
       res.json({
-        service: 'REC Fee Management API',
+        service: 'REC contribution Management API',
         message: 'API is running. Start the Vite dev server for the UI, or build the client for production.',
       });
     });

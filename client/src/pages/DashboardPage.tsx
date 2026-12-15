@@ -105,7 +105,7 @@ export default function DashboardPage() {
                   className="w-full sm:w-auto"
                   icon={<Wallet className="h-4 w-4" />}
                 >
-                  Collect fees
+                  Collect contributions
                 </Button>
               </Link>
             ) : null}
@@ -176,7 +176,7 @@ export default function DashboardPage() {
       </div>
 
       <Panel
-        title="Fee components"
+        title="contribution components"
         subtitle={`Expected and collected split for ${monthLabel(data.month)}`}
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -205,7 +205,7 @@ export default function DashboardPage() {
           <TrendChart data={data.last14Days} />
         </Panel>
 
-        <Panel title="Overall position" subtitle="Lifetime fee position across all students">
+        <Panel title="Overall position" subtitle="Lifetime contribution position across all students">
           <div className="space-y-4">
             <div>
               <div className="flex items-end justify-between">
@@ -336,12 +336,12 @@ export default function DashboardPage() {
           <EmptyState
             icon={ReceiptText}
             title="No payments recorded yet"
-            description="Once fees are collected they will appear here."
+            description="Once contributions are collected they will appear here."
             action={
               has('payments.create') ? (
                 <Link to="/collect">
                   <Button variant="primary" size="sm" icon={<Wallet className="h-4 w-4" />}>
-                    Collect fees
+                    Collect contributions
                   </Button>
                 </Link>
               ) : undefined
@@ -383,51 +383,51 @@ export default function DashboardPage() {
             </div>
             <div className="table-wrap hidden sm:block">
               <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Student</th>
-                  <th className="th">Class</th>
-                  <th className="th">Date</th>
-                  <th className="th">Method</th>
-                  <th className="th text-right">Amount</th>
-                  <th className="th">Receipt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.recentPayments.map((payment) => (
-                  <tr key={payment.id} className="tr">
-                    <td className="td">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                          <UserRound className="h-3.5 w-3.5" />
-                        </span>
-                        <div>
-                          <p className="font-medium text-slate-900">{payment.studentName}</p>
-                          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="td">{payment.className}</td>
-                    <td className="td">{formatDate(payment.paymentDate)}</td>
-                    <td className="td">{payment.methodLabel}</td>
-                    <td className="td text-right font-medium">
-                      <Money value={payment.amountPaisa} />
-                    </td>
-                    <td className="td">
-                      {payment.receiptNo ? (
-                        <Link
-                          to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-                          className="link font-mono text-xs"
-                        >
-                          {payment.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
+                <thead className="thead">
+                  <tr>
+                    <th className="th">Student</th>
+                    <th className="th">Class</th>
+                    <th className="th">Date</th>
+                    <th className="th">Method</th>
+                    <th className="th text-right">Amount</th>
+                    <th className="th">Receipt</th>
                   </tr>
-                ))}
-              </tbody>
+                </thead>
+                <tbody>
+                  {data.recentPayments.map((payment) => (
+                    <tr key={payment.id} className="tr">
+                      <td className="td">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                            <UserRound className="h-3.5 w-3.5" />
+                          </span>
+                          <div>
+                            <p className="font-medium text-slate-900">{payment.studentName}</p>
+                            <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="td">{payment.className}</td>
+                      <td className="td">{formatDate(payment.paymentDate)}</td>
+                      <td className="td">{payment.methodLabel}</td>
+                      <td className="td text-right font-medium">
+                        <Money value={payment.amountPaisa} />
+                      </td>
+                      <td className="td">
+                        {payment.receiptNo ? (
+                          <Link
+                            to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+                            className="link font-mono text-xs"
+                          >
+                            {payment.receiptNo}
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
           </>

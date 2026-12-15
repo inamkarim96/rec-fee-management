@@ -13,7 +13,7 @@ import {
   todayPKT,
   validate,
 } from '../util.js';
-import { ensureAllObligations } from '../services/fees.js';
+import { ensureAllObligations } from '../services/contributions.js';
 import { buildClassDetail } from '../services/reports.js';
 
 const router = express.Router();
@@ -38,7 +38,7 @@ router.get(
              WHERE p.class_id = c.id AND p.status = 'posted' AND p.payment_date = $3) AS today_collection,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
              WHERE p.class_id = c.id AND p.status = 'posted') AS overall_collection,
-           (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
+           (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM contribution_obligations o
              WHERE o.class_id = c.id) AS overall_expected
          FROM classes c
          ${activeOnly ? 'WHERE c.active = 1' : ''}

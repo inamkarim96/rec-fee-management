@@ -56,8 +56,8 @@ export default function MonthlyReportPage() {
     <div>
       <PageHeader
         eyebrow="Reports"
-        title="Monthly fee report"
-        subtitle="Month-wise expected fees, collections, outstanding balances and per-student detail."
+        title="Monthly contribution report"
+        subtitle="Month-wise expected contributions, collections, outstanding balances and per-student detail."
         actions={
           <ExportButtons
             path="/reports/monthly"
@@ -285,172 +285,172 @@ export default function MonthlyReportPage() {
               />
             ) : (
               <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {data.rows.map((row) => {
-                  const open = expanded.has(row.studentId);
-                  return (
-                    <div key={row.studentId} className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggle(row.studentId)}
-                        className="flex w-full items-start justify-between gap-2 text-left"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-slate-900">{row.studentName}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {row.registrationNo} · {row.className}
-                          </p>
-                        </div>
-                        <span className="flex shrink-0 items-center gap-2">
-                          <StatusBadge status={row.status} />
-                          {open ? (
-                            <ChevronDown className="h-4 w-4 text-slate-400" />
-                          ) : (
-                            <ChevronRight className="h-4 w-4 text-slate-400" />
-                          )}
-                        </span>
-                      </button>
-                      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                        <div>
-                          <p className="text-slate-400">Expected</p>
-                          <p className="font-medium text-slate-700">
-                            <Money value={row.monthExpectedPaisa} muted />
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-400">Paid</p>
-                          <p className="font-medium text-slate-900">
-                            <Money value={row.monthPaidPaisa} />
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-slate-400">Month due</p>
-                          <p className={row.monthOutstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-                            {row.monthOutstandingPaisa > 0 ? <Money value={row.monthOutstandingPaisa} /> : 'Clear'}
-                          </p>
-                        </div>
-                      </div>
-                      <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                        <span>Overall outstanding</span>
-                        <Money value={row.outstandingPaisa} muted />
-                      </p>
-                      {open ? (
-                        <div className="mt-2 rounded-lg bg-slate-50 p-2.5">
-                          {row.paymentDates.length === 0 ? (
-                            <p className="text-xs text-slate-400">No payments recorded this month.</p>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {row.paymentDates.map((payment) => (
-                                <div
-                                  key={`${payment.transactionNo}-${payment.date}`}
-                                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
-                                >
-                                  <span className="font-medium text-slate-700">{formatMoney(payment.amountPaisa)}</span>
-                                  <span className="text-slate-400">{formatDate(payment.date)}</span>
-                                  <Badge tone="slate">{payment.methodLabel}</Badge>
-                                  <span className="ml-auto font-mono text-[10px] text-slate-400">
-                                    {payment.receiptNo ?? payment.transactionNo}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th w-8" />
-                      <th className="th">Student</th>
-                      <th className="th">Class</th>
-                      <th className="th text-right">Month expected</th>
-                      <th className="th text-right">Month paid</th>
-                      <th className="th text-right">Month outstanding</th>
-                      <th className="th text-right">Overall outstanding</th>
-                      <th className="th">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <Fragment key={row.studentId}>
-                        <tr
-                          className="tr cursor-pointer"
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {data.rows.map((row) => {
+                    const open = expanded.has(row.studentId);
+                    return (
+                      <div key={row.studentId} className="px-4 py-3">
+                        <button
+                          type="button"
                           onClick={() => toggle(row.studentId)}
+                          className="flex w-full items-start justify-between gap-2 text-left"
                         >
-                          <td className="td text-slate-400">
-                            {expanded.has(row.studentId) ? (
-                              <ChevronDown className="h-4 w-4" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4" />
-                            )}
-                          </td>
-                          <td className="td">
+                          <div className="min-w-0">
                             <p className="font-medium text-slate-900">{row.studentName}</p>
                             <p className="text-[11px] text-slate-400">
-                              {row.registrationNo} · s/o {row.fatherName}
+                              {row.registrationNo} · {row.className}
                             </p>
-                          </td>
-                          <td className="td">{row.className}</td>
-                          <td className="td text-right">
-                            <Money value={row.monthExpectedPaisa} muted />
-                          </td>
-                          <td className="td text-right font-medium">
-                            <Money value={row.monthPaidPaisa} />
-                          </td>
-                          <td className="td text-right">
-                            {row.monthOutstandingPaisa > 0 ? (
-                              <span className="text-rose-600">
-                                <Money value={row.monthOutstandingPaisa} />
-                              </span>
-                            ) : (
-                              <span className="text-emerald-600">—</span>
-                            )}
-                          </td>
-                          <td className="td text-right">
-                            <Money value={row.outstandingPaisa} muted />
-                          </td>
-                          <td className="td">
+                          </div>
+                          <span className="flex shrink-0 items-center gap-2">
                             <StatusBadge status={row.status} />
-                          </td>
-                        </tr>
-                        {expanded.has(row.studentId) ? (
-                          <tr className="bg-slate-50/60">
-                            <td />
-                            <td colSpan={7} className="px-4 py-3">
-                              {row.paymentDates.length === 0 ? (
-                                <p className="text-xs text-slate-400">No payments recorded this month.</p>
-                              ) : (
-                                <div className="flex flex-wrap gap-2">
-                                  {row.paymentDates.map((payment) => (
-                                    <span
-                                      key={`${payment.transactionNo}-${payment.date}`}
-                                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-sm"
-                                    >
-                                      <span className="font-medium text-slate-700">
-                                        {formatMoney(payment.amountPaisa)}
-                                      </span>
-                                      <span className="text-slate-400">{formatDate(payment.date)}</span>
-                                      <Badge tone="slate">{payment.methodLabel}</Badge>
-                                      <span className="font-mono text-[10px] text-slate-400">
-                                        {payment.receiptNo ?? payment.transactionNo}
-                                      </span>
+                            {open ? (
+                              <ChevronDown className="h-4 w-4 text-slate-400" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-slate-400" />
+                            )}
+                          </span>
+                        </button>
+                        <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                          <div>
+                            <p className="text-slate-400">Expected</p>
+                            <p className="font-medium text-slate-700">
+                              <Money value={row.monthExpectedPaisa} muted />
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-slate-400">Paid</p>
+                            <p className="font-medium text-slate-900">
+                              <Money value={row.monthPaidPaisa} />
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-slate-400">Month due</p>
+                            <p className={row.monthOutstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+                              {row.monthOutstandingPaisa > 0 ? <Money value={row.monthOutstandingPaisa} /> : 'Clear'}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                          <span>Overall outstanding</span>
+                          <Money value={row.outstandingPaisa} muted />
+                        </p>
+                        {open ? (
+                          <div className="mt-2 rounded-lg bg-slate-50 p-2.5">
+                            {row.paymentDates.length === 0 ? (
+                              <p className="text-xs text-slate-400">No payments recorded this month.</p>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {row.paymentDates.map((payment) => (
+                                  <div
+                                    key={`${payment.transactionNo}-${payment.date}`}
+                                    className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                                  >
+                                    <span className="font-medium text-slate-700">{formatMoney(payment.amountPaisa)}</span>
+                                    <span className="text-slate-400">{formatDate(payment.date)}</span>
+                                    <Badge tone="slate">{payment.methodLabel}</Badge>
+                                    <span className="ml-auto font-mono text-[10px] text-slate-400">
+                                      {payment.receiptNo ?? payment.transactionNo}
                                     </span>
-                                  ))}
-                                </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="table-wrap hidden md:block">
+                  <table className="w-full">
+                    <thead className="thead">
+                      <tr>
+                        <th className="th w-8" />
+                        <th className="th">Student</th>
+                        <th className="th">Class</th>
+                        <th className="th text-right">Month expected</th>
+                        <th className="th text-right">Month paid</th>
+                        <th className="th text-right">Month outstanding</th>
+                        <th className="th text-right">Overall outstanding</th>
+                        <th className="th">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((row) => (
+                        <Fragment key={row.studentId}>
+                          <tr
+                            className="tr cursor-pointer"
+                            onClick={() => toggle(row.studentId)}
+                          >
+                            <td className="td text-slate-400">
+                              {expanded.has(row.studentId) ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
                               )}
                             </td>
+                            <td className="td">
+                              <p className="font-medium text-slate-900">{row.studentName}</p>
+                              <p className="text-[11px] text-slate-400">
+                                {row.registrationNo} · s/o {row.fatherName}
+                              </p>
+                            </td>
+                            <td className="td">{row.className}</td>
+                            <td className="td text-right">
+                              <Money value={row.monthExpectedPaisa} muted />
+                            </td>
+                            <td className="td text-right font-medium">
+                              <Money value={row.monthPaidPaisa} />
+                            </td>
+                            <td className="td text-right">
+                              {row.monthOutstandingPaisa > 0 ? (
+                                <span className="text-rose-600">
+                                  <Money value={row.monthOutstandingPaisa} />
+                                </span>
+                              ) : (
+                                <span className="text-emerald-600">—</span>
+                              )}
+                            </td>
+                            <td className="td text-right">
+                              <Money value={row.outstandingPaisa} muted />
+                            </td>
+                            <td className="td">
+                              <StatusBadge status={row.status} />
+                            </td>
                           </tr>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {expanded.has(row.studentId) ? (
+                            <tr className="bg-slate-50/60">
+                              <td />
+                              <td colSpan={7} className="px-4 py-3">
+                                {row.paymentDates.length === 0 ? (
+                                  <p className="text-xs text-slate-400">No payments recorded this month.</p>
+                                ) : (
+                                  <div className="flex flex-wrap gap-2">
+                                    {row.paymentDates.map((payment) => (
+                                      <span
+                                        key={`${payment.transactionNo}-${payment.date}`}
+                                        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-sm"
+                                      >
+                                        <span className="font-medium text-slate-700">
+                                          {formatMoney(payment.amountPaisa)}
+                                        </span>
+                                        <span className="text-slate-400">{formatDate(payment.date)}</span>
+                                        <Badge tone="slate">{payment.methodLabel}</Badge>
+                                        <span className="font-mono text-[10px] text-slate-400">
+                                          {payment.receiptNo ?? payment.transactionNo}
+                                        </span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </>
             )}
           </Panel>

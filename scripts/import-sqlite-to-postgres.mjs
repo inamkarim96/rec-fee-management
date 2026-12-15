@@ -15,9 +15,9 @@
  *   node scripts/import-sqlite-to-postgres.mjs --url=<postgres-url> --truncate
  *
  * Options:
- *   --scratch          Use the `rec_fee_scratch` database on the configured Neon host.
+ *   --scratch          Use the `rec_contribution_scratch` database on the configured Neon host.
  *   --url=<url>        Explicit target PostgreSQL connection string.
- *   --sqlite=<path>    Source SQLite file (default: db/data/fee.db).
+ *   --sqlite=<path>    Source SQLite file (default: db/data/contribution.db).
  *   --truncate         Clear target tables first (required when target is non-empty).
  *   --allow-live       Permit targeting the `neondb` database. Use with extreme care.
  *   --dry-run          Report counts and compatibility only; never writes.
@@ -44,16 +44,16 @@ const TABLES = [
   { name: 'students', id: 'id' },
   { name: 'student_class_history', id: 'id' },
   { name: 'student_enrollments', id: 'id' },
-  { name: 'fee_structures', id: 'id' },
+  { name: 'contribution_structures', id: 'id' },
   { name: 'scheduled_class_dates', id: 'id' },
-  { name: 'fee_obligations', id: 'id' },
+  { name: 'contribution_obligations', id: 'id' },
   { name: 'payments', id: 'id' },
   { name: 'payment_reversals', id: 'id' },
   { name: 'payment_corrections', id: 'id' },
   { name: 'receipts', id: 'id' },
   { name: 'promotion_batches', id: 'id' },
   { name: 'promotion_records', id: 'id' },
-  { name: 'fee_generation_runs', id: 'id' },
+  { name: 'contribution_generation_runs', id: 'id' },
   { name: 'audit_logs', id: 'id' },
   { name: 'system_settings' },
   { name: 'counters' },
@@ -89,7 +89,7 @@ function parseArgs(argv) {
     dryRun: false,
     help: false,
     url: null,
-    sqlite: resolve(ROOT, 'db/data/fee.db'),
+    sqlite: resolve(ROOT, 'db/data/contribution.db'),
   };
   for (const arg of argv) {
     if (arg === '--scratch') options.scratch = true;
@@ -120,9 +120,9 @@ function printHelp() {
   node scripts/import-sqlite-to-postgres.mjs --url=<postgres-url> --truncate
 
 Options:
-  --scratch         Target rec_fee_scratch on the configured Neon host.
+  --scratch         Target rec_contribution_scratch on the configured Neon host.
   --url=<url>       Explicit target PostgreSQL connection string.
-  --sqlite=<path>   Source SQLite file (default: db/data/fee.db).
+  --sqlite=<path>   Source SQLite file (default: db/data/contribution.db).
   --truncate        Clear the target tables first.
   --allow-live      Permit targeting the live neondb database.
   --dry-run         Check counts/compatibility without writing.
@@ -153,7 +153,7 @@ async function main() {
 
   if (options.scratch) {
     const url = new URL(targetUrl);
-    url.pathname = '/rec_fee_scratch';
+    url.pathname = '/rec_contribution_scratch';
     targetUrl = url.toString();
   }
 
@@ -164,7 +164,7 @@ async function main() {
   if (target.database === 'neondb' && !options.allowLive) {
     throw new Error(
       'Refusing to modify the live neondb database without --allow-live. ' +
-        'Use --scratch to verify the import on the isolated test database.',
+      'Use --scratch to verify the import on the isolated test database.',
     );
   }
 
@@ -221,7 +221,7 @@ async function main() {
     if (totalExisting > 0 && !options.truncate) {
       throw new Error(
         `Target already contains ${totalExisting} rows. Re-run with --truncate to replace them, ` +
-          'or choose an empty database.',
+        'or choose an empty database.',
       );
     }
 
