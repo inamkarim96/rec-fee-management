@@ -171,6 +171,18 @@
   padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
 }
 
+@media (max-width: 1023px) {
+  body.keyboard-open .mobile-app-header,
+  body.keyboard-open .mobile-bottom-nav {
+    display: none;
+  }
+
+  body.keyboard-open .app-shell-main {
+    padding-top: 0.75rem;
+    padding-bottom: 1rem;
+  }
+}
+
 @media (min-width: 1024px) {
   .app-shell-main {
     padding-bottom: 0;

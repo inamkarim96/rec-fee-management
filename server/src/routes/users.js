@@ -211,8 +211,7 @@ const createUserSchema = z.object({
     .string()
     .trim()
     .min(3, 'Username must be at least 3 characters.')
-    .max(50)
-    .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores or hyphens.'),
+    .max(50),
   fullName: z.string().trim().min(2, 'Full name is required.').max(100),
   email: z.string().trim().email('Enter a valid Gmail / email address.').max(120).optional().nullable(),
   password: z
@@ -329,7 +328,6 @@ const updateUserSchema = z.object({
     .trim()
     .min(3)
     .max(50)
-    .regex(/^[A-Za-z0-9._-]+$/)
     .optional(),
   fullName: z.string().trim().min(2).max(100).optional(),
   email: z

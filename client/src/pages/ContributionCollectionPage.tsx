@@ -104,14 +104,14 @@ function SearchableClassSelect({
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
         setQuery('');
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
   useEffect(() => {
@@ -132,6 +132,8 @@ function SearchableClassSelect({
       <button
         type="button"
         id="collection-class"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
         className="input flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:bg-slate-50"
@@ -151,7 +153,7 @@ function SearchableClassSelect({
       </button>
 
       {open && !disabled ? (
-        <div className="absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute z-30 mt-1.5 w-full max-h-[min(60dvh,22rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
           <div className="flex items-center gap-2 border-b border-slate-100 px-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <input
@@ -189,7 +191,7 @@ function SearchableClassSelect({
               </button>
             ) : null}
           </div>
-          <div className="max-h-60 overflow-y-auto p-1">
+          <div role="listbox" className="max-h-[min(60dvh,19rem)] overflow-y-auto overscroll-contain p-1">
             {filtered.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs text-slate-400">No matching classes.</p>
             ) : (
@@ -197,11 +199,10 @@ function SearchableClassSelect({
                 <button
                   key={klass.id}
                   type="button"
+                  role="option"
+                  aria-selected={klass.id === value}
                   onMouseEnter={() => setHighlight(index)}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    selectClass(klass);
-                  }}
+                  onClick={() => selectClass(klass)}
                   className={cx(
                     'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition',
                     index === highlight ? 'bg-indigo-50 text-indigo-950' : 'hover:bg-slate-50',
@@ -507,7 +508,7 @@ export default function ContributionCollectionPage() {
     financialData?.session?.name ?? bootstrap?.currentSession?.name ?? 'Current Session';
 
   return (
-    <div className="pb-20 lg:pb-0">
+    <div className="pb-6 lg:pb-0">
       <PageHeader
         eyebrow="Contribution collection"
         title="Quick Contribution Collection"
@@ -525,8 +526,9 @@ export default function ContributionCollectionPage() {
         />
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
+      <div className="grid min-w-0 gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Panel
+          className="relative z-10 min-w-0 !overflow-visible"
           title="Quick payment entry"
           subtitle={
             selected
@@ -548,8 +550,8 @@ export default function ContributionCollectionPage() {
             </div>
           }
         >
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0 space-y-4">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <Field
                 label="Payment date"
                 required
@@ -585,7 +587,7 @@ export default function ContributionCollectionPage() {
               </Field>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-[1.45fr_0.85fr]">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
               <Field
                 label="Student search"
                 required
@@ -865,7 +867,7 @@ export default function ContributionCollectionPage() {
               </div>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
               <Field
                 label="Amount received (Rs)"
                 required
@@ -898,8 +900,8 @@ export default function ContributionCollectionPage() {
                         submit(false);
                       }
                     }}
-                    className={cx('input pl-9 text-lg font-semibold', error && 'input-error')}
-                placeholder="Enter amount collected"
+                    className={cx('input pl-9 text-base font-semibold sm:text-lg', error && 'input-error')}
+                    placeholder="Enter amount collected"
                     disabled={saving || !selected}
                   />
                 </div>
@@ -1003,7 +1005,7 @@ export default function ContributionCollectionPage() {
               </div>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <Field label="Reference (optional)" htmlFor="payment-reference">
                 <Input
                   id="payment-reference"
@@ -1258,31 +1260,6 @@ export default function ContributionCollectionPage() {
           </Panel>
         </div>
       </div>
-
-      {selected && !result ? (
-        <div className="no-print fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 px-3 lg:hidden">
-          <div className="mx-auto flex max-w-lg items-center gap-2.5 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.28)] backdrop-blur-md">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[11px] font-medium text-slate-500">
-                {selected.name} · {selected.registrationNo}
-              </p>
-              <p className="text-sm font-semibold tabular-nums text-slate-900">
-                {Number(amount) > 0 ? formatMoney(Math.round(Number(amount) * 100)) : 'Enter amount'}
-              </p>
-            </div>
-            <Button
-              variant="primary"
-              onClick={() => submit(false)}
-              loading={saving}
-              disabled={!selectedClassId || !(Number(amount) > 0)}
-              icon={<Wallet className="h-4 w-4" />}
-              className="shrink-0"
-            >
-              Submit
-            </Button>
-          </div>
-        </div>
-      ) : null}
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}

@@ -139,7 +139,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
 
   return (
     <nav
-      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md lg:hidden"
+      className="mobile-bottom-nav no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 shadow-[0_-4px_16px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md lg:hidden"
       aria-label="Primary"
     >
       <div className="tabbar-safe mx-auto flex max-w-lg items-stretch justify-around px-1 pt-1">
@@ -278,6 +278,45 @@ export default function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let fullHeight = Math.max(window.innerHeight, viewport?.height ?? 0);
+    let keyboardOpen = false;
+
+    const updateKeyboardState = () => {
+      const active = document.activeElement;
+      const isEditing =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      if (!isEditing && viewportHeight >= fullHeight * 0.85) fullHeight = viewportHeight;
+      const nextOpen = isEditing && viewportHeight < fullHeight * 0.78;
+      if (nextOpen === keyboardOpen) return;
+      keyboardOpen = nextOpen;
+      document.body.classList.toggle('keyboard-open', keyboardOpen);
+      if (keyboardOpen) {
+        window.setTimeout(() => {
+          const focused = document.activeElement;
+          if (focused instanceof HTMLElement) focused.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 80);
+      }
+    };
+
+    const handleFocusOut = () => window.setTimeout(updateKeyboardState, 0);
+    document.addEventListener('focusin', updateKeyboardState);
+    document.addEventListener('focusout', handleFocusOut);
+    viewport?.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('resize', updateKeyboardState);
+    return () => {
+      document.removeEventListener('focusin', updateKeyboardState);
+      document.removeEventListener('focusout', handleFocusOut);
+      viewport?.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('resize', updateKeyboardState);
+      document.body.classList.remove('keyboard-open');
+    };
+  }, []);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const pageTitle = findNavTitle(location.pathname);
@@ -335,7 +374,7 @@ export default function Layout() {
       ) : null}
 
       <div className="lg:pl-[264px]">
-        <header className="no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+        <header className="mobile-app-header no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
           <div className="flex h-14 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
             <button
               type="button"
