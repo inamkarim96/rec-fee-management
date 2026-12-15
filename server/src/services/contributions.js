@@ -279,7 +279,7 @@ async function tuitionResolution(db, student, classId, period) {
 
 async function transportResolution(db, student, classId, period) {
   // Strict opt-in: students who do not use transport never receive a transport charge.
-  if (!student.transport_enabled) {
+  if (Number(student.transport_enabled) !== 1) {
     return {
       applicable: false,
       ratePaisa: 0,
@@ -852,12 +852,13 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
       vanRatePaisa: van?.monthly_fee_paisa ?? null,
       customFeePaisa: student.transport_fee_paisa ?? null,
       effectiveRatePaisa: previewTransport?.applicable && !previewTransport.isExempt ? previewTransport.ratePaisa : 0,
-      defaultRatePaisa:
-        van?.monthly_fee_paisa > 0
+      defaultRatePaisa: Number(student.transport_enabled) === 1
+        ? van?.monthly_fee_paisa > 0
           ? Number(van.monthly_fee_paisa)
           : classOrDefaultTransport?.applicable && !classOrDefaultTransport.isExempt
             ? classOrDefaultTransport.ratePaisa
-            : defaultTransportPaisa,
+            : defaultTransportPaisa
+        : 0,
       isExempt: Boolean(previewTransport?.isExempt),
       source: previewTransport?.source ?? 'not_applicable',
     },
