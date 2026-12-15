@@ -40,9 +40,11 @@ A complete, production-oriented fee collection and financial management system f
 
 ### Install and run (development)
 
+Create `server/.env` from `server/.env.example` and configure either a complete PostgreSQL `DATABASE_URL` or the separate `PGHOST`, `PGUSER`, `PGPASSWORD`, and related settings. The local API and database scripts load `server/.env` automatically.
+
 ```bash
 npm install
-npm run db:reset     # create a clean configuration-only server/data/fee.db
+npm run db:migrate   # apply schema migrations to the configured PostgreSQL database
 npm run dev          # API on :3001 + Vite dev server on :5173
 ```
 

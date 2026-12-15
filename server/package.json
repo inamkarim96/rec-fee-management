@@ -5,11 +5,11 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js",
-    "migrate": "node ../db/src/migrate.js",
-    "seed": "node ../db/src/seed.js",
-    "db:reset": "node ../db/src/seed.js --reset",
+    "dev": "node --env-file-if-exists=.env --watch src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "migrate": "node --env-file-if-exists=.env ../db/src/migrate.js",
+    "seed": "node --env-file-if-exists=.env ../db/src/seed.js",
+    "db:reset": "node --env-file-if-exists=.env ../db/src/seed.js --reset",
     "test": "node --test --test-concurrency=1 test/scenarios.test.js"
   },
   "dependencies": {
