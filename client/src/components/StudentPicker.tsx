@@ -15,7 +15,7 @@ export interface StudentOption {
   sessionId?: number | null;
   sessionName?: string | null;
   transportEnabled?: boolean;
-  transportcontributionPaisa?: number | null;
+  transportFeePaisa?: number | null;
 }
 
 interface RawOption {
@@ -29,7 +29,7 @@ interface RawOption {
   session_id?: number | null;
   session_name?: string | null;
   transport_enabled?: number | boolean;
-  transport_contribution_paisa?: number | null;
+  transport_fee_paisa?: number | null;
 }
 
 export function toStudentOption(raw: RawOption): StudentOption {
@@ -44,7 +44,7 @@ export function toStudentOption(raw: RawOption): StudentOption {
     sessionId: raw.session_id ?? null,
     sessionName: raw.session_name ?? null,
     transportEnabled: Boolean(raw.transport_enabled),
-    transportcontributionPaisa: raw.transport_contribution_paisa ?? null,
+    transportFeePaisa: raw.transport_fee_paisa ?? null,
   };
 }
 

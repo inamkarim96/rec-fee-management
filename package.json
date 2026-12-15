@@ -1,9 +1,9 @@
 {
-  "name": "rec-contribution-management",
+  "name": "rec-fee-management",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "School contribution Collection & Financial Management System",
+  "description": "School Fee Collection & Financial Management System",
   "workspaces": [
     "db",
     "server",

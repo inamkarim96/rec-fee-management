@@ -87,7 +87,7 @@ export interface Obligation {
     ratePaisa?: number;
     source?: string;
     method?: string;
-    contributionStructureId?: number | null;
+    feeStructureId?: number | null;
   } | null;
 }
 
@@ -116,22 +116,22 @@ export interface Financials {
   tuitionRemainingPaisa?: number;
   transportRemainingPaisa?: number;
   otherRemainingPaisa?: number;
-  currentMonthStatus?: contributionStatus;
+  currentMonthStatus?: FeeStatus;
   currentMonthObligation: Obligation | null;
   transportConfig?: {
     enabled: boolean;
     appliesToAll?: boolean;
-    customcontributionPaisa: number | null;
+    customFeePaisa: number | null;
     effectiveRatePaisa: number;
     defaultRatePaisa: number;
     isExempt: boolean;
     source: string;
   };
-  status: contributionStatus;
+  status: FeeStatus;
   obligations: Obligation[];
 }
 
-export type contributionStatus = 'PAID' | 'PARTIAL' | 'UNPAID' | 'OVERPAID' | 'NO_DUES';
+export type FeeStatus = 'PAID' | 'PARTIAL' | 'UNPAID' | 'OVERPAID' | 'NO_DUES';
 
 export interface Student {
   id: number;
@@ -142,10 +142,10 @@ export interface Student {
   admissionDate: string;
   classId: number | null;
   className?: string | null;
-  contributionMethod?: 'monthly' | 'class_day';
-  monthlycontributionPaisa?: number | null;
+  feeMethod?: 'monthly' | 'class_day';
+  monthlyFeePaisa?: number | null;
   classDayRatePaisa?: number | null;
-  transportcontributionPaisa?: number | null;
+  transportFeePaisa?: number | null;
   transportEnabled?: boolean;
   status: 'active' | 'inactive' | 'transferred' | 'graduated' | 'withdrawn';
   statusDate?: string | null;
@@ -155,7 +155,7 @@ export interface Student {
   outstandingPaisa?: number;
   overpaidPaisa?: number;
   paymentCount?: number;
-  contributionStatus?: contributionStatus;
+  feeStatus?: FeeStatus;
 }
 
 export interface ClassHistoryRow {
@@ -210,7 +210,7 @@ export interface StudentDetail {
     paidPaisa: number;
     outstandingPaisa: number;
     overpaidPaisa: number;
-    status: contributionStatus;
+    status: FeeStatus;
   };
   obligations: Obligation[];
   classHistory: ClassHistoryRow[];
@@ -393,10 +393,10 @@ export interface FinancialsResponse {
     admissionDate: string;
     classId: number | null;
     className: string | null;
-    contributionMethod: 'monthly' | 'class_day';
-    monthlycontributionPaisa: number | null;
+    feeMethod: 'monthly' | 'class_day';
+    monthlyFeePaisa: number | null;
     classDayRatePaisa: number | null;
-    transportcontributionPaisa?: number | null;
+    transportFeePaisa?: number | null;
     transportEnabled?: boolean;
     status: string;
     statusDate: string | null;
@@ -428,7 +428,7 @@ export interface ClassDetailStudent {
   expectedPaisa: number;
   paidPaisa: number;
   outstandingPaisa: number;
-  paymentStatus: contributionStatus;
+  paymentStatus: FeeStatus;
 }
 
 export interface ClassDetail {
@@ -522,8 +522,8 @@ export interface MonthlyRow {
   overallExpectedPaisa: number;
   overallPaidPaisa: number;
   outstandingPaisa: number;
-  status: contributionStatus;
-  contributionMethod: string | null;
+  status: FeeStatus;
+  feeMethod: string | null;
 }
 
 export interface MonthlyClassSummary {
@@ -602,7 +602,7 @@ export interface ClassWiseReport {
       lifetimeExpectedPaisa?: number;
       lifetimePaidPaisa?: number;
       payments?: ClassWisePaymentRow[];
-      status: contributionStatus;
+      status: FeeStatus;
     }[];
   }[];
   totals: {
@@ -646,7 +646,7 @@ export interface ClassWisePaymentRow {
   registrationNo?: string;
 }
 
-export interface contributionStructure {
+export interface FeeStructure {
   id: number;
   scope: 'class' | 'student';
   classId: number | null;
@@ -665,8 +665,8 @@ export interface contributionStructure {
   createdAt: string;
 }
 
-export interface contributionSummaryClass extends MonthlyClassSummary {
-  contributionStructure: {
+export interface FeeSummaryClass extends MonthlyClassSummary {
+  feeStructure: {
     id: number;
     method: 'monthly' | 'class_day';
     amountPaisa: number;

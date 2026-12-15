@@ -1,6 +1,6 @@
 # Testing Documentation
 
-This document describes how the REC contribution Management system is tested, the 33 automated scenarios, the manual UI smoke checklist, and the financial invariants that must hold after every change.
+This document describes how the REC Fee Management system is tested, the 33 automated scenarios, the manual UI smoke checklist, and the financial invariants that must hold after every change.
 
 ---
 
@@ -9,13 +9,13 @@ This document describes how the REC contribution Management system is tested, th
 The backend suite is an **HTTP-level integration test**, not a unit test with mocks. For every run it:
 
 1. Creates a temporary SQLite database in the OS temp directory.
-2. Runs `server/test/seed-demo.js` in a separate Node process to build deterministic test fixtures (classes, students, contribution structures, class days, payments, receipts, reversals, corrections, audit entries).
+2. Runs `server/test/seed-demo.js` in a separate Node process to build deterministic test fixtures (classes, students, fee structures, class days, payments, receipts, reversals, corrections, audit entries).
 3. Starts the real Express application on an ephemeral port.
 4. Exercises the API through `fetch` with real session cookies.
 5. Asserts on HTTP status codes, response shapes, money values, report reconciliation and audit rows.
 6. Closes the server, closes the database and deletes the temporary directory.
 
-Because the database is isolated and freshly seeded, the suite never touches the developer's `server/data/contribution.db` and can be run repeatedly.
+Because the database is isolated and freshly seeded, the suite never touches the developer's `server/data/fee.db` and can be run repeatedly.
 
 ### Run the suite
 
@@ -50,8 +50,8 @@ The command is defined in the root `package.json` and runs `server/test/scenario
 | 09 | Student creation | Creates a student; duplicate registration returns `409`; future admission returns `422`; `student.create` is audited |
 | 10 | Student listing | Pagination, registration search and class filter return the expected rows and totals |
 | 11 | Student financials | Detail exposes one obligation, class history, empty ledger and correct unpaid balances |
-| 12 | Monthly contribution calculation | The obligation equals the applicable class monthly contribution structure for the current period |
-| 13 | Class-day contribution calculation | The obligation equals the class-day rate × scheduled class days in the period |
+| 12 | Monthly fee calculation | The obligation equals the applicable class monthly fee structure for the current period |
+| 13 | Class-day fee calculation | The obligation equals the class-day rate × scheduled class days in the period |
 | 14 | Payment recording | A payment creates a posted payment, active receipt, snapshot, balance update and `payment.create` audit row atomically |
 | 15 | Idempotency | Repeating the same idempotency key returns the original payment with `duplicate: true` and does not increase the payment count |
 | 16 | Duplicate protection | A similar payment within the window returns `409 POSSIBLE_DUPLICATE`; `confirmDuplicate: true` allows it |
@@ -65,12 +65,12 @@ The command is defined in the root `package.json` and runs `server/test/scenario
 | 24 | Audit trail | Audit contains login, student, payment, reversal and correction actions; action filters work; facets work; detail includes before/after values and reason |
 | 25 | Settings, users, roles, search | Settings update and affect new document prefixes; user create/login/reset/deactivate lifecycle; session revocation; admin-role immutability; self-lockout protection; global search by student and transaction number; short-query rejection |
 | 26 | Academic sessions | Create, activate, close and report a session; one current session at a time; session financial totals and lifecycle outcomes |
-| 27 | Monthly contribution generation | A generation run is recorded with student/obligation counts and total; duplicate obligations are prevented; component totals are preserved |
-| 28 | Effective contribution resolution | Student override → class structure → institution default precedence; transport/discount/exemption components resolve to a balanced total |
+| 27 | Monthly fee generation | A generation run is recorded with student/obligation counts and total; duplicate obligations are prevented; component totals are preserved |
+| 28 | Effective fee resolution | Student override → class structure → institution default precedence; transport/discount/exemption components resolve to a balanced total |
 | 29 | CSV student import | Valid rows import; duplicate registration numbers and invalid rows are reported per line without aborting the batch |
 | 30 | Promotion preview/apply/revert | Preview classifies promote/repeat/graduate/withdraw; apply opens new-session enrollments and preserves history; revert restores prior class/enrollment and leaves no phantom class-history row |
 | 31 | Smart student autocomplete | Autocomplete/options filter by class and active session, match partial name, registration number (case-insensitive), optional father name, and tolerate spacing/spelling variants |
-| 32 | Quick contribution Collection | Auto-filled financials show session and current-month expected/paid; partial payments (cash default, bank), idempotency, collector attribution and receipts update student ledger, daily, monthly and class-wise reports by the exact amounts |
+| 32 | Quick Fee Collection | Auto-filled financials show session and current-month expected/paid; partial payments (cash default, bank), idempotency, collector attribution and receipts update student ledger, daily, monthly and class-wise reports by the exact amounts |
 | 33 | Quick Pay Transport | Transport-only autocomplete excludes students without transport; a student custom rate overrides the class transport rule; clearing the custom rate falls back to the class rate; component expected/remaining balances reflect the active rule |
 
 ### Mapping to requirements
@@ -80,15 +80,15 @@ The command is defined in the root `package.json` and runs `server/test/scenario
 | Authentication and sessions | 02, 03, 04 |
 | RBAC and configurable rights | 05, 06, 25 |
 | Students and classes | 07, 09, 10, 11, 29, 31 |
-| contribution calculation (monthly and class-day) | 12, 13, 28, 33 |
-| contribution collection and receipts | 14, 15, 16, 17, 20, 32 |
+| Fee calculation (monthly and class-day) | 12, 13, 28, 33 |
+| Fee collection and receipts | 14, 15, 16, 17, 20, 32 |
 | Corrections and reversals | 18, 19, 24 |
 | Reports and exports | 21, 22, 23, 26, 32 |
 | Audit and compliance | 03, 09, 14, 18, 19, 24 |
 | Administration and settings | 25 |
 | Money precision and validation | 08, 17 |
 | Academic sessions and promotion | 26, 30 |
-| Monthly generation and effective contributions | 27, 28, 33 |
+| Monthly generation and effective fees | 27, 28, 33 |
 | Search and quick collection | 31, 32, 33 |
 
 ---
@@ -136,21 +136,21 @@ The automated suite covers the backend. The following UI flows were exercised in
 
 - [x] **Dashboard** — KPI cards, 14-day trend, daily chart, class cards, recent payments.
 - [x] **Students** — search, class filter, session filter, status filter, pagination, add/edit modal, status change, transfer, Excel/CSV import with per-row error display.
-- [x] **Student detail** — profile, transport status, contribution override, obligations, ledger, class history, academic (session) history, promotion history, statement, payment actions.
+- [x] **Student detail** — profile, transport status, fee override, obligations, ledger, class history, academic (session) history, promotion history, statement, payment actions.
 - [x] **Classes** — list, add/edit, next-class mapping, final-class flag, class detail.
 - [x] **Academic sessions** — list with expected/collected/outstanding, create session, activate, close, open session detail.
 - [x] **Session detail** — KPIs, lifecycle outcomes, monthly breakdown with component split, students tab with class filter, PDF/Excel/CSV exports.
 - [x] **Promotions** — session pair selection, preview (promote/repeat/graduate/withdraw), per-student overrides, apply batch, history and guarded revert.
-- [x] **contribution collection** — class filter, smart student autocomplete (partial name, reg no, father name, spelling-tolerant), live balance preview, payment submission with idempotency, duplicate confirmation, collector attribution, receipt success panel.
+- [x] **Fee collection** — class filter, smart student autocomplete (partial name, reg no, father name, spelling-tolerant), live balance preview, payment submission with idempotency, duplicate confirmation, collector attribution, receipt success panel.
 - [x] **Quick Pay Transport** — transport-only student search, custom transport rate override, fallback to class transport rule, component balance display.
 - [x] **Receipts** — list, filters, receipt detail, print layout, PDF download.
-- [x] **contribution structure** — overview, structures tab (tuition/transport/other, discounts, exemptions), class-days tab, add/edit/delete modals.
+- [x] **Fee structure** — overview, structures tab (tuition/transport/other, discounts, exemptions), class-days tab, add/edit/delete modals.
 - [x] **Daily report** — date/session/class/method filters, breakdowns, exports.
 - [x] **Monthly report** — month/session/class filters, summary, class summary, student rows, exports.
 - [x] **Class-wise report** — date range/session/class filters, totals, detail, exports.
 - [x] **Users & roles** — user list, add/edit, reset password, deactivate, role permission editor.
 - [x] **Audit logs** — filters, facets, detail modal with before/after JSON.
-- [x] **Settings** — 10 tabs: General, Academic sessions, Classes, Promotion, Tuition contributions, Transport contributions, Student contributions, Discounts & exemptions, Monthly generation, Permissions; save and reload.
+- [x] **Settings** — 10 tabs: General, Academic sessions, Classes, Promotion, Tuition fees, Transport fees, Student fees, Discounts & exemptions, Monthly generation, Permissions; save and reload.
 
 ### Responsive and print
 
@@ -171,7 +171,7 @@ These calls were also verified manually against the running server:
 | `POST /api/auth/login` | Sets `rec_session`; returns user |
 | `GET /api/meta/bootstrap` | 10 classes, payment methods, today, current period |
 | `GET /api/dashboard/overview` | KPIs, class cards, trends |
-| `GET /api/students?page=1&pageSize=5` | Paged students with contribution status |
+| `GET /api/students?page=1&pageSize=5` | Paged students with fee status |
 | `GET /api/students/autocomplete?classId=…&search=…&transportOnly=1` | Smart, class/session-scoped student autocomplete |
 | `GET /api/students/:id/financials` | Expected, paid, outstanding, status |
 | `GET /api/reports/daily?date=…` | Summary, rows, class and method breakdowns |
@@ -180,8 +180,8 @@ These calls were also verified manually against the running server:
 | `GET /api/receipts/:id/pdf` | `%PDF` document |
 | `GET /api/reports/daily?format=pdf\|excel\|csv` | Valid PDF, XLSX (`PK`), UTF-8 CSV |
 | `GET /api/audit` | Paged audit rows and facets |
-| `GET /api/contributions/contribution-summary?month=…` | Per-class structures and totals |
-| `GET /api/contributions/structures?category=tuition` | Tuition structures by scope |
+| `GET /api/fees/fee-summary?month=…` | Per-class structures and totals |
+| `GET /api/fees/structures?category=tuition` | Tuition structures by scope |
 | `GET /api/sessions` | Session list with financial rollups |
 | `POST /api/sessions` | Creates a planned session (`201`) |
 | `GET /api/sessions/:id/report` | Monthly and class breakdown with lifecycle counts |
@@ -189,25 +189,25 @@ These calls were also verified manually against the running server:
 | `GET /api/promotions/preview?fromSessionId=…&toSessionId=…` | Classified promotion preview |
 | `POST /api/promotions/apply` | Applies a batch (`201`) and preserves history |
 | `POST /api/promotions/batches/:id/revert` | Reverts a batch (`200`); blocked when target-session payments exist |
-| `POST /api/contributions/generate` | Records a generation run; prevents duplicate obligations |
+| `POST /api/fees/generate` | Records a generation run; prevents duplicate obligations |
 | `POST /api/students/import` | Bulk CSV/XLSX import with per-row results |
 
 ---
 
 ## 6. Seed baseline used by the suite
 
-The test fixture (`server/test/seed-demo.js`) is deterministic for a given business date and adds the base class contribution structures the production config-only seed intentionally omits. At the time of writing (December 2026) the fixture database contained:
+The test fixture (`server/test/seed-demo.js`) is deterministic for a given business date and adds the base class fee structures the production config-only seed intentionally omits. At the time of writing (December 2026) the fixture database contained:
 
 | Metric | Value |
 | --- | --- |
 | Classes | 10 |
 | Students | 80 (78 active) |
-| contribution structures | 13 |
+| Fee structures | 13 |
 | Scheduled class days | ~164 |
 | Posted payments | ~470 |
 | Total payment rows | ~473 (including reversed/corrected originals) |
 | Receipts | ~473 (2 voided) |
-| Expected contributions | Rs ~2,855,600 |
+| Expected fees | Rs ~2,855,600 |
 | Collected | Rs ~1,489,000 |
 | Outstanding | Rs ~1,366,500 |
 | Audit rows | 475+ |

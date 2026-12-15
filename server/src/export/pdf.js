@@ -225,7 +225,7 @@ export function renderReportPdf(model) {
         info: {
           Title: model.title || 'Report',
           Author: model.orgName || '',
-          Creator: 'REC contribution Management',
+          Creator: 'REC Fee Management',
         },
       });
       setupFonts(doc);
@@ -282,7 +282,7 @@ export function renderReceiptPdf(receipt) {
         info: {
           Title: `Receipt ${receipt.receiptNo}`,
           Author: receipt.orgName,
-          Creator: 'REC contribution Management',
+          Creator: 'REC Fee Management',
         },
       });
       setupFonts(doc);
@@ -302,7 +302,7 @@ export function renderReceiptPdf(receipt) {
       doc.font('Bold').fontSize(18).fillColor(COLORS.ink);
       doc.text(receipt.orgName, left + 26, 64, { width: width - 200 });
       doc.font('Body').fontSize(8.5).fillColor(COLORS.muted);
-      doc.text('contribution PAYMENT RECEIPT', left + 26, 90, { characterSpacing: 1.5 });
+      doc.text('FEE PAYMENT RECEIPT', left + 26, 90, { characterSpacing: 1.5 });
 
       doc.save();
       doc.roundedRect(right - 170, 62, 144, 48, 6).fillAndStroke(COLORS.soft, COLORS.border);

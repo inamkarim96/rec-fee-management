@@ -15,11 +15,11 @@ import { sessionForPeriod } from './sessions.js';
 
 /**
  * ============================================================================
- * contribution obligations engine
+ * Fee obligations engine
  * ----------------------------------------------------------------------------
  * Obligations are the single source of truth for "what should have been paid".
  * Each obligation is split into tuition, transport, other charges and a
- * discount. Amounts are derived from effective-dated contribution rules and scheduled
+ * discount. Amounts are derived from effective-dated fee rules and scheduled
  * class days, never from client input.
  *
  * Resolution priority for every category:
@@ -28,11 +28,11 @@ import { sessionForPeriod } from './sessions.js';
  *   3. legacy student fields / institution default
  *
  * Historical obligations (periods before the current month) are frozen: a
- * later contribution change never silently rewrites a previous month's records.
+ * later fee change never silently rewrites a previous month's records.
  * ============================================================================
  */
 
-export const contribution_CATEGORIES = ['tuition', 'transport', 'other'];
+export const FEE_CATEGORIES = ['tuition', 'transport', 'other'];
 export const PRORATION_POLICIES = ['full_month', 'daily'];
 
 export async function classAtDate(db, studentId, date) {
@@ -84,7 +84,7 @@ function mapRule(row, source) {
 export async function resolveRuleByScope(db, { scope, studentId, classId, category, period }) {
   if (scope === 'student' && studentId) {
     const row = await db.get(
-      `SELECT * FROM contribution_structures
+      `SELECT * FROM fee_structures
        WHERE scope = 'student' AND student_id = $1 AND category = $2
          AND effective_from <= $3 AND (effective_to IS NULL OR effective_to >= $4)
        ORDER BY effective_from DESC, id DESC LIMIT 1`,
@@ -94,7 +94,7 @@ export async function resolveRuleByScope(db, { scope, studentId, classId, catego
   }
   if (scope === 'class' && classId) {
     const row = await db.get(
-      `SELECT * FROM contribution_structures
+      `SELECT * FROM fee_structures
        WHERE scope = 'class' AND class_id = $1 AND category = $2
          AND effective_from <= $3 AND (effective_to IS NULL OR effective_to >= $4)
        ORDER BY effective_from DESC, id DESC LIMIT 1`,
@@ -105,7 +105,7 @@ export async function resolveRuleByScope(db, { scope, studentId, classId, catego
   return null;
 }
 
-export async function resolvecontributionRule(db, { studentId, classId, category, period }) {
+export async function resolveFeeRule(db, { studentId, classId, category, period }) {
   return (
     (await resolveRuleByScope(db, { scope: 'student', studentId, category, period })) ??
     (await resolveRuleByScope(db, { scope: 'class', classId, category, period }))
@@ -113,8 +113,8 @@ export async function resolvecontributionRule(db, { studentId, classId, category
 }
 
 /** Kept for compatibility: resolves the tuition rule only. */
-export async function contributionConfigFor(db, student, classId, period) {
-  const rule = await resolvecontributionRule(db, {
+export async function feeConfigFor(db, student, classId, period) {
+  const rule = await resolveFeeRule(db, {
     studentId: student.id,
     classId,
     category: 'tuition',
@@ -130,7 +130,7 @@ export async function contributionConfigFor(db, student, classId, period) {
       isExempt: rule.isExempt,
     };
   }
-  if (student.contribution_method === 'class_day' && Number(student.class_day_rate_paisa) > 0) {
+  if (student.fee_method === 'class_day' && Number(student.class_day_rate_paisa) > 0) {
     return {
       method: 'class_day',
       amountPaisa: Number(student.class_day_rate_paisa),
@@ -140,17 +140,17 @@ export async function contributionConfigFor(db, student, classId, period) {
       isExempt: false,
     };
   }
-  if (student.contribution_method === 'monthly' && Number(student.monthly_contribution_paisa) > 0) {
+  if (student.fee_method === 'monthly' && Number(student.monthly_fee_paisa) > 0) {
     return {
       method: 'monthly',
-      amountPaisa: Number(student.monthly_contribution_paisa),
+      amountPaisa: Number(student.monthly_fee_paisa),
       source: 'student_default',
       structureId: null,
       discountPaisa: 0,
       isExempt: false,
     };
   }
-  const fallback = Number(await getSetting(db, 'default_tuition_contribution_paisa', '0')) || 0;
+  const fallback = Number(await getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
   if (fallback > 0) {
     return {
       method: 'monthly',
@@ -246,7 +246,7 @@ async function tuitionResolution(db, student, classId, period) {
       note: rule.note,
     };
   }
-  if (student.contribution_method === 'class_day' && Number(student.class_day_rate_paisa) > 0) {
+  if (student.fee_method === 'class_day' && Number(student.class_day_rate_paisa) > 0) {
     return {
       method: 'class_day',
       ratePaisa: Number(student.class_day_rate_paisa),
@@ -256,17 +256,17 @@ async function tuitionResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  if (student.contribution_method === 'monthly' && Number(student.monthly_contribution_paisa) > 0) {
+  if (student.fee_method === 'monthly' && Number(student.monthly_fee_paisa) > 0) {
     return {
       method: 'monthly',
-      ratePaisa: Number(student.monthly_contribution_paisa),
+      ratePaisa: Number(student.monthly_fee_paisa),
       discountPaisa: 0,
       isExempt: false,
       source: 'student_default',
       structureId: null,
     };
   }
-  const fallback = Number(await getSetting(db, 'default_tuition_contribution_paisa', '0')) || 0;
+  const fallback = Number(await getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
   return {
     method: 'monthly',
     ratePaisa: fallback,
@@ -294,12 +294,12 @@ async function transportResolution(db, student, classId, period) {
       structureId: studentRule.id,
     };
   }
-  // An institution-wide default transport contribution is charged to every student in
+  // An institution-wide default transport fee is charged to every student in
   // every class each month, even when the student has not opted into transport.
   // It only starts from the month the default was configured, so it is never
   // back-filled across historical months. Class and student structures still
   // override it, and a student-level exemption opts an individual student out.
-  const rawFallback = Number(await getSetting(db, 'default_transport_contribution_paisa', '0')) || 0;
+  const rawFallback = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
   const fallbackFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
   const fallback = rawFallback > 0 && (!fallbackFrom || period >= fallbackFrom) ? rawFallback : 0;
   if (!student.transport_enabled && fallback <= 0) {
@@ -312,7 +312,7 @@ async function transportResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  const legacy = Number(student.transport_contribution_paisa) || 0;
+  const legacy = Number(student.transport_fee_paisa) || 0;
   if (legacy > 0) {
     return {
       applicable: true,
@@ -379,10 +379,10 @@ async function otherResolution(db, student, classId, period) {
 }
 
 /**
- * Resolve all contribution components for a student/class/period.
+ * Resolve all fee components for a student/class/period.
  * The returned amountPaisa always equals tuition + transport + other - discount.
  */
-export async function contributionComponentsFor(db, student, classId, period) {
+export async function feeComponentsFor(db, student, classId, period) {
   const tuition = await tuitionResolution(db, student, classId, period);
   const transport = await transportResolution(db, student, classId, period);
   const other = await otherResolution(db, student, classId, period);
@@ -465,7 +465,7 @@ export async function computeObligationsForStudent(db, student) {
   for (const period of periodsBetween(admissionPeriod, cutoff)) {
     const klass = await lastKnownClassForPeriod(db, student, period);
     if (!klass) continue;
-    const config = await contributionComponentsFor(db, student, klass.id, period);
+    const config = await feeComponentsFor(db, student, klass.id, period);
     if (config.amountPaisa <= 0) continue;
     obligations.push({
       period,
@@ -492,7 +492,7 @@ export async function rebuildStudentObligations(db, studentId, { force = false }
   const student = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
   if (!student) return;
   const { cutoff, obligations } = await computeObligationsForStudent(db, student);
-  const existing = await db.all('SELECT * FROM contribution_obligations WHERE student_id = $1', [studentId]);
+  const existing = await db.all('SELECT * FROM fee_obligations WHERE student_id = $1', [studentId]);
   const existingByPeriod = new Map(existing.map((row) => [row.period, row]));
   const currentPeriod = currentPeriodPKT();
   const keep = new Set(obligations.map((o) => o.period));
@@ -505,7 +505,7 @@ export async function rebuildStudentObligations(db, studentId, { force = false }
         existingByPeriod.has(o.period);
       if (frozen) continue;
       await tx.run(
-        `INSERT INTO contribution_obligations
+        `INSERT INTO fee_obligations
           (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
            session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -540,7 +540,7 @@ export async function rebuildStudentObligations(db, studentId, { force = false }
     }
     for (const row of existing) {
       if (!keep.has(row.period)) {
-        await tx.run('DELETE FROM contribution_obligations WHERE student_id = $1 AND period = $2', [
+        await tx.run('DELETE FROM fee_obligations WHERE student_id = $1 AND period = $2', [
           studentId,
           row.period,
         ]);
@@ -569,8 +569,8 @@ export async function ensureStudentObligations(db, studentId) {
 
 /**
  * A student can be flagged as up to date while having no obligation rows at all
- * (for example records imported before any contribution rule or institution default
- * existed). Without this guard no contribution is ever billed, so reports show a zero
+ * (for example records imported before any fee rule or institution default
+ * existed). Without this guard no fee is ever billed, so reports show a zero
  * remaining balance. Rebuilding is safe here because there is nothing to keep.
  */
 async function obligationsNeedRebuild(db, student, cutoff) {
@@ -578,7 +578,7 @@ async function obligationsNeedRebuild(db, student, cutoff) {
   if (student.obligations_through !== cutoff) return true;
   if (periodOf(student.admission_date) > cutoff) return false;
   const existing = await db.get(
-    'SELECT 1 AS present FROM contribution_obligations WHERE student_id = $1 LIMIT 1',
+    'SELECT 1 AS present FROM fee_obligations WHERE student_id = $1 LIMIT 1',
     [student.id],
   );
   return !existing;
@@ -614,12 +614,12 @@ export async function markStudentObligationsStale(db, studentId) {
   await db.run('UPDATE students SET obligations_stale = 1 WHERE id = $1', [studentId]);
 }
 
-/** Sum of expected contributions through the given period (inclusive). */
+/** Sum of expected fees through the given period (inclusive). */
 export async function expectedThrough(db, studentId, period) {
   await ensureStudentObligations(db, studentId);
   const row = await db.get(
     `SELECT COALESCE(SUM(amount_due_paisa), 0) AS total
-     FROM contribution_obligations WHERE student_id = $1 AND period <= $2`,
+     FROM fee_obligations WHERE student_id = $1 AND period <= $2`,
     [studentId, period],
   );
   return row.total;
@@ -702,7 +702,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
   await ensureStudentObligations(db, studentId);
   const asOfPeriod = periodOf(asOfDate);
   const obligationRows = await db.all(
-    `SELECT fo.*, c.name AS class_name FROM contribution_obligations fo
+    `SELECT fo.*, c.name AS class_name FROM fee_obligations fo
      JOIN classes c ON c.id = fo.class_id
      WHERE fo.student_id = $1 AND fo.period <= $2
      ORDER BY fo.period ASC`,
@@ -778,13 +778,13 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     : null;
   const classOrDefaultTransport = previewClassId
     ? await transportResolution(
-      db,
-      { ...student, transport_enabled: 1, transport_contribution_paisa: null },
-      previewClassId,
-      currentPeriod,
-    )
+        db,
+        { ...student, transport_enabled: 1, transport_fee_paisa: null },
+        previewClassId,
+        currentPeriod,
+      )
     : null;
-  const rawDefaultTransportPaisa = Number(await getSetting(db, 'default_transport_contribution_paisa', '0')) || 0;
+  const rawDefaultTransportPaisa = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
   const defaultTransportFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
   const defaultTransportPaisa =
     rawDefaultTransportPaisa > 0 && (!defaultTransportFrom || currentPeriod >= defaultTransportFrom)
@@ -826,7 +826,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     transportConfig: {
       enabled: Boolean(student.transport_enabled) || transportAppliesToAll,
       appliesToAll: transportAppliesToAll,
-      customcontributionPaisa: student.transport_contribution_paisa ?? null,
+      customFeePaisa: student.transport_fee_paisa ?? null,
       effectiveRatePaisa: previewTransport?.applicable && !previewTransport.isExempt ? previewTransport.ratePaisa : 0,
       defaultRatePaisa:
         classOrDefaultTransport?.applicable && !classOrDefaultTransport.isExempt
@@ -841,11 +841,11 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
 }
 
 /**
- * Aggregate contribution components and collections for a scope. Used by the dashboard,
+ * Aggregate fee components and collections for a scope. Used by the dashboard,
  * session report and class-wise report so tuition/transport are reported
  * separately and consistently.
  */
-export async function contributionComponentTotals(
+export async function feeComponentTotals(
   db,
   { fromPeriod, toPeriod, fromDate, toDate, classId, studentId, sessionId } = {},
 ) {
@@ -865,7 +865,7 @@ export async function contributionComponentTotals(
   const obligations = await db.all(
     `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
             transport_paisa, other_paisa, discount_paisa
-     FROM contribution_obligations
+     FROM fee_obligations
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      ORDER BY student_id, period, id`,
     params,
@@ -954,12 +954,12 @@ export async function generateMonthlyObligations(db, { period, user, notes } = {
               COALESCE(SUM(transport_paisa), 0) AS transport,
               COALESCE(SUM(other_paisa), 0) AS other,
               COALESCE(SUM(discount_paisa), 0) AS discount
-       FROM contribution_obligations WHERE period = $1`,
+       FROM fee_obligations WHERE period = $1`,
       [period],
     );
     const sessionRow = await sessionForPeriod(tx, period);
     const result = await tx.run(
-      `INSERT INTO contribution_generation_runs
+      `INSERT INTO fee_generation_runs
         (period, session_id, students_count, obligations_count, total_paisa,
          generated_by, created_at, notes)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -980,8 +980,8 @@ export async function generateMonthlyObligations(db, { period, user, notes } = {
   if (user) {
     await writeAuditSafe(db, {
       user,
-      action: 'contributions.generate',
-      entityType: 'contribution_obligations',
+      action: 'fees.generate',
+      entityType: 'fee_obligations',
       entityId: period,
       newValues: {
         period,

@@ -7,7 +7,7 @@ const port = Number(process.env.PORT || 3001);
 const host = process.env.HOST || '0.0.0.0';
 
 const server = app.listen(port, host, () => {
-  console.log(`REC contribution Management API listening on http://localhost:${port}`);
+  console.log(`REC Fee Management API listening on http://localhost:${port}`);
 });
 
 function shutdown(signal) {

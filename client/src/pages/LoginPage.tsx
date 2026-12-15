@@ -55,14 +55,14 @@ export default function LoginPage() {
             <div>
               <p className="text-sm font-semibold tracking-tight text-slate-900">{orgName}</p>
               <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">
-                contribution Management System
+                Fee Management System
               </p>
             </div>
           </div>
 
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h2>
           <p className="mt-1.5 text-sm text-slate-500">
-            Sign in to manage student contributions and collections.
+            Sign in to manage student fees and collections.
           </p>
 
           <form onSubmit={submit} className="mt-8 space-y-4">

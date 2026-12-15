@@ -49,9 +49,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Finance',
     items: [
-      { to: '/collect', label: 'Quick contribution Collection', icon: Wallet, permission: 'payments.create' },
+      { to: '/collect', label: 'Quick Fee Collection', icon: Wallet, permission: 'payments.create' },
       { to: '/receipts', label: 'Receipts', icon: ReceiptText, permission: 'receipts.view' },
-      { to: '/contributions', label: 'contribution Structure', icon: SlidersHorizontal, permission: 'contributions.view' },
+      { to: '/fees', label: 'Fee Structure', icon: SlidersHorizontal, permission: 'fees.view' },
     ],
   },
   {
@@ -84,11 +84,11 @@ export function findNavTitle(pathname: string): string {
     item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`),
   ).sort((a, b) => b.to.length - a.to.length)[0];
   if (match) return match.label;
-  if (pathname === '/quick-collect') return 'Quick contribution Collection';
+  if (pathname === '/quick-collect') return 'Quick Fee Collection';
   if (pathname.startsWith('/students/')) return 'Student Profile';
   if (pathname.startsWith('/classes/')) return 'Class Detail';
   if (pathname.startsWith('/receipts')) return 'Receipts';
-  return 'REC contribution Management';
+  return 'REC Fee Management';
 }
 
 // Kept for potential report-menu groupings in future pages.

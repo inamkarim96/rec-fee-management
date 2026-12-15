@@ -97,7 +97,7 @@ export default function ClassesPage() {
       <PageHeader
         eyebrow="Classes"
         title="Classes"
-        subtitle={`Class-wise contribution performance for ${monthLabel(data.month)}.`}
+        subtitle={`Class-wise fee performance for ${monthLabel(data.month)}.`}
         actions={
           has('classes.manage') ? (
             <Button
@@ -125,7 +125,7 @@ export default function ClassesPage() {
           <EmptyState
             icon={GraduationCap}
             title="No classes yet"
-            description="Create your first class to start adding students and contribution structures."
+            description="Create your first class to start adding students and fee structures."
             action={
               has('classes.manage') ? (
                 <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setFormOpen(true)}>
@@ -262,7 +262,7 @@ export default function ClassesPage() {
         description={
           <>
             Deactivate <strong>{deactivating?.name}</strong>? It will no longer be available for new
-            students, contribution structures or promotions. Student history, payments and reports are preserved.
+            students, fee structures or promotions. Student history, payments and reports are preserved.
           </>
         }
         confirmLabel="Deactivate class"
@@ -337,7 +337,7 @@ function ClassFormModal({
       open={open}
       onClose={onClose}
       title={klass ? 'Edit class' : 'Add class'}
-      description={klass ? `Update ${klass.name}.` : 'Create a new class for students and contribution structures.'}
+      description={klass ? `Update ${klass.name}.` : 'Create a new class for students and fee structures.'}
       size="sm"
       footer={
         <>

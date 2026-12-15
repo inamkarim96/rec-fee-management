@@ -82,7 +82,7 @@ export default function StudentsPage() {
       <PageHeader
         eyebrow="Students"
         title="Students"
-        subtitle="Search, manage and review every student's contribution position."
+        subtitle="Search, manage and review every student's fee position."
         actions={
           has('students.manage') ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -197,7 +197,7 @@ export default function StudentsPage() {
             description={
               search || classId || status !== 'all'
                 ? 'Try adjusting your filters or search term.'
-                : 'Add your first student to start collecting contributions.'
+                : 'Add your first student to start collecting fees.'
             }
             action={
               has('students.manage') && !search && !classId && !sessionId && status === 'all' ? (
@@ -241,7 +241,7 @@ export default function StudentsPage() {
                             {student.registrationNo} · s/o {student.fatherName}
                           </p>
                         </div>
-                        <StatusBadge status={student.contributionStatus ?? 'NO_DUES'} />
+                        <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1">
@@ -290,7 +290,7 @@ export default function StudentsPage() {
                   <tr>
                     <th className="th">Student</th>
                     <th className="th">Class</th>
-                    <th className="th hidden lg:table-cell">contribution method</th>
+                    <th className="th hidden lg:table-cell">Fee method</th>
                     <th className="th text-right">Expected</th>
                     <th className="th text-right">Paid</th>
                     <th className="th text-right">Outstanding</th>
@@ -330,17 +330,17 @@ export default function StudentsPage() {
                       </td>
                       <td className="td hidden lg:table-cell">
                         <div className="flex flex-col">
-                          <Badge tone={student.contributionMethod === 'class_day' ? 'violet' : 'slate'}>
-                            {student.contributionMethod === 'class_day' ? 'Per class day' : 'Monthly'}
+                          <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
+                            {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
                           </Badge>
                           <span className="mt-1 text-[11px] text-slate-400">
-                            {student.contributionMethod === 'class_day'
+                            {student.feeMethod === 'class_day'
                               ? student.classDayRatePaisa != null
                                 ? `${formatMoney(student.classDayRatePaisa)} / day`
                                 : 'Class rate'
-                              : student.monthlycontributionPaisa != null
-                                ? `${formatMoney(student.monthlycontributionPaisa)} / month`
-                                : 'Class contribution'}
+                              : student.monthlyFeePaisa != null
+                                ? `${formatMoney(student.monthlyFeePaisa)} / month`
+                                : 'Class fee'}
                           </span>
                         </div>
                       </td>
@@ -368,7 +368,7 @@ export default function StudentsPage() {
                       </td>
                       <td className="td">
                         <div className="flex flex-col items-start gap-1">
-                          <StatusBadge status={student.contributionStatus ?? 'NO_DUES'} />
+                          <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
                           {student.status !== 'active' ? (
                             <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
                               {statusLabel(student.status)}
@@ -413,7 +413,7 @@ export default function StudentsPage() {
       </div>
 
       <p className="mt-3 text-xs text-slate-400">
-        Showing contribution position as of today. Outstanding is calculated from all contribution obligations.
+        Showing fee position as of today. Outstanding is calculated from all fee obligations.
         {data ? ` Last updated ${formatDate(bootstrap?.today ?? '')}.` : ''}
       </p>
 
@@ -574,7 +574,7 @@ function ImportStudentsModal({
 
   const downloadTemplate = () => {
     const rows = [
-      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly contribution', 'Transport contribution', 'Transport Enabled', 'Status'],
+      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly Fee', 'Transport Fee', 'Transport Enabled', 'Status'],
       ['REC-2027-001', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', '500', '200', 'yes', 'active'],
     ];
     const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\r\n');

@@ -6,7 +6,7 @@ import {
   classAtDate,
   ensureAllObligations,
   markAllObligationsStale,
-} from '../src/services/contributions.js';
+} from '../src/services/fees.js';
 import { correctPayment, createPayment, reversePayment } from '../src/services/payments.js';
 import {
   addMonths,
@@ -20,7 +20,7 @@ import {
 /**
  * Test-only fixture seeder for server/test/scenarios.test.js (PostgreSQL).
  * Initializes configuration via db/src/seed.js --reset, then populates deterministic
- * demo students, enrollments, contribution overrides, class days and payments.
+ * demo students, enrollments, fee overrides, class days and payments.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '..');
@@ -66,16 +66,16 @@ const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, id');
 const classByName = Object.fromEntries(classes.map((c) => [c.name, c]));
 const session = await db.get('SELECT * FROM academic_sessions WHERE is_current = 1');
 
-const monthlycontributions = [2500, 2800, 3100, 3400, 3700, 4000, 4300, 4600, 0, 0];
+const monthlyFees = [2500, 2800, 3100, 3400, 3700, 4000, 4300, 4600, 0, 0];
 
-// Base class contribution structures.
+// Base class fee structures.
 const structureStart = addMonths(currentPeriod, -6);
 for (let index = 0; index < classes.length; index += 1) {
   const klass = classes[index];
   const classDay = index >= 8;
-  const amount = classDay ? (index === 8 ? 500 : 550) * 100 : monthlycontributions[index] * 100;
+  const amount = classDay ? (index === 8 ? 500 : 550) * 100 : monthlyFees[index] * 100;
   await db.run(
-    `INSERT INTO contribution_structures
+    `INSERT INTO fee_structures
       (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
        effective_from, effective_to, note, created_by, created_at, updated_at)
      VALUES ('class', $1, NULL, 'tuition', $2, $3, 0, 0, $4, NULL, $5, $6, $7, $8)`,
@@ -84,7 +84,7 @@ for (let index = 0; index < classes.length; index += 1) {
       classDay ? 'class_day' : 'monthly',
       amount,
       structureStart,
-      classDay ? 'Per-class-day contribution' : 'Class tuition contribution',
+      classDay ? 'Per-class-day fee' : 'Class tuition fee',
       admin.id,
       ts,
       ts,
@@ -120,12 +120,12 @@ for (const klass of [classByName['Class 9'], classByName['Class 10']]) {
   }
 }
 
-// Future contribution revision for Class 1 from next month.
+// Future fee revision for Class 1 from next month.
 await db.run(
-  `INSERT INTO contribution_structures
+  `INSERT INTO fee_structures
     (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
      effective_from, effective_to, note, created_by, created_at, updated_at)
-   VALUES ('class', $1, NULL, 'tuition', 'monthly', $2, 0, 0, $3, NULL, 'Annual contribution revision', $4, $5, $6)`,
+   VALUES ('class', $1, NULL, 'tuition', 'monthly', $2, 0, 0, $3, NULL, 'Annual fee revision', $4, $5, $6)`,
   [classByName['Class 1'].id, 2750 * 100, addMonths(currentPeriod, 1), admin.id, ts, ts],
 );
 
@@ -164,11 +164,11 @@ for (let classIndex = 0; classIndex < classes.length; classIndex += 1) {
     if (admissionDate > today) admissionDate = `${admissionYear}-01-15`;
     const reg = `REC-${admissionYear}-${String(seq).padStart(4, '0')}`;
     const usesTransport = n % 5 === 0;
-    const transportcontribution = usesTransport ? 1500 * 100 : null;
+    const transportFee = usesTransport ? 1500 * 100 : null;
     const result = await db.run(
       `INSERT INTO students
-        (registration_no, name, father_name, contact, admission_date, class_id, contribution_method,
-         monthly_contribution_paisa, class_day_rate_paisa, transport_contribution_paisa, transport_enabled,
+        (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
+         monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
          status, status_date, notes, obligations_stale, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', NULL, $12, 1, $13, $14)
        RETURNING id`,
@@ -182,7 +182,7 @@ for (let classIndex = 0; classIndex < classes.length; classIndex += 1) {
         classIndex >= 8 ? 'class_day' : 'monthly',
         null,
         null,
-        transportcontribution,
+        transportFee,
         usesTransport ? 1 : 0,
         n === 0 ? 'Sibling discount inquiry' : null,
         ts,
@@ -266,10 +266,10 @@ for (const [index, ratio] of [
   [37, 0.6],
 ]) {
   const student = students[index];
-  const base = monthlycontributions[student.classIndex] * 100;
+  const base = monthlyFees[student.classIndex] * 100;
   if (base <= 0) continue;
   await db.run(
-    `INSERT INTO contribution_structures
+    `INSERT INTO fee_structures
       (scope, class_id, student_id, category, method, amount_paisa, discount_paisa, is_exempt,
        effective_from, effective_to, note, created_by, created_at, updated_at)
      VALUES ('student', NULL, $1, 'tuition', 'monthly', $2, 0, 0, $3, NULL, $4, $5, $6, $7)`,
@@ -318,7 +318,7 @@ for (const period of months) {
   for (const student of students) {
     if (student.status === 'inactive' && period >= leaveDate.slice(0, 7)) continue;
     const obligation = await db.get(
-      'SELECT * FROM contribution_obligations WHERE student_id = $1 AND period = $2',
+      'SELECT * FROM fee_obligations WHERE student_id = $1 AND period = $2',
       [student.id, period],
     );
     if (!obligation) continue;

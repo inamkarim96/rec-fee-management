@@ -154,7 +154,7 @@ export default function ReceiptDetailPage() {
                   <h1 className="text-lg font-semibold tracking-tight text-slate-900">
                     {snapshot.organizationName}
                   </h1>
-                  <p className="text-xs text-slate-500">contribution Payment Receipt</p>
+                  <p className="text-xs text-slate-500">Fee Payment Receipt</p>
                 </div>
               </div>
               <div className="text-left sm:text-right">

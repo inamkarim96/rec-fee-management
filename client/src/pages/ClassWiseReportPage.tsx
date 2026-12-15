@@ -60,7 +60,7 @@ export default function ClassWiseReportPage() {
       <PageHeader
         eyebrow="Reports"
         title="Class-wise report"
-        subtitle="Compare contribution performance across classes for any date range, with full student detail."
+        subtitle="Compare fee performance across classes for any date range, with full student detail."
         actions={
           <ExportButtons
             path="/reports/class-wise"
@@ -235,169 +235,169 @@ export default function ClassWiseReportPage() {
                           </p>
                         ) : (
                           <>
-                            <div className="divide-y divide-slate-100 md:hidden">
+                          <div className="divide-y divide-slate-100 md:hidden">
+                            {klass.detail.map((student) => (
+                              <div key={student.studentId} className="px-4 py-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-slate-900">{student.studentName}</p>
+                                    <p className="text-[11px] text-slate-400">
+                                      {student.registrationNo} · s/o {student.fatherName}
+                                    </p>
+                                  </div>
+                                  <StatusBadge status={student.status} />
+                                </div>
+                                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                                  <div>
+                                    <p className="text-slate-400">Billed (all time)</p>
+                                    <p className="font-medium text-slate-700">
+                                      <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-400">Paid (all time)</p>
+                                    <p className="font-medium text-slate-900">
+                                      <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-400">Remaining</p>
+                                    <p className="font-medium">
+                                      <Money
+                                        value={student.outstandingPaisa}
+                                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                                      />
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-400">Paid in range</p>
+                                    <p className="font-medium text-slate-900">
+                                      <Money value={student.paidPaisa} />
+                                    </p>
+                                  </div>
+                                </div>
+                                {student.payments?.length ? (
+                                  <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/60">
+                                    <p className="border-b border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                      Payment rows ({student.payments.length})
+                                    </p>
+                                    <div className="divide-y divide-slate-200">
+                                      {student.payments.map((payment) => (
+                                        <div key={payment.id} className="flex items-start justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                          <div className="min-w-0">
+                                            <p className="font-medium text-slate-700">
+                                              {formatDate(payment.paymentDate)} · {payment.methodLabel}
+                                            </p>
+                                            <p className="truncate text-slate-400">
+                                              {payment.receiptNo ?? 'No receipt'} · {payment.transactionNo}
+                                              {payment.remarks ? ` · ${payment.remarks}` : ''}
+                                            </p>
+                                          </div>
+                                          <Money value={payment.amountPaisa} className="shrink-0 font-semibold text-slate-900" />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="mt-2 text-[11px] text-slate-400">No payments in this range.</p>
+                                )}
+                                <Link
+                                  to={`/students/${student.studentId}`}
+                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                                >
+                                  View student <ChevronRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="table-wrap hidden md:block">
+                            <table className="w-full">
+                              <thead className="bg-slate-50/80">
+                                <tr>
+                                  <th className="th">Student</th>
+                                  <th className="th text-right">Billed (all time)</th>
+                                  <th className="th text-right">Paid (all time)</th>
+                                  <th className="th text-right">Remaining</th>
+                                  <th className="th text-right">Paid in range</th>
+                                  <th className="th">Status</th>
+                                  <th className="th" />
+                                </tr>
+                              </thead>
                               {klass.detail.map((student) => (
-                                <div key={student.studentId} className="px-4 py-3">
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
+                                <tbody key={student.studentId} className="border-t border-slate-100">
+                                  <tr className="tr">
+                                    <td className="td">
                                       <p className="font-medium text-slate-900">{student.studentName}</p>
                                       <p className="text-[11px] text-slate-400">
                                         {student.registrationNo} · s/o {student.fatherName}
                                       </p>
-                                    </div>
-                                    <StatusBadge status={student.status} />
-                                  </div>
-                                  <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-                                    <div>
-                                      <p className="text-slate-400">Billed (all time)</p>
-                                      <p className="font-medium text-slate-700">
-                                        <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-slate-400">Paid (all time)</p>
-                                      <p className="font-medium text-slate-900">
-                                        <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-slate-400">Remaining</p>
-                                      <p className="font-medium">
-                                        <Money
-                                          value={student.outstandingPaisa}
-                                          tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
-                                        />
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-slate-400">Paid in range</p>
-                                      <p className="font-medium text-slate-900">
-                                        <Money value={student.paidPaisa} />
-                                      </p>
-                                    </div>
-                                  </div>
-                                  {student.payments?.length ? (
-                                    <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/60">
-                                      <p className="border-b border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                                        Payment rows ({student.payments.length})
-                                      </p>
-                                      <div className="divide-y divide-slate-200">
-                                        {student.payments.map((payment) => (
-                                          <div key={payment.id} className="flex items-start justify-between gap-2 px-2.5 py-1.5 text-[11px]">
-                                            <div className="min-w-0">
-                                              <p className="font-medium text-slate-700">
-                                                {formatDate(payment.paymentDate)} · {payment.methodLabel}
-                                              </p>
-                                              <p className="truncate text-slate-400">
-                                                {payment.receiptNo ?? 'No receipt'} · {payment.transactionNo}
-                                                {payment.remarks ? ` · ${payment.remarks}` : ''}
-                                              </p>
-                                            </div>
-                                            <Money value={payment.amountPaisa} className="shrink-0 font-semibold text-slate-900" />
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <p className="mt-2 text-[11px] text-slate-400">No payments in this range.</p>
-                                  )}
-                                  <Link
-                                    to={`/students/${student.studentId}`}
-                                    className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-                                  >
-                                    View student <ChevronRight className="h-3.5 w-3.5" />
-                                  </Link>
-                                </div>
-                              ))}
-                            </div>
-                            <div className="table-wrap hidden md:block">
-                              <table className="w-full">
-                                <thead className="bg-slate-50/80">
-                                  <tr>
-                                    <th className="th">Student</th>
-                                    <th className="th text-right">Billed (all time)</th>
-                                    <th className="th text-right">Paid (all time)</th>
-                                    <th className="th text-right">Remaining</th>
-                                    <th className="th text-right">Paid in range</th>
-                                    <th className="th">Status</th>
-                                    <th className="th" />
+                                    </td>
+                                    <td className="td text-right">
+                                      <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
+                                    </td>
+                                    <td className="td text-right font-medium">
+                                      <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
+                                    </td>
+                                    <td className="td text-right">
+                                      <Money
+                                        value={student.outstandingPaisa}
+                                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                                      />
+                                    </td>
+                                    <td className="td text-right">
+                                      <Money value={student.paidPaisa} />
+                                    </td>
+                                    <td className="td">
+                                      <StatusBadge status={student.status} />
+                                    </td>
+                                    <td className="td text-right">
+                                      <Link to={`/students/${student.studentId}`} className="link text-xs">
+                                        View
+                                      </Link>
+                                    </td>
                                   </tr>
-                                </thead>
-                                {klass.detail.map((student) => (
-                                  <tbody key={student.studentId} className="border-t border-slate-100">
-                                    <tr className="tr">
-                                      <td className="td">
-                                        <p className="font-medium text-slate-900">{student.studentName}</p>
-                                        <p className="text-[11px] text-slate-400">
-                                          {student.registrationNo} · s/o {student.fatherName}
-                                        </p>
-                                      </td>
-                                      <td className="td text-right">
-                                        <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
-                                      </td>
-                                      <td className="td text-right font-medium">
-                                        <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
-                                      </td>
-                                      <td className="td text-right">
-                                        <Money
-                                          value={student.outstandingPaisa}
-                                          tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
-                                        />
-                                      </td>
-                                      <td className="td text-right">
-                                        <Money value={student.paidPaisa} />
-                                      </td>
-                                      <td className="td">
-                                        <StatusBadge status={student.status} />
-                                      </td>
-                                      <td className="td text-right">
-                                        <Link to={`/students/${student.studentId}`} className="link text-xs">
-                                          View
-                                        </Link>
+                                  {student.payments?.length ? (
+                                    <tr className="bg-slate-50/60">
+                                      <td colSpan={7} className="px-4 pb-3 pt-1">
+                                        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                                          <table className="w-full text-xs">
+                                            <thead>
+                                              <tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Date</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Receipt No.</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Transaction No.</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Method</th>
+                                                <th className="px-2.5 py-1.5 text-right font-medium">Amount</th>
+                                                <th className="px-2.5 py-1.5 text-left font-medium">Remarks</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                              {student.payments.map((payment) => (
+                                                <tr key={payment.id}>
+                                                  <td className="px-2.5 py-1.5 text-slate-600">{formatDate(payment.paymentDate)}</td>
+                                                  <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                                                    {payment.receiptNo ?? '—'}
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-500">
+                                                    {payment.transactionNo}
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 text-slate-600">{payment.methodLabel}</td>
+                                                  <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">
+                                                    <Money value={payment.amountPaisa} />
+                                                  </td>
+                                                  <td className="px-2.5 py-1.5 text-slate-500">{payment.remarks ?? '—'}</td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
                                       </td>
                                     </tr>
-                                    {student.payments?.length ? (
-                                      <tr className="bg-slate-50/60">
-                                        <td colSpan={7} className="px-4 pb-3 pt-1">
-                                          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                                            <table className="w-full text-xs">
-                                              <thead>
-                                                <tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-400">
-                                                  <th className="px-2.5 py-1.5 text-left font-medium">Date</th>
-                                                  <th className="px-2.5 py-1.5 text-left font-medium">Receipt No.</th>
-                                                  <th className="px-2.5 py-1.5 text-left font-medium">Transaction No.</th>
-                                                  <th className="px-2.5 py-1.5 text-left font-medium">Method</th>
-                                                  <th className="px-2.5 py-1.5 text-right font-medium">Amount</th>
-                                                  <th className="px-2.5 py-1.5 text-left font-medium">Remarks</th>
-                                                </tr>
-                                              </thead>
-                                              <tbody className="divide-y divide-slate-100">
-                                                {student.payments.map((payment) => (
-                                                  <tr key={payment.id}>
-                                                    <td className="px-2.5 py-1.5 text-slate-600">{formatDate(payment.paymentDate)}</td>
-                                                    <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
-                                                      {payment.receiptNo ?? '—'}
-                                                    </td>
-                                                    <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-500">
-                                                      {payment.transactionNo}
-                                                    </td>
-                                                    <td className="px-2.5 py-1.5 text-slate-600">{payment.methodLabel}</td>
-                                                    <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">
-                                                      <Money value={payment.amountPaisa} />
-                                                    </td>
-                                                    <td className="px-2.5 py-1.5 text-slate-500">{payment.remarks ?? '—'}</td>
-                                                  </tr>
-                                                ))}
-                                              </tbody>
-                                            </table>
-                                          </div>
-                                        </td>
-                                      </tr>
-                                    ) : null}
-                                  </tbody>
-                                ))}
-                              </table>
-                            </div>
+                                  ) : null}
+                                </tbody>
+                              ))}
+                            </table>
+                          </div>
                           </>
                         )}
                       </div>
@@ -439,8 +439,9 @@ export default function ClassWiseReportPage() {
                           <td className="td text-right">{formatMoney(student.lifetimeExpectedPaisa ?? 0)}</td>
                           <td className="td text-right">{formatMoney(student.lifetimePaidPaisa ?? 0)}</td>
                           <td
-                            className={`td text-right font-medium ${student.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
-                              }`}
+                            className={`td text-right font-medium ${
+                              student.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+                            }`}
                           >
                             {formatMoney(student.outstandingPaisa)}
                           </td>
@@ -474,20 +475,22 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('day')}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${groupBy === 'day'
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                      groupBy === 'day'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
-                      }`}
+                    }`}
                   >
                     Day-wise
                   </button>
                   <button
                     type="button"
                     onClick={() => setGroupBy('month')}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${groupBy === 'month'
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                      groupBy === 'month'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
-                      }`}
+                    }`}
                   >
                     Month-wise
                   </button>

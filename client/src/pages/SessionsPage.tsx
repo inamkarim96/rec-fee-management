@@ -144,7 +144,7 @@ export default function SessionsPage() {
           ) : (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               No academic session is currently active. Create a session and activate it to start tracking
-              enrolments and contribution obligations.
+              enrolments and fee obligations.
             </div>
           )}
 
@@ -178,7 +178,7 @@ export default function SessionsPage() {
               <EmptyState
                 icon={CalendarRange}
                 title="No academic sessions yet"
-                description="Create your first session to organise students, promotions and contribution history by academic year."
+                description="Create your first session to organise students, promotions and fee history by academic year."
                 action={
                   canManage ? (
                     <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
@@ -276,89 +276,89 @@ export default function SessionsPage() {
                 </div>
                 <div className="table-wrap hidden md:block">
                   <table className="w-full">
-                    <thead className="thead">
-                      <tr>
-                        <th className="th">Session</th>
-                        <th className="th">Period</th>
-                        <th className="th text-right">Students</th>
-                        <th className="th text-right">Expected</th>
-                        <th className="th text-right">Collected</th>
-                        <th className="th text-right">Outstanding</th>
-                        <th className="th">Status</th>
-                        <th className="th text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row) => (
-                        <tr key={row.id} className="tr">
-                          <td className="td">
-                            <Link to={`/sessions/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
-                              {row.name}
+                  <thead className="thead">
+                    <tr>
+                      <th className="th">Session</th>
+                      <th className="th">Period</th>
+                      <th className="th text-right">Students</th>
+                      <th className="th text-right">Expected</th>
+                      <th className="th text-right">Collected</th>
+                      <th className="th text-right">Outstanding</th>
+                      <th className="th">Status</th>
+                      <th className="th text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.id} className="tr">
+                        <td className="td">
+                          <Link to={`/sessions/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
+                            {row.name}
+                          </Link>
+                          {row.isCurrent ? <Badge tone="indigo" className="ml-2">Current</Badge> : null}
+                          {row.notes ? <p className="text-[11px] text-slate-400">{row.notes}</p> : null}
+                        </td>
+                        <td className="td text-sm text-slate-600">
+                          {formatDate(row.startDate)} → {formatDate(row.endDate)}
+                        </td>
+                        <td className="td text-right">
+                          {row.enrolledStudents ?? 0}
+                          <span className="ml-1 text-[11px] text-slate-400">
+                            ({row.activeStudents ?? 0} active)
+                          </span>
+                        </td>
+                        <td className="td text-right"><Money value={row.expectedPaisa ?? 0} muted /></td>
+                        <td className="td text-right font-medium"><Money value={row.collectedPaisa ?? 0} /></td>
+                        <td className="td text-right">
+                          {(row.outstandingPaisa ?? 0) > 0 ? (
+                            <span className="text-rose-600"><Money value={row.outstandingPaisa ?? 0} tone="negative" /></span>
+                          ) : (
+                            <span className="text-emerald-600">Clear</span>
+                          )}
+                        </td>
+                        <td className="td"><StatusBadge status={row.status} /></td>
+                        <td className="td text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Link to={`/sessions/${row.id}`}>
+                              <Button size="sm" variant="ghost" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+                                View
+                              </Button>
                             </Link>
-                            {row.isCurrent ? <Badge tone="indigo" className="ml-2">Current</Badge> : null}
-                            {row.notes ? <p className="text-[11px] text-slate-400">{row.notes}</p> : null}
-                          </td>
-                          <td className="td text-sm text-slate-600">
-                            {formatDate(row.startDate)} → {formatDate(row.endDate)}
-                          </td>
-                          <td className="td text-right">
-                            {row.enrolledStudents ?? 0}
-                            <span className="ml-1 text-[11px] text-slate-400">
-                              ({row.activeStudents ?? 0} active)
-                            </span>
-                          </td>
-                          <td className="td text-right"><Money value={row.expectedPaisa ?? 0} muted /></td>
-                          <td className="td text-right font-medium"><Money value={row.collectedPaisa ?? 0} /></td>
-                          <td className="td text-right">
-                            {(row.outstandingPaisa ?? 0) > 0 ? (
-                              <span className="text-rose-600"><Money value={row.outstandingPaisa ?? 0} tone="negative" /></span>
-                            ) : (
-                              <span className="text-emerald-600">Clear</span>
-                            )}
-                          </td>
-                          <td className="td"><StatusBadge status={row.status} /></td>
-                          <td className="td text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Link to={`/sessions/${row.id}`}>
-                                <Button size="sm" variant="ghost" icon={<ArrowRight className="h-3.5 w-3.5" />}>
-                                  View
-                                </Button>
-                              </Link>
-                              {canManage && row.status !== 'closed' ? (
-                                <>
-                                  {!row.isCurrent ? (
-                                    <IconButton
-                                      label="Activate session"
-                                      icon={CheckCircle2}
-                                      variant="secondary"
-                                      onClick={() => setActivating(row)}
-                                    />
-                                  ) : null}
+                            {canManage && row.status !== 'closed' ? (
+                              <>
+                                {!row.isCurrent ? (
                                   <IconButton
-                                    label="Edit session"
-                                    icon={Pencil}
+                                    label="Activate session"
+                                    icon={CheckCircle2}
                                     variant="secondary"
-                                    onClick={() => {
-                                      setEditing(row);
-                                      setFormOpen(true);
-                                    }}
+                                    onClick={() => setActivating(row)}
                                   />
-                                  <IconButton
-                                    label="Close session"
-                                    icon={Lock}
-                                    variant="danger"
-                                    onClick={() => {
-                                      setClosing(row);
-                                      setCloseReason('');
-                                    }}
-                                  />
-                                </>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
+                                ) : null}
+                                <IconButton
+                                  label="Edit session"
+                                  icon={Pencil}
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setEditing(row);
+                                    setFormOpen(true);
+                                  }}
+                                />
+                                <IconButton
+                                  label="Close session"
+                                  icon={Lock}
+                                  variant="danger"
+                                  onClick={() => {
+                                    setClosing(row);
+                                    setCloseReason('');
+                                  }}
+                                />
+                              </>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                   </table>
                 </div>
               </>
@@ -366,7 +366,7 @@ export default function SessionsPage() {
           </Panel>
 
           <p className="text-xs text-slate-400">
-            Closing a session archives it. Students, classes, contribution obligations and payments from that
+            Closing a session archives it. Students, classes, fee obligations and payments from that
             session are never deleted.
           </p>
         </div>
@@ -499,7 +499,7 @@ function SessionFormModal({
       open={open}
       onClose={onClose}
       title={session ? 'Edit academic session' : 'New academic session'}
-      description="Sessions group students, promotions and contributions into yearly academic periods."
+      description="Sessions group students, promotions and fees into yearly academic periods."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
