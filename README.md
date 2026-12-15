@@ -66,7 +66,7 @@ Use two Vercel projects so the backend domain serves the API and the client doma
 | Project | Root Directory | Purpose |
 | --- | --- | --- |
 | API project (`rec-fee-management`) | `.` (repository root) | PostgreSQL-backed Express API; `/` returns API status JSON |
-| Client project (`rec-fee-management-8hzb`) | `client` | Vite frontend; `/api/*` is forwarded to the API project |
+| Client project (`rec-transport-management`) | `client` | Vite frontend at [rec-transport-management.vercel.app](https://rec-transport-management.vercel.app); `/api/*` is forwarded to the API project |
 
 The root project builds only the API deployment status page in `public/`; it does not build or serve the client. The client deployment uses its `client/vercel.json` rewrite. PostgreSQL/Neon stores persistent application data.
 
@@ -77,7 +77,7 @@ Add these private environment variables to the API project only:
 | `DATABASE_URL` | PostgreSQL/Neon connection string |
 | `ADMIN_USERNAME` | Initial administrator username |
 | `ADMIN_PASSWORD` | Initial administrator password (12 or more characters) |
-| `APP_ORIGIN` | `https://rec-fee-management-8hzb.vercel.app` |
+| `APP_ORIGIN` | `https://rec-transport-management.vercel.app` |
 | `NODE_ENV` | `production` |
 | `COOKIE_SECURE` | `true` |
 | `COOKIE_SAME_SITE` | `lax` for same-origin API calls |

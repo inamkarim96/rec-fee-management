@@ -5,11 +5,12 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig(({ mode }) => {
   // Read VITE_API_TARGET from the shell or from client/.env* so the dev proxy
   // can point at a backend running somewhere other than localhost:3001.
-  const env = loadEnv(mode, process.cwd(), '');
-  const apiTarget = env.VITE_API_TARGET || process.env.VITE_API_TARGET || 'http://localhost:3001';
+  const env = loadEnv(mode, '.', 'VITE_');
+  const apiTarget = env.VITE_API_TARGET || 'http://localhost:3001';
 
   return {
     plugins: [react(), tailwindcss()],
+    envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID'],
     server: {
       port: 5173,
       proxy: {

@@ -20,6 +20,7 @@ import {
   buildMonthlyReport,
   buildStudentStatement,
 } from '../services/reports.js';
+import { getPaymentMethods } from '../services/paymentMethods.js';
 import { buildReportDocument } from '../export/document.js';
 import { renderReportPdf } from '../export/pdf.js';
 import { renderReportExcel, renderReportCsv } from '../export/excel.js';
@@ -98,8 +99,9 @@ router.get(
       throw new HttpError(422, 'INVALID_DATE', 'Enter a valid report date.');
     }
     const classId = req.query.classId ? Number(req.query.classId) : undefined;
-    const method = req.query.method ? String(req.query.method) : undefined;
-    if (method && !['cash', 'bank', 'online', 'other'].includes(method)) {
+    const method = req.query.method ? String(req.query.method).trim().toLowerCase() : undefined;
+    const configuredMethods = await getPaymentMethods(db);
+    if (method && !configuredMethods.some((m) => m.value === method)) {
       throw new HttpError(422, 'INVALID_METHOD', 'Invalid payment method filter.');
     }
     const report = await buildDailyReport(db, {

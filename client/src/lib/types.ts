@@ -2,6 +2,10 @@ export interface User {
   id: number;
   username: string;
   fullName: string;
+  email?: string | null;
+  authProvider?: 'local' | 'google' | 'both' | string;
+  superAdminApproved?: boolean;
+  isSuperAdmin?: boolean;
   roleId: number;
   role: string;
   roleLabel: string;
@@ -57,10 +61,47 @@ export interface AcademicSession {
   promotedIn?: number;
 }
 
+export interface VanInfo {
+  id: number;
+  code: string;
+  name: string;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  monthlyFeePaisa: number;
+  capacity?: number | null;
+  active: boolean;
+  sortOrder: number;
+  studentCount?: number;
+}
+
+export interface VanCard {
+  vanId: number | null;
+  code: string;
+  name: string;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  monthlyFeePaisa: number;
+  capacity?: number | null;
+  active: boolean;
+  studentCount: number;
+  monthExpectedPaisa: number;
+  monthCollectedPaisa: number;
+  monthOutstandingPaisa: number;
+}
+
+export interface PaymentMethodConfig {
+  value: string;
+  label: string;
+  active: boolean;
+}
+
 export interface Bootstrap {
   orgName: string;
   currency: string;
   paymentMethods: { value: string; label: string }[];
+  allPaymentMethods?: PaymentMethodConfig[];
+  defaultPaymentMethod?: string;
+  vans?: VanInfo[];
   permissions: PermissionInfo[];
   classes: ClassInfo[];
   sessions: AcademicSession[];
@@ -121,6 +162,10 @@ export interface Financials {
   transportConfig?: {
     enabled: boolean;
     appliesToAll?: boolean;
+    vanId?: number | null;
+    vanCode?: string | null;
+    vanName?: string | null;
+    vanRatePaisa?: number | null;
     customFeePaisa: number | null;
     effectiveRatePaisa: number;
     defaultRatePaisa: number;
@@ -147,6 +192,9 @@ export interface Student {
   classDayRatePaisa?: number | null;
   transportFeePaisa?: number | null;
   transportEnabled?: boolean;
+  vanId?: number | null;
+  vanCode?: string | null;
+  vanName?: string | null;
   status: 'active' | 'inactive' | 'transferred' | 'graduated' | 'withdrawn';
   statusDate?: string | null;
   notes?: string | null;
@@ -368,6 +416,7 @@ export interface DashboardData {
   last14Days: { date: string; totalPaisa: number; transactions: number }[];
   monthDaily: { date: string; totalPaisa: number; transactions: number }[];
   classCards: DashboardClassCard[];
+  vanCards?: VanCard[];
   recentPayments: {
     id: number;
     transactionNo: string;
@@ -398,6 +447,9 @@ export interface FinancialsResponse {
     classDayRatePaisa: number | null;
     transportFeePaisa?: number | null;
     transportEnabled?: boolean;
+    vanId?: number | null;
+    vanCode?: string | null;
+    vanName?: string | null;
     status: string;
     statusDate: string | null;
   };

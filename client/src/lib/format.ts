@@ -257,12 +257,29 @@ export function statusTone(status: string | null | undefined): string {
   }
 }
 
+let dynamicPaymentMethodLabels: Record<string, string> = {
+  cash: 'Cash',
+  bank: 'Bank Transfer',
+  easypaisa: 'EasyPaisa',
+  online: 'Online',
+  other: 'Other',
+};
+
+export function setPaymentMethodLabels(
+  methods: { value: string; label: string }[] | undefined | null,
+): void {
+  if (!methods || methods.length === 0) return;
+  const next: Record<string, string> = { ...dynamicPaymentMethodLabels };
+  for (const item of methods) {
+    if (item?.value && item?.label) {
+      next[item.value] = item.label;
+    }
+  }
+  dynamicPaymentMethodLabels = next;
+}
+
 export function paymentMethodLabel(method: string | null | undefined): string {
-  return (
-    { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' }[method ?? ''] ??
-    method ??
-    '—'
-  );
+  return dynamicPaymentMethodLabels[method ?? ''] ?? method ?? '—';
 }
 
 export function percent(value: number, digits = 1): string {

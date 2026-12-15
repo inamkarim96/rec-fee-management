@@ -31,7 +31,7 @@ const paymentSchema = z.object({
   classId: z.coerce.number().int().positive('Class is required.'),
   paymentDate: dateField,
   amount: z.union([z.string(), z.number()]),
-  method: z.enum(['cash', 'bank', 'online', 'other']).optional().default('cash'),
+  method: z.string().trim().min(1).max(30).optional(),
   reference: z.string().trim().max(120).optional().nullable(),
   remarks: z.string().trim().max(500).optional().nullable(),
   idempotencyKey: z.string().trim().min(8).max(120),

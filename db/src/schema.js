@@ -317,6 +317,60 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_generation_period ON fee_generation_runs(period);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      CREATE TABLE IF NOT EXISTS transport_vans (
+        id SERIAL PRIMARY KEY,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        driver_name TEXT,
+        driver_phone TEXT,
+        monthly_fee_paisa INTEGER NOT NULL DEFAULT 0,
+        capacity INTEGER,
+        active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_transport_vans_code_lower
+        ON transport_vans (LOWER(code));
+      CREATE INDEX IF NOT EXISTS idx_transport_vans_active
+        ON transport_vans (active, sort_order);
+
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS van_id INTEGER REFERENCES transport_vans(id);
+      CREATE INDEX IF NOT EXISTS idx_students_van ON students(van_id);
+
+      INSERT INTO transport_vans (code, name, monthly_fee_paisa, active, sort_order, created_at, updated_at)
+      SELECT v.code, v.name, 0, 1, v.sort_order, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+             to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      FROM (
+        VALUES
+          ('VAN-01', 'Van 1', 1),
+          ('VAN-02', 'Van 2', 2),
+          ('VAN-03', 'Van 3', 3),
+          ('VAN-04', 'Van 4', 4),
+          ('VAN-05', 'Van 5', 5),
+          ('VAN-06', 'Van 6', 6)
+      ) AS v(code, name, sort_order)
+      WHERE NOT EXISTS (SELECT 1 FROM transport_vans);
+    `,
+  },
+  {
+    version: 3,
+    sql: `
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'local';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS super_admin_approved INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
+        ON users (LOWER(email)) WHERE email IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub
+        ON users (google_sub) WHERE google_sub IS NOT NULL;
+    `,
+  },
 ];
 
 export async function migrate(db) {

@@ -18,11 +18,34 @@ import {
   studentFinancials,
 } from './contributions.js';
 import { sessionForDate } from './sessions.js';
+import {
+  getActivePaymentMethods,
+  getDefaultPaymentMethod,
+  getPaymentMethods,
+  methodLabelMap,
+  resolveMethodLabel,
+} from './paymentMethods.js';
 
 export const PAYMENT_METHODS = ['cash', 'bank', 'online', 'other'];
 
-function methodLabel(method) {
-  return { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' }[method] ?? method;
+function methodLabel(method, labelMap = null) {
+  return resolveMethodLabel(method, labelMap);
+}
+
+async function resolvePaymentMethod(db, rawMethod) {
+  if (!rawMethod) {
+    return getDefaultPaymentMethod(db);
+  }
+  const normalized = String(rawMethod).trim().toLowerCase();
+  const active = await getActivePaymentMethods(db);
+  if (!active.some((m) => m.value === normalized)) {
+    throw new HttpError(
+      422,
+      'INVALID_METHOD',
+      `Payment method "${rawMethod}" is not enabled. Choose an active payment method.`,
+    );
+  }
+  return normalized;
 }
 
 async function nextDocumentNumber(db, type, paymentDate) {
@@ -63,7 +86,7 @@ async function getPaymentRow(db, id) {
   );
 }
 
-export function serializePayment(row) {
+export function serializePayment(row, labelMap = null) {
   if (!row) return null;
   return {
     id: row.id,
@@ -80,7 +103,7 @@ export function serializePayment(row) {
     amountPaisa: row.amount_paisa,
     amount: formatPaisa(row.amount_paisa, { symbol: true }),
     method: row.method,
-    methodLabel: methodLabel(row.method),
+    methodLabel: methodLabel(row.method, labelMap),
     reference: row.reference,
     remarks: row.remarks,
     status: row.status,
@@ -103,7 +126,8 @@ export function serializePayment(row) {
 export async function getPayment(db, id) {
   const row = await getPaymentRow(db, id);
   if (!row) throw new HttpError(404, 'PAYMENT_NOT_FOUND', 'Payment not found.');
-  return serializePayment(row);
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
+  return serializePayment(row, labelMap);
 }
 
 export async function getReceipt(db, idOrNo) {
@@ -223,6 +247,7 @@ async function insertPaymentCore(db, data, user, { replacesPaymentId = null } = 
   );
   const paymentId = Number(result.lastInsertRowid);
 
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const snapshot = {
     organizationName: await organizationName(db),
     receiptNo,
@@ -235,7 +260,7 @@ async function insertPaymentCore(db, data, user, { replacesPaymentId = null } = 
     paymentDate: data.paymentDate,
     amountPaisa: data.amountPaisa,
     method: data.method,
-    methodLabel: methodLabel(data.method),
+    methodLabel: methodLabel(data.method, labelMap),
     reference: data.reference || null,
     remarks: data.remarks || null,
     previousBalancePaisa,
@@ -281,8 +306,10 @@ async function insertPaymentCore(db, data, user, { replacesPaymentId = null } = 
 }
 
 export async function createPayment(db, input, user) {
-  const { student, klass } = await validateStudentAndClass(db, input);
-  const existing = await findExistingByIdempotencyKey(db, input.idempotencyKey);
+  const resolvedMethod = await resolvePaymentMethod(db, input.method);
+  const normalizedInput = { ...input, method: resolvedMethod };
+  const { student, klass } = await validateStudentAndClass(db, normalizedInput);
+  const existing = await findExistingByIdempotencyKey(db, normalizedInput.idempotencyKey);
   if (existing) {
     return {
       duplicate: true,
@@ -291,8 +318,8 @@ export async function createPayment(db, input, user) {
     };
   }
   await ensureStudentObligations(db, student.id);
-  if (!input.confirmDuplicate) {
-    const possible = await findPossibleDuplicate(db, input);
+  if (!normalizedInput.confirmDuplicate) {
+    const possible = await findPossibleDuplicate(db, normalizedInput);
     if (possible) {
       throw new HttpError(
         409,
@@ -311,12 +338,12 @@ export async function createPayment(db, input, user) {
   let created;
   try {
     created = await db.transaction(async (tx) =>
-      insertPaymentCore(tx, { ...input, student, klass }, user),
+      insertPaymentCore(tx, { ...normalizedInput, student, klass }, user),
     );
   } catch (err) {
     const code = String(err?.code || '');
-    if ((code.includes('SQLITE_CONSTRAINT') || code === '23505') && input.idempotencyKey) {
-      const again = await findExistingByIdempotencyKey(db, input.idempotencyKey);
+    if ((code.includes('SQLITE_CONSTRAINT') || code === '23505') && normalizedInput.idempotencyKey) {
+      const again = await findExistingByIdempotencyKey(db, normalizedInput.idempotencyKey);
       if (again) {
         return {
           duplicate: true,
@@ -399,10 +426,12 @@ export async function correctPayment(db, paymentId, input, reason, user) {
       `Only posted payments can be corrected. This payment is already ${original.status}.`,
     );
   }
-  const { student, klass } = await validateStudentAndClass(db, input);
+  const resolvedMethod = await resolvePaymentMethod(db, input.method);
+  const normalizedInput = { ...input, method: resolvedMethod };
+  const { student, klass } = await validateStudentAndClass(db, normalizedInput);
   await ensureStudentObligations(db, student.id);
-  if (!input.confirmDuplicate) {
-    const possible = await findPossibleDuplicate(db, input);
+  if (!normalizedInput.confirmDuplicate) {
+    const possible = await findPossibleDuplicate(db, normalizedInput);
     if (possible && possible.id !== paymentId) {
       throw new HttpError(
         409,
@@ -429,7 +458,7 @@ export async function correctPayment(db, paymentId, input, reason, user) {
     await voidReceipt(tx, paymentId, `Corrected: ${reason}`, user);
     const newPayment = await insertPaymentCore(
       tx,
-      { ...input, student, klass, replacesReceiptNo: originalReceipt?.receipt_no ?? null },
+      { ...normalizedInput, student, klass, replacesReceiptNo: originalReceipt?.receipt_no ?? null },
       user,
       { replacesPaymentId: paymentId },
     );
@@ -461,11 +490,11 @@ export async function correctPayment(db, paymentId, input, reason, user) {
         replacementTransactionNo: newPayment.transactionNo,
         studentId: student.id,
         classId: klass.id,
-        paymentDate: input.paymentDate,
-        amountPaisa: input.amountPaisa,
-        method: input.method,
-        reference: input.reference || null,
-        remarks: input.remarks || null,
+        paymentDate: normalizedInput.paymentDate,
+        amountPaisa: normalizedInput.amountPaisa,
+        method: normalizedInput.method,
+        reference: normalizedInput.reference || null,
+        remarks: normalizedInput.remarks || null,
       },
       reason,
     });
@@ -526,6 +555,7 @@ export async function listPayments(db, filters = {}) {
   const sum = (
     await db.get(`SELECT COALESCE(SUM(p.amount_paisa), 0) AS s ${base} ${clause}`, params)
   ).s;
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const rows = (
     await db.all(
       `SELECT p.*, s.name AS student_name, s.registration_no, s.father_name,
@@ -536,7 +566,7 @@ export async function listPayments(db, filters = {}) {
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, pageSize, (page - 1) * pageSize],
     )
-  ).map(serializePayment);
+  ).map((row) => serializePayment(row, labelMap));
   return { rows, total, sumPaisa: sum, page, pageSize, totalPages: Math.ceil(total / pageSize) };
 }
 
@@ -555,6 +585,7 @@ export async function paymentLedgerForStudent(db, studentId, filters = {}) {
   if (year) where.push(`substr(p.payment_date, 1, 4) = ${ph(String(year))}`);
   const clause = `WHERE ${where.join(' AND ')}`;
   const total = (await db.get(`SELECT COUNT(*) AS c FROM payments p ${clause}`, params)).c;
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const rows = (
     await db.all(
       `SELECT p.*, r.id AS receipt_id, r.receipt_no, r.status AS receipt_status,
@@ -568,7 +599,7 @@ export async function paymentLedgerForStudent(db, studentId, filters = {}) {
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, pageSize, (page - 1) * pageSize],
     )
-  ).map(serializePayment);
+  ).map((row) => serializePayment(row, labelMap));
   const sum = (
     await db.get(
       `SELECT COALESCE(SUM(amount_paisa), 0) AS s FROM payments p
@@ -604,6 +635,7 @@ export async function listReceipts(db, filters = {}) {
     JOIN students s ON s.id = p.student_id
     JOIN classes c ON c.id = p.class_id`;
   const total = (await db.get(`SELECT COUNT(*) AS c ${base} ${clause}`, params)).c;
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const rows = (
     await db.all(
       `SELECT r.id, r.receipt_no, r.status, r.created_at, p.transaction_no, p.payment_date,
@@ -623,7 +655,7 @@ export async function listReceipts(db, filters = {}) {
     amountPaisa: r.amount_paisa,
     amount: formatPaisa(r.amount_paisa, { symbol: true }),
     method: r.method,
-    methodLabel: methodLabel(r.method),
+    methodLabel: methodLabel(r.method, labelMap),
     paymentStatus: r.payment_status,
     studentName: r.student_name,
     registrationNo: r.registration_no,

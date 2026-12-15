@@ -38,12 +38,23 @@ interface UserRow {
   id: number;
   username: string;
   fullName: string;
+  email?: string | null;
+  authProvider?: 'local' | 'google' | 'both' | string;
+  superAdminApproved?: boolean;
+  isSuperAdmin?: boolean;
   roleId: number;
   role: string;
   roleLabel: string;
   active: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+}
+
+interface UsersResponse extends Paged<UserRow> {
+  googleUsersCount?: number;
+  maxGoogleUsers?: number;
+  adminGmailConfigured?: boolean;
+  canApproveExtraGmail?: boolean;
 }
 
 export default function UsersPage() {
@@ -64,7 +75,7 @@ export default function UsersPage() {
     setPage(1);
   }, [debounced]);
 
-  const users = useApi<Paged<UserRow>>(`/users${qs({ search: debounced, page, pageSize: 20 })}`);
+  const users = useApi<UsersResponse>(`/users${qs({ search: debounced, page, pageSize: 20 })}`);
   const roles = useApi<{ roles: Role[]; permissions: PermissionInfo[] }>('/roles');
 
   const deactivate = async () => {
@@ -102,8 +113,16 @@ export default function UsersPage() {
         }
       />
 
-      <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
-        Only the administrator can manage accounts. New accounts can use the accountant or report viewer role; additional administrator accounts are disabled.
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
+        <span>
+          Only the administrator can manage accounts and Google Sign-In access. New staff accounts can be granted or
+          restricted permissions in the <strong>Roles &amp; permissions</strong> tab.
+        </span>
+        {users.data?.maxGoogleUsers != null ? (
+          <Badge tone={(users.data.googleUsersCount ?? 0) >= users.data.maxGoogleUsers ? 'amber' : 'indigo'}>
+            {users.data.googleUsersCount ?? 0} / {users.data.maxGoogleUsers} Gmail accounts
+          </Badge>
+        ) : null}
       </div>
 
       <div className="mb-5">
@@ -171,7 +190,7 @@ export default function UsersPage() {
                             }}
                           />
                           <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
-                          {row.id !== user?.id && row.active ? (
+                          {row.id !== user?.id && row.active && !row.isSuperAdmin ? (
                             <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
                           ) : null}
                         </div>
@@ -200,13 +219,21 @@ export default function UsersPage() {
                               <div>
                                 <p className="font-medium text-slate-900">
                                   {row.fullName}
+                                  {row.isSuperAdmin ? (
+                                    <Badge tone="violet" className="ml-2">
+                                      Super Admin
+                                    </Badge>
+                                  ) : null}
                                   {row.id === user?.id ? (
                                     <Badge tone="indigo" className="ml-2">
                                       You
                                     </Badge>
                                   ) : null}
                                 </p>
-                                <p className="text-[11px] text-slate-400">@{row.username}</p>
+                                <p className="text-[11px] text-slate-400">
+                                  @{row.username}
+                                  {row.email ? ` · ${row.email}` : ''}
+                                </p>
                               </div>
                             </div>
                           </td>
@@ -228,7 +255,7 @@ export default function UsersPage() {
                             <div className="flex items-center justify-end gap-1">
                               <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => { setEditing(row); setFormOpen(true); }} />
                               <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
-                              {row.id !== user?.id && row.active ? (
+                              {row.id !== user?.id && row.active && !row.isSuperAdmin ? (
                                 <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
                               ) : null}
                             </div>
@@ -306,6 +333,9 @@ export default function UsersPage() {
         onClose={() => setFormOpen(false)}
         user={editing}
         roles={roles.data?.roles ?? []}
+        googleUsersCount={users.data?.googleUsersCount ?? 0}
+        maxGoogleUsers={users.data?.maxGoogleUsers ?? 4}
+        canApproveExtraGmail={Boolean(users.data?.canApproveExtraGmail)}
         onSaved={() => users.refetch()}
       />
       <ResetPasswordModal
@@ -349,20 +379,28 @@ function UserFormModal({
   onClose,
   user,
   roles,
+  googleUsersCount,
+  maxGoogleUsers,
+  canApproveExtraGmail,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   user: UserRow | null;
   roles: Role[];
+  googleUsersCount: number;
+  maxGoogleUsers: number;
+  canApproveExtraGmail: boolean;
   onSaved: () => void;
 }) {
   const toast = useToast();
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
   const [active, setActive] = useState(true);
+  const [superAdminApproved, setSuperAdminApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -370,11 +408,16 @@ function UserFormModal({
     if (!open) return;
     setUsername(user?.username ?? '');
     setFullName(user?.fullName ?? '');
+    setEmail(user?.email ?? '');
     setPassword('');
     setRoleId(String(user?.roleId ?? roles.find((role) => role.name === 'accountant')?.id ?? roles[0]?.id ?? ''));
     setActive(user?.active ?? true);
+    setSuperAdminApproved(false);
     setError(null);
   }, [open, user, roles]);
+
+  const addsNewGmailSlot = Boolean(email.trim()) && !user?.email;
+  const atGmailLimit = googleUsersCount >= maxGoogleUsers && addsNewGmailSlot;
 
   const submit = async () => {
     setSaving(true);
@@ -383,13 +426,28 @@ function UserFormModal({
       if (user) {
         await api(`/users/${user.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ username: username.trim(), fullName: fullName.trim(), roleId: Number(roleId), active }),
+          body: JSON.stringify({
+            username: username.trim(),
+            fullName: fullName.trim(),
+            email: email.trim() || null,
+            roleId: Number(roleId),
+            active,
+            superAdminApproved: atGmailLimit ? superAdminApproved : undefined,
+          }),
         });
         toast.success('User updated', `${fullName} was saved.`);
       } else {
         await api('/users', {
           method: 'POST',
-          body: JSON.stringify({ username: username.trim(), fullName: fullName.trim(), password, roleId: Number(roleId), active }),
+          body: JSON.stringify({
+            username: username.trim(),
+            fullName: fullName.trim(),
+            email: email.trim() || null,
+            password: password || null,
+            roleId: Number(roleId),
+            active,
+            superAdminApproved: atGmailLimit ? superAdminApproved : undefined,
+          }),
         });
         toast.success('User created', `${fullName} can now sign in.`);
       }
@@ -409,7 +467,11 @@ function UserFormModal({
       open={open}
       onClose={onClose}
       title={user ? 'Edit user' : 'Add user'}
-      description={user ? `Update ${user.fullName}'s account and role.` : 'Create an account with a role and initial password.'}
+      description={
+        user
+          ? `Update ${user.fullName}'s account, Gmail sign-in access, and role.`
+          : 'Create an account with Gmail sign-in access and/or an initial password.'
+      }
       size="sm"
       footer={
         <>
@@ -429,13 +491,55 @@ function UserFormModal({
         <Field label="Username" required htmlFor="user-username">
           <Input id="user-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="e.g. ayesha.khan" autoComplete="off" />
         </Field>
+        <Field
+          label="Gmail address (Google Sign-In)"
+          hint={`Up to ${maxGoogleUsers} Gmails by default (${googleUsersCount}/${maxGoogleUsers} used).`}
+          htmlFor="user-email"
+        >
+          <Input
+            id="user-email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="staff@gmail.com"
+            disabled={Boolean(user?.isSuperAdmin)}
+            autoComplete="off"
+          />
+        </Field>
+        {atGmailLimit ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+            <p className="font-medium">
+              {maxGoogleUsers}-Gmail limit reached ({googleUsersCount}/{maxGoogleUsers}).
+            </p>
+            {canApproveExtraGmail ? (
+              <label className="mt-2 flex cursor-pointer items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={superAdminApproved}
+                  onChange={(event) => setSuperAdminApproved(event.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-amber-400"
+                />
+                Super Admin approval: allow adding extra Gmail
+              </label>
+            ) : (
+              <p className="mt-1">
+                Adding a 5th or additional Gmail account is blocked until approved by the Super Admin.
+              </p>
+            )}
+          </div>
+        ) : null}
         {!user ? (
-          <Field label="Initial password" required hint="At least 12 characters." htmlFor="user-password">
+          <Field
+            label="Initial password"
+            required={!email.trim()}
+            hint={email.trim() ? 'Optional for Gmail sign-in; min 12 chars if set.' : 'At least 12 characters.'}
+            htmlFor="user-password"
+          >
             <Input id="user-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
           </Field>
         ) : null}
         <Field label="Role" required htmlFor="user-role">
-          <Select id="user-role" value={roleId} onChange={(event) => setRoleId(event.target.value)}>
+          <Select id="user-role" value={roleId} onChange={(event) => setRoleId(event.target.value)} disabled={Boolean(user?.isSuperAdmin)}>
             {roles.filter((role) => role.name !== 'admin' || user?.role === 'admin').map((role) => (
               <option key={role.id} value={role.id}>
                 {role.label}
@@ -444,7 +548,7 @@ function UserFormModal({
           </Select>
         </Field>
         <Field label="Account status" htmlFor="user-active">
-          <Select id="user-active" value={active ? 'active' : 'inactive'} onChange={(event) => setActive(event.target.value === 'active')}>
+          <Select id="user-active" value={active ? 'active' : 'inactive'} onChange={(event) => setActive(event.target.value === 'active')} disabled={Boolean(user?.isSuperAdmin)}>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </Select>

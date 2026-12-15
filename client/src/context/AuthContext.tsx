@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from '../lib/api';
+import { setPaymentMethodLabels } from '../lib/format';
 import type { Bootstrap, User } from '../lib/types';
 
 interface AuthContextValue {
@@ -15,7 +16,9 @@ interface AuthContextValue {
   bootstrap: Bootstrap | null;
   loading: boolean;
   orgName: string;
+  googleClientId: string | null;
   login: (username: string, password: string) => Promise<User>;
+  loginWithGoogle: (credential: string) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   refreshBootstrap: () => Promise<void>;
@@ -28,11 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [orgName, setOrgName] = useState('REC Islamabad (JK)');
+  const [googleClientId, setGoogleClientId] = useState<string | null>(
+    (import.meta.env.GOOGLE_CLIENT_ID || import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim() ||
+      null,
+  );
   const [loading, setLoading] = useState(true);
 
   const loadBootstrap = useCallback(async () => {
     const data = await api<Bootstrap>('/meta/bootstrap');
     setBootstrap(data);
+    setPaymentMethodLabels(data.allPaymentMethods ?? data.paymentMethods);
     if (data.orgName) setOrgName(data.orgName);
     return data;
   }, []);
@@ -41,8 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const publicMeta = await api<{ orgName: string }>('/meta/public');
-        if (!cancelled && publicMeta.orgName) setOrgName(publicMeta.orgName);
+        const publicMeta = await api<{ orgName: string; googleClientId?: string | null }>('/meta/public');
+        if (!cancelled) {
+          if (publicMeta.orgName) setOrgName(publicMeta.orgName);
+          if (publicMeta.googleClientId) setGoogleClientId(publicMeta.googleClientId);
+        }
       } catch {
         // The API may be starting; the sign-in screen still works with defaults.
       }
@@ -87,6 +98,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadBootstrap],
   );
 
+  const loginWithGoogle = useCallback(
+    async (credential: string) => {
+      const result = await api<{ user: User }>('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential }),
+      });
+      setUser(result.user);
+      await loadBootstrap();
+      return result.user;
+    },
+    [loadBootstrap],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
@@ -117,7 +141,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       bootstrap,
       loading,
       orgName,
+      googleClientId,
       login,
+      loginWithGoogle,
       logout,
       refresh,
       refreshBootstrap: async () => {
@@ -125,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       has,
     }),
-    [user, bootstrap, loading, orgName, login, logout, refresh, loadBootstrap, has],
+    [user, bootstrap, loading, orgName, googleClientId, login, loginWithGoogle, logout, refresh, loadBootstrap, has],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

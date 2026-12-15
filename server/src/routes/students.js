@@ -62,6 +62,7 @@ const studentBase = z.object({
   classDayRate: optionalMoney,
   transportFee: optionalMoney,
   transportEnabled: z.boolean().optional(),
+  vanId: z.coerce.number().int().positive().optional().nullable(),
   status: z.enum(STUDENT_STATUSES).optional(),
   statusDate: dateField.optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
@@ -90,6 +91,7 @@ function studentSnapshot(s) {
     classDayRatePaisa: s.class_day_rate_paisa,
     transportFeePaisa: s.transport_fee_paisa,
     transportEnabled: Boolean(s.transport_enabled),
+    vanId: s.van_id ?? null,
     status: s.status,
     statusDate: s.status_date,
     notes: s.notes,
@@ -103,6 +105,13 @@ async function requireClass(db, classId, { mustBeActive = false } = {}) {
     throw new HttpError(422, 'CLASS_INACTIVE', 'This class is inactive. Select an active class.');
   }
   return klass;
+}
+
+async function requireVan(db, vanId) {
+  if (vanId === undefined || vanId === null) return null;
+  const van = await db.get('SELECT * FROM transport_vans WHERE id = $1', [Number(vanId)]);
+  if (!van) throw new HttpError(404, 'VAN_NOT_FOUND', 'Transport van not found.');
+  return van;
 }
 
 async function assertRegistrationFree(db, registrationNo, excludeId = null) {
@@ -136,9 +145,9 @@ async function insertStudentRecord(db, data, user, ts) {
   const result = await db.run(
     `INSERT INTO students
       (registration_no, name, father_name, contact, admission_date, class_id, fee_method,
-       monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled,
+       monthly_fee_paisa, class_day_rate_paisa, transport_fee_paisa, transport_enabled, van_id,
        status, status_date, notes, obligations_stale, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 1, $15, $16)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 1, $16, $17)
      RETURNING id`,
     [
       data.registrationNo,
@@ -152,6 +161,7 @@ async function insertStudentRecord(db, data, user, ts) {
       classDayRate,
       transportFee,
       data.transportEnabled ? 1 : 0,
+      data.transportEnabled ? data.vanId ?? null : null,
       status,
       statusDate,
       data.notes || null,
@@ -214,6 +224,7 @@ router.get(
     const classJoin = sessionId
       ? 'LEFT JOIN classes c ON c.id = e.class_id'
       : 'LEFT JOIN classes c ON c.id = s.class_id';
+    const vanJoin = 'LEFT JOIN transport_vans tv ON tv.id = s.van_id';
     const classColumn = sessionId ? 'e.class_id' : 's.class_id';
 
     if (search) {
@@ -235,12 +246,13 @@ router.get(
     const rows = (
       await db.all(
         `SELECT s.*, c.name AS class_name, ${classColumn} AS display_class_id,
+           tv.code AS van_code, tv.name AS van_name,
            (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
              WHERE o.student_id = s.id) AS expected_paisa,
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
              WHERE p.student_id = s.id AND p.status = 'posted') AS paid_paisa,
            (SELECT COUNT(*) FROM payments p WHERE p.student_id = s.id) AS payment_count
-         FROM students s ${enrollmentJoin} ${classJoin}
+         FROM students s ${enrollmentJoin} ${classJoin} ${vanJoin}
          ${clause}
          ORDER BY LOWER(s.name)
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -263,6 +275,9 @@ router.get(
         classDayRatePaisa: s.class_day_rate_paisa,
         transportFeePaisa: s.transport_fee_paisa,
         transportEnabled: Boolean(s.transport_enabled),
+        vanId: s.van_id ?? null,
+        vanCode: s.van_code ?? null,
+        vanName: s.van_name ?? null,
         status: s.status,
         statusDate: s.status_date,
         expectedPaisa: expected,
@@ -296,6 +311,7 @@ router.post(
       throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
     }
     await requireClass(db, data.classId, { mustBeActive: true });
+    if (data.vanId) await requireVan(db, data.vanId);
     await assertRegistrationFree(db, data.registrationNo);
     if (data.statusDate && data.statusDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_STATUS_DATE', 'Status date cannot be in the future.');
@@ -602,6 +618,7 @@ router.put(
       throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
     }
     if (data.classId) await requireClass(db, data.classId);
+    if (data.vanId) await requireVan(db, data.vanId);
     if (data.admissionDate) {
       const earliestRow = await db.get(
         `SELECT MIN(payment_date) AS d FROM payments WHERE student_id = $1 AND status = 'posted'`,
@@ -620,13 +637,22 @@ router.put(
     const monthlyFee = parseOptionalMoney(data.monthlyFee);
     const classDayRate = parseOptionalMoney(data.classDayRate);
     const transportFee = parseOptionalMoney(data.transportFee);
+    const nextTransportEnabled =
+      data.transportEnabled === undefined ? old.transport_enabled : data.transportEnabled ? 1 : 0;
+    const nextVanId =
+      nextTransportEnabled === 0
+        ? null
+        : data.vanId === undefined
+          ? old.van_id
+          : data.vanId;
+    const vanChanged = nextVanId !== old.van_id;
     const feeChanged =
       (data.feeMethod !== undefined && data.feeMethod !== old.fee_method) ||
       (monthlyFee !== undefined && monthlyFee !== old.monthly_fee_paisa) ||
       (classDayRate !== undefined && classDayRate !== old.class_day_rate_paisa) ||
       (transportFee !== undefined && transportFee !== old.transport_fee_paisa) ||
-      (data.transportEnabled !== undefined &&
-        (data.transportEnabled ? 1 : 0) !== old.transport_enabled);
+      nextTransportEnabled !== old.transport_enabled ||
+      vanChanged;
     const admissionChanged =
       data.admissionDate !== undefined && data.admissionDate !== old.admission_date;
     const classChanged = data.classId !== undefined && data.classId !== old.class_id;
@@ -654,9 +680,9 @@ router.put(
         `UPDATE students SET
            registration_no = $1, name = $2, father_name = $3, contact = $4, admission_date = $5,
            class_id = $6, fee_method = $7, monthly_fee_paisa = $8, class_day_rate_paisa = $9,
-           transport_fee_paisa = $10, transport_enabled = $11, status = $12, status_date = $13,
-           notes = $14, updated_at = $15, obligations_stale = $16
-         WHERE id = $17`,
+           transport_fee_paisa = $10, transport_enabled = $11, van_id = $12, status = $13, status_date = $14,
+           notes = $15, updated_at = $16, obligations_stale = $17
+         WHERE id = $18`,
         [
           data.registrationNo ?? old.registration_no,
           data.name ?? old.name,
@@ -668,11 +694,8 @@ router.put(
           monthlyFee === undefined ? old.monthly_fee_paisa : monthlyFee,
           classDayRate === undefined ? old.class_day_rate_paisa : classDayRate,
           transportFee === undefined ? old.transport_fee_paisa : transportFee,
-          data.transportEnabled === undefined
-            ? old.transport_enabled
-            : data.transportEnabled
-              ? 1
-              : 0,
+          nextTransportEnabled,
+          nextVanId,
           nextStatus,
           nextStatusDate,
           data.notes === undefined ? old.notes : data.notes || null,
@@ -942,8 +965,11 @@ router.get(
     const db = getDb();
     const id = Number(req.params.id);
     const student = await db.get(
-      `SELECT s.*, c.name AS class_name FROM students s
-       LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = $1`,
+      `SELECT s.*, c.name AS class_name, tv.code AS van_code, tv.name AS van_name
+       FROM students s
+       LEFT JOIN classes c ON c.id = s.class_id
+       LEFT JOIN transport_vans tv ON tv.id = s.van_id
+       WHERE s.id = $1`,
       [id],
     );
     if (!student) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
@@ -970,6 +996,9 @@ router.get(
         classDayRatePaisa: student.class_day_rate_paisa,
         transportFeePaisa: student.transport_fee_paisa,
         transportEnabled: Boolean(student.transport_enabled),
+        vanId: student.van_id ?? null,
+        vanCode: student.van_code ?? null,
+        vanName: student.van_name ?? null,
         status: student.status,
         statusDate: student.status_date,
       },

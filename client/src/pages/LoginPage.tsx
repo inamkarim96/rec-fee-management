@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -13,14 +13,96 @@ import { errorDetails } from '../lib/api';
 import { firstAllowedPath } from '../lib/nav';
 import { Button, Field, Input } from '../components/ui';
 
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential?: string }) => void;
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: Record<string, string | number>,
+          ) => void;
+        };
+      };
+    };
+  }
+}
+
 export default function LoginPage() {
-  const { user, login, orgName, has } = useAuth();
+  const { user, login, loginWithGoogle, googleClientId, orgName, has } = useAuth();
   const navigate = useNavigate();
+  const googleButtonRef = useRef<HTMLDivElement>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!googleClientId || user) return;
+    let cancelled = false;
+    const renderGoogle = () => {
+      if (cancelled || !googleButtonRef.current) return;
+      const gsi = window.google?.accounts?.id;
+      if (!gsi) return;
+      googleButtonRef.current.innerHTML = '';
+      gsi.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setLoading(true);
+          setError(null);
+          try {
+            await loginWithGoogle(response.credential);
+            navigate('/', { replace: true });
+          } catch (err) {
+            setError(errorDetails(err));
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      gsi.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 340,
+        text: 'signin_with',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogle();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', renderGoogle);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener('load', renderGoogle);
+      };
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.addEventListener('load', renderGoogle);
+    document.head.appendChild(script);
+    return () => {
+      cancelled = true;
+      script.removeEventListener('load', renderGoogle);
+    };
+  }, [googleClientId, loginWithGoogle, navigate, user]);
 
   if (user) return <Navigate to={firstAllowedPath(has)} replace />;
 
@@ -65,7 +147,20 @@ export default function LoginPage() {
             Sign in to manage student contributions and collections.
           </p>
 
-          <form onSubmit={submit} className="mt-8 space-y-4">
+          {googleClientId ? (
+            <div className="mt-6">
+              <div ref={googleButtonRef} className="flex min-h-[44px] justify-center" />
+              <div className="relative my-5 flex items-center">
+                <div className="flex-1 border-t border-slate-200" />
+                <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Or sign in with username
+                </span>
+                <div className="flex-1 border-t border-slate-200" />
+              </div>
+            </div>
+          ) : null}
+
+          <form onSubmit={submit} className={googleClientId ? 'space-y-4' : 'mt-8 space-y-4'}>
             <Field label="Username" required htmlFor="login-username">
               <div className="relative">
                 <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

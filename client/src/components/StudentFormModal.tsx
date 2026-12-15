@@ -18,6 +18,7 @@ interface FormState {
   classDayRate: string;
   transportFee: string;
   transportEnabled: boolean;
+  vanId: string;
   status: Student['status'];
   notes: string;
 }
@@ -38,6 +39,7 @@ function toForm(student: Student | null, today: string): FormState {
     transportFee:
       student?.transportFeePaisa != null ? (student.transportFeePaisa / 100).toFixed(2) : '',
     transportEnabled: Boolean(student?.transportEnabled),
+    vanId: student?.vanId ? String(student.vanId) : '',
     status: student?.status ?? 'active',
     notes: student?.notes ?? '',
   };
@@ -88,6 +90,7 @@ export default function StudentFormModal({
       classDayRate: form.classDayRate.trim() || null,
       transportFee: form.transportFee.trim() || null,
       transportEnabled: form.transportEnabled,
+      vanId: form.transportEnabled && form.vanId ? Number(form.vanId) : null,
       status: form.status,
       notes: form.notes.trim() || null,
     };
@@ -276,7 +279,7 @@ export default function StudentFormModal({
             </Field>
             <Field
               label="Transport contribution (Rs)"
-              hint="Leave blank to use the class transport contribution."
+              hint="Leave blank to use van / class contribution."
               htmlFor="transport-contribution"
             >
               <Input
@@ -291,15 +294,42 @@ export default function StudentFormModal({
               />
             </Field>
           </div>
-          <label className="mt-3 flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.transportEnabled}
-              onChange={(event) => set('transportEnabled', event.target.checked)}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            Student uses transport (transport contribution applies)
-          </label>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.transportEnabled}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setForm((current) => ({
+                    ...current,
+                    transportEnabled: enabled,
+                    vanId: enabled ? current.vanId : '',
+                  }));
+                }}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Student uses transport (opt-in)
+            </label>
+            <Field label="Assigned van" htmlFor="student-van" className="!mb-0">
+              <Select
+                id="student-van"
+                value={form.vanId}
+                onChange={(event) => set('vanId', event.target.value)}
+                disabled={!form.transportEnabled}
+              >
+                <option value="">No van selected</option>
+                {(bootstrap?.vans ?? [])
+                  .filter((van) => van.active || String(van.id) === form.vanId)
+                  .map((van) => (
+                    <option key={van.id} value={van.id}>
+                      {van.code} — {van.name}
+                      {van.monthlyFeePaisa > 0 ? ` (Rs ${(van.monthlyFeePaisa / 100).toFixed(0)}/mo)` : ''}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          </div>
         </div>
 
         <Field label="Notes" htmlFor="notes">

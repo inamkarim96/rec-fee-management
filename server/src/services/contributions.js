@@ -278,6 +278,17 @@ async function tuitionResolution(db, student, classId, period) {
 }
 
 async function transportResolution(db, student, classId, period) {
+  // Strict opt-in: students who do not use transport never receive a transport charge.
+  if (!student.transport_enabled) {
+    return {
+      applicable: false,
+      ratePaisa: 0,
+      discountPaisa: 0,
+      isExempt: false,
+      source: 'not_applicable',
+      structureId: null,
+    };
+  }
   const studentRule = await resolveRuleByScope(db, {
     scope: 'student',
     studentId: student.id,
@@ -294,24 +305,6 @@ async function transportResolution(db, student, classId, period) {
       structureId: studentRule.id,
     };
   }
-  // An institution-wide default transport fee is charged to every student in
-  // every class each month, even when the student has not opted into transport.
-  // It only starts from the month the default was configured, so it is never
-  // back-filled across historical months. Class and student structures still
-  // override it, and a student-level exemption opts an individual student out.
-  const rawFallback = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
-  const fallbackFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
-  const fallback = rawFallback > 0 && (!fallbackFrom || period >= fallbackFrom) ? rawFallback : 0;
-  if (!student.transport_enabled && fallback <= 0) {
-    return {
-      applicable: false,
-      ratePaisa: 0,
-      discountPaisa: 0,
-      isExempt: false,
-      source: 'not_applicable',
-      structureId: null,
-    };
-  }
   const legacy = Number(student.transport_fee_paisa) || 0;
   if (legacy > 0) {
     return {
@@ -322,6 +315,25 @@ async function transportResolution(db, student, classId, period) {
       source: 'student_default',
       structureId: null,
     };
+  }
+  if (student.van_id) {
+    const van = await db.get(
+      'SELECT id, code, name, monthly_fee_paisa FROM transport_vans WHERE id = $1',
+      [student.van_id],
+    );
+    if (van && Number(van.monthly_fee_paisa) > 0) {
+      return {
+        applicable: true,
+        ratePaisa: Number(van.monthly_fee_paisa),
+        discountPaisa: 0,
+        isExempt: false,
+        source: 'van',
+        structureId: null,
+        vanId: van.id,
+        vanCode: van.code,
+        vanName: van.name,
+      };
+    }
   }
   const classRule = await resolveRuleByScope(db, {
     scope: 'class',
@@ -339,6 +351,9 @@ async function transportResolution(db, student, classId, period) {
       structureId: classRule.id,
     };
   }
+  const rawFallback = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
+  const fallbackFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
+  const fallback = rawFallback > 0 && (!fallbackFrom || period >= fallbackFrom) ? rawFallback : 0;
   return {
     applicable: fallback > 0,
     ratePaisa: fallback,
@@ -784,13 +799,18 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
         currentPeriod,
       )
     : null;
+  const van = student.van_id
+    ? await db.get('SELECT id, code, name, monthly_fee_paisa FROM transport_vans WHERE id = $1', [
+        student.van_id,
+      ])
+    : null;
   const rawDefaultTransportPaisa = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
   const defaultTransportFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
   const defaultTransportPaisa =
     rawDefaultTransportPaisa > 0 && (!defaultTransportFrom || currentPeriod >= defaultTransportFrom)
       ? rawDefaultTransportPaisa
       : 0;
-  const transportAppliesToAll = defaultTransportPaisa > 0;
+  const transportAppliesToAll = false;
 
   return {
     asOfDate,
@@ -824,16 +844,22 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     currentMonthStatus: paymentStatusFor(currentMonthExpectedPaisa, currentMonthPaidPaisa),
     currentMonthObligation,
     transportConfig: {
-      enabled: Boolean(student.transport_enabled) || transportAppliesToAll,
+      enabled: Boolean(student.transport_enabled),
       appliesToAll: transportAppliesToAll,
+      vanId: student.van_id ?? null,
+      vanCode: van?.code ?? null,
+      vanName: van?.name ?? null,
+      vanRatePaisa: van?.monthly_fee_paisa ?? null,
       customFeePaisa: student.transport_fee_paisa ?? null,
       effectiveRatePaisa: previewTransport?.applicable && !previewTransport.isExempt ? previewTransport.ratePaisa : 0,
       defaultRatePaisa:
-        classOrDefaultTransport?.applicable && !classOrDefaultTransport.isExempt
-          ? classOrDefaultTransport.ratePaisa
-          : defaultTransportPaisa,
+        van?.monthly_fee_paisa > 0
+          ? Number(van.monthly_fee_paisa)
+          : classOrDefaultTransport?.applicable && !classOrDefaultTransport.isExempt
+            ? classOrDefaultTransport.ratePaisa
+            : defaultTransportPaisa,
       isExempt: Boolean(previewTransport?.isExempt),
-      source: previewTransport?.source ?? 'none',
+      source: previewTransport?.source ?? 'not_applicable',
     },
     status: paymentStatusFor(expectedPaisa, paidPaisa),
     obligations,

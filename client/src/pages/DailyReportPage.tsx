@@ -90,10 +90,17 @@ export default function DailyReportPage() {
           <Field label="Method" className="!mb-0">
             <Select value={method} onChange={(event) => setMethod(event.target.value)}>
               <option value="">All methods</option>
-              <option value="cash">Cash</option>
-              <option value="bank">Bank Transfer</option>
-              <option value="online">Online</option>
-              <option value="other">Other</option>
+              {(bootstrap?.allPaymentMethods ?? bootstrap?.paymentMethods ?? [
+                { value: 'cash', label: 'Cash' },
+                { value: 'bank', label: 'Bank Transfer' },
+                { value: 'easypaisa', label: 'EasyPaisa' },
+                { value: 'online', label: 'Online' },
+                { value: 'other', label: 'Other' },
+              ]).map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field label="Search" className="!mb-0">

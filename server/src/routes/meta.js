@@ -1,8 +1,10 @@
 import express from 'express';
-import { ALL_PERMISSIONS, requireAuth } from '../auth.js';
+import { ALL_PERMISSIONS, adminGmail, maxGoogleUsersLimit, requireAuth } from '../auth.js';
 import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, todayPKT } from '../util.js';
 import { currentSession, listSessions, serializeSession } from '../services/sessions.js';
+import { getActivePaymentMethods, getDefaultPaymentMethod, getPaymentMethods } from '../services/paymentMethods.js';
+import { serializeVan } from './vans.js';
 
 const router = express.Router();
 
@@ -14,6 +16,10 @@ router.get(
       appName: 'REC Contribution Management',
       orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
       currency: await getSetting(db, 'currency', 'PKR'),
+      googleClientId: String(process.env.GOOGLE_CLIENT_ID || '').trim() || null,
+      googleAuthEnabled: Boolean(String(process.env.GOOGLE_CLIENT_ID || '').trim()),
+      adminGmailConfigured: Boolean(adminGmail()),
+      maxGoogleUsers: maxGoogleUsersLimit(),
       version: '2.0.0',
     });
   }),
@@ -38,15 +44,19 @@ router.get(
     }));
     const sessions = await listSessions(db);
     const active = await currentSession(db);
+    const allPaymentMethods = await getPaymentMethods(db);
+    const paymentMethods = await getActivePaymentMethods(db);
+    const defaultPaymentMethod = await getDefaultPaymentMethod(db);
+    const vans = (
+      await db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id')
+    ).map(serializeVan);
     res.json({
       orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
       currency: await getSetting(db, 'currency', 'PKR'),
-      paymentMethods: [
-        { value: 'cash', label: 'Cash' },
-        { value: 'bank', label: 'Bank Transfer' },
-        { value: 'online', label: 'Online' },
-        { value: 'other', label: 'Other' },
-      ],
+      paymentMethods,
+      allPaymentMethods,
+      defaultPaymentMethod,
+      vans,
       permissions: ALL_PERMISSIONS,
       classes,
       sessions,

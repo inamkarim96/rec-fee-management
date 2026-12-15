@@ -48,9 +48,10 @@ import {
 } from '../components/ui';
 import StudentPicker, { type StudentOption } from '../components/StudentPicker';
 
-const METHODS = [
+const FALLBACK_METHODS = [
   { value: 'cash', label: 'Cash' },
   { value: 'bank', label: 'Bank Transfer' },
+  { value: 'easypaisa', label: 'EasyPaisa' },
   { value: 'online', label: 'Online' },
   { value: 'other', label: 'Other' },
 ];
@@ -241,6 +242,7 @@ export default function ContributionCollectionPage() {
   const [remarks, setRemarks] = useState('');
   const [editingTransport, setEditingTransport] = useState(false);
   const [transportEnabledDraft, setTransportEnabledDraft] = useState(false);
+  const [transportVanDraft, setTransportVanDraft] = useState('');
   const [transportFeeDraft, setTransportFeeDraft] = useState('');
   const [savingTransport, setSavingTransport] = useState(false);
   const [requireConfirm, setRequireConfirm] = useState(false);
@@ -260,6 +262,30 @@ export default function ContributionCollectionPage() {
     () => (bootstrap?.classes ?? []).filter((item) => item.active),
     [bootstrap?.classes],
   );
+  const activeMethods = useMemo(
+    () => (bootstrap?.paymentMethods?.length ? bootstrap.paymentMethods : FALLBACK_METHODS),
+    [bootstrap?.paymentMethods],
+  );
+
+  useEffect(() => {
+    if (!activeMethods.some((item) => item.value === method)) {
+      const preferred = bootstrap?.defaultPaymentMethod;
+      const next =
+        preferred && activeMethods.some((item) => item.value === preferred)
+          ? preferred
+          : activeMethods[0]?.value ?? 'cash';
+      setMethod(next);
+    }
+  }, [activeMethods, bootstrap?.defaultPaymentMethod, method]);
+
+  useEffect(() => {
+    if (bootstrap?.defaultPaymentMethod && method === 'cash') {
+      if (activeMethods.some((item) => item.value === bootstrap.defaultPaymentMethod)) {
+        setMethod(bootstrap.defaultPaymentMethod);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootstrap?.defaultPaymentMethod]);
 
   useEffect(() => {
     if (bootstrap?.today && !paymentDate) {
@@ -312,6 +338,8 @@ export default function ContributionCollectionPage() {
     if (!financialData) return;
     const tc = financialData.financials.transportConfig;
     setTransportEnabledDraft(tc ? tc.enabled : Boolean(financialData.student.transportEnabled));
+    const currentVanId = tc?.vanId ?? financialData.student.vanId ?? null;
+    setTransportVanDraft(currentVanId ? String(currentVanId) : '');
     const custom = tc?.customFeePaisa ?? financialData.student.transportFeePaisa ?? null;
     setTransportFeeDraft(custom && custom > 0 ? (custom / 100).toFixed(2) : '');
   }, [financialData]);
@@ -354,6 +382,7 @@ export default function ContributionCollectionPage() {
         method: 'PUT',
         body: JSON.stringify({
           transportEnabled: transportEnabledDraft,
+          vanId: transportEnabledDraft && transportVanDraft ? Number(transportVanDraft) : null,
           transportFee: feeValue,
         }),
       });
@@ -662,7 +691,11 @@ export default function ContributionCollectionPage() {
                         {financialData.financials.transportConfig.isExempt
                           ? 'Transport exempt'
                           : financialData.financials.transportConfig.enabled
-                            ? `Transport ${formatMoney(financialData.financials.transportConfig.effectiveRatePaisa)}/mo`
+                            ? `${
+                                financialData.financials.transportConfig.vanCode
+                                  ? `${financialData.financials.transportConfig.vanCode} · `
+                                  : ''
+                              }Transport ${formatMoney(financialData.financials.transportConfig.effectiveRatePaisa)}/mo`
                             : 'No transport'}
                       </Badge>
                     ) : null}
@@ -732,59 +765,72 @@ export default function ContributionCollectionPage() {
                         <span className="text-slate-500">
                           {financialData.financials.transportConfig?.enabled
                             ? `Transport active (${
+                                financialData.financials.transportConfig.vanName
+                                  ? `${financialData.financials.transportConfig.vanCode} ${financialData.financials.transportConfig.vanName} · `
+                                  : ''
+                              }${
                                 financialData.financials.transportConfig.source === 'student_default'
                                   ? 'custom student rate'
-                                  : financialData.financials.transportConfig.source === 'class'
-                                    ? 'class rate'
-                                    : financialData.financials.transportConfig.source === 'student'
-                                      ? 'student override'
-                                      : 'institution default'
+                                  : financialData.financials.transportConfig.source === 'van'
+                                    ? 'van rate'
+                                    : financialData.financials.transportConfig.source === 'class'
+                                      ? 'class rate'
+                                      : financialData.financials.transportConfig.source === 'student'
+                                        ? 'student override'
+                                        : 'institution default'
                               })`
-                            : `Transport disabled (default rate: ${formatMoney(
-                                financialData.financials.transportConfig?.defaultRatePaisa ?? 0,
-                              )})`}
+                            : 'Student does not use transport (not included in transport totals)'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setEditingTransport(true)}
-                          className="inline-flex items-center gap-1 font-medium text-sky-700 hover:text-sky-800 hover:underline"
-                        >
-                          <Bus className="h-3 w-3" />
-                          {financialData.financials.transportConfig?.enabled
-                            ? 'Edit transport'
-                            : 'Enable transport'}
-                        </button>
+                        {has('students.manage') ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditingTransport(true)}
+                            className="inline-flex items-center gap-1 font-medium text-sky-700 hover:text-sky-800 hover:underline"
+                          >
+                            <Bus className="h-3 w-3" />
+                            {financialData.financials.transportConfig?.enabled
+                              ? 'Edit transport / van'
+                              : 'Enable transport'}
+                          </button>
+                        ) : null}
                       </div>
                     ) : (
                       <div className="mt-1 space-y-2 rounded-lg border border-sky-200 bg-white p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          {financialData.financials.transportConfig?.appliesToAll ? (
-                            <span className="text-xs font-medium text-slate-800">
-                              Institution transport applies to every student
-                            </span>
-                          ) : (
-                            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-                              <input
-                                type="checkbox"
-                                checked={transportEnabledDraft}
-                                onChange={(event) => setTransportEnabledDraft(event.target.checked)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
-                              />
-                              Student uses transport
-                            </label>
-                          )}
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={transportEnabledDraft}
+                              onChange={(event) => {
+                                const enabled = event.target.checked;
+                                setTransportEnabledDraft(enabled);
+                                if (!enabled) setTransportVanDraft('');
+                              }}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
+                            />
+                            Student uses transport
+                          </label>
                           <span className="text-[11px] text-slate-400">
                             Default: {formatMoney(financialData.financials.transportConfig?.defaultRatePaisa ?? 0)}
                           </span>
                         </div>
-                        {financialData.financials.transportConfig?.appliesToAll &&
-                        !financialData.financials.transportConfig?.isExempt ? (
-                          <p className="text-[11px] leading-relaxed text-slate-500">
-                            The institution default is charged to every student each month. To opt this student out,
-                            add a transport structure marked Full exemption in Settings.
-                          </p>
-                        ) : null}
                         <div className="flex flex-wrap items-center gap-2">
+                          <Select
+                            value={transportVanDraft}
+                            onChange={(event) => setTransportVanDraft(event.target.value)}
+                            disabled={!transportEnabledDraft || savingTransport}
+                            className="h-8 min-w-[160px] flex-1 text-xs"
+                          >
+                            <option value="">No van assigned</option>
+                            {(bootstrap?.vans ?? [])
+                              .filter((van) => van.active || String(van.id) === transportVanDraft)
+                              .map((van) => (
+                                <option key={van.id} value={van.id}>
+                                  {van.code} — {van.name}
+                                  {van.monthlyFeePaisa > 0 ? ` (${formatMoney(van.monthlyFeePaisa)})` : ''}
+                                </option>
+                              ))}
+                          </Select>
                           <Input
                             type="number"
                             min="0"
@@ -792,7 +838,7 @@ export default function ContributionCollectionPage() {
                             value={transportFeeDraft}
                             onChange={(event) => setTransportFeeDraft(event.target.value)}
                             disabled={!transportEnabledDraft || savingTransport}
-                            placeholder="Custom Rs (blank = default)"
+                            placeholder="Custom Rs (blank = van/default)"
                             className="h-8 flex-1 text-xs"
                           />
                           <Button
@@ -866,7 +912,7 @@ export default function ContributionCollectionPage() {
                   onChange={(event) => setMethod(event.target.value)}
                   disabled={saving}
                 >
-                  {METHODS.map((item) => (
+                  {activeMethods.map((item) => (
                     <option key={item.value} value={item.value}>
                       {item.label}
                     </option>

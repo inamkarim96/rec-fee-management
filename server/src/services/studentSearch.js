@@ -154,20 +154,19 @@ export async function searchStudentOptions(
     where.push(`${displayClassId} = ${placeholder(Number(classId))}`);
   }
   if (transportOnly) {
-    // A positive institution default transport fee applies to every student, so
-    // the "transport students only" filter would otherwise hide everyone.
-    const defaultTransport = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
-    if (defaultTransport <= 0) where.push('s.transport_enabled = 1');
+    where.push('s.transport_enabled = 1');
   }
 
   const candidates = await db.all(
     `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
-            s.transport_enabled, s.transport_fee_paisa,
+            s.transport_enabled, s.transport_fee_paisa, s.van_id,
+            tv.code AS van_code, tv.name AS van_name,
             ${displayClassId} AS class_id, c.name AS class_name,
             ${sessionSelect}
      FROM students s
      ${sessionJoin}
      LEFT JOIN classes c ON c.id = ${displayClassId}
+     LEFT JOIN transport_vans tv ON tv.id = s.van_id
      WHERE ${where.join(' AND ')}
      ORDER BY LOWER(s.name)`,
     params,

@@ -960,14 +960,14 @@ test('25 · Admin settings, user lifecycle, role safeguards and global search', 
   const created = await state.admin.post('/users', {
     username,
     fullName: 'QA Scenario User',
-    password: 'Secret123!',
+    password: 'Secret123!@#',
     roleId: accountantRole.id,
   });
   assert.equal(created.status, 201, created.text);
   const newUserId = created.json.id;
   assert.equal(created.json.role, 'accountant');
 
-  const firstLogin = await loginAs(username, 'Secret123!');
+  const firstLogin = await loginAs(username, 'Secret123!@#');
   assert.equal(firstLogin.status, 200);
   assert.equal((await makeClient(firstLogin.cookie).get('/auth/me')).status, 200);
 
@@ -977,7 +977,7 @@ test('25 · Admin settings, user lifecycle, role safeguards and global search', 
   assert.equal(reset.status, 200);
   assert.equal((await makeClient(firstLogin.cookie).get('/auth/me')).status, 401);
 
-  assert.equal((await loginAs(username, 'Secret123!')).status, 401);
+  assert.equal((await loginAs(username, 'Secret123!@#')).status, 401);
   const secondLogin = await loginAs(username, 'NewSecret123!');
   assert.equal(secondLogin.status, 200);
 
@@ -1475,23 +1475,35 @@ test('33 · Quick Pay Transport supports transport-only search, custom rates and
 });
 
 /* -------------------------------------------------------------------------- */
-/* 34 - Default transport applies to all classes; partial payments count      */
+/* 34 - Transport fee is strictly opt-in; partial payments count              */
 /* -------------------------------------------------------------------------- */
-test('34 · Default transport fee applies to every class and partial payments count', async () => {
-  const studentId = state.monthlyStudent.id;
-  const classId = state.monthlyStudent.classId;
-
-  // Setting an institution default transport fee applies it to students who
-  // have not opted into transport, and recalculates the current month.
+test('34 · Transport fee is strictly opt-in (non-transport excluded) and partial payments count', async () => {
+  // Setting an institution default transport fee does NOT charge students who
+  // have not opted into transport (strict opt-in).
   const settings = await state.admin.put('/settings', { default_transport_fee_paisa: 50000 });
   assert.equal(settings.status, 200, settings.text);
   assert.equal(settings.json.settings.default_transport_fee_paisa, 50000);
 
+  const created = await state.admin.post('/students', {
+    registrationNo: `NOTRANSP-${Date.now()}`,
+    name: 'No Transport Partial Kid',
+    fatherName: 'Partial Father',
+    admissionDate: `${state.period}-01`,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    monthlyFee: '2500.00',
+    transportEnabled: false,
+  });
+  assert.equal(created.status, 201, created.text);
+  const studentId = created.json.student.id;
+  const classId = state.class1.id;
+
   const before = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
   assert.equal(before.status, 200, before.text);
-  assert.equal(before.json.financials.transportConfig.appliesToAll, true);
-  assert.equal(before.json.financials.transportConfig.source, 'institution_default');
-  assert.equal(before.json.financials.currentMonthTransportPaisa, 50000);
+  assert.equal(before.json.financials.transportConfig.enabled, false);
+  assert.equal(before.json.financials.transportConfig.appliesToAll, false);
+  assert.equal(before.json.financials.transportConfig.source, 'not_applicable');
+  assert.equal(before.json.financials.currentMonthTransportPaisa, 0);
   const paidBefore = before.json.financials.paidPaisa;
 
   const overviewBefore = await state.admin.get(
@@ -1650,4 +1662,338 @@ test('36 · Students flagged up to date with no obligations are rebuilt on read'
   );
   assert.ok(rows.length >= 1);
   assert.ok(rows.some((row) => row.period === state.period));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 37 - Admin-only payment methods (EasyPaisa, Bank Transfer & toggle gating) */
+/* -------------------------------------------------------------------------- */
+test('37 · Admin-only payment methods control EasyPaisa & Bank Transfer visibility', async () => {
+  // Staff / accountant cannot update system settings.
+  const forbidden = await state.accountant.put('/settings', {
+    default_payment_method: 'bank',
+  });
+  assert.equal(forbidden.status, 403);
+
+  // Admin disables EasyPaisa -> hidden from active bootstrap methods & blocked on payment creation.
+  const disableEasy = await state.admin.put('/settings', {
+    payment_methods: [
+      { value: 'cash', label: 'Cash', active: true },
+      { value: 'bank', label: 'Bank Transfer', active: true },
+      { value: 'easypaisa', label: 'EasyPaisa', active: false },
+      { value: 'online', label: 'Online', active: true },
+      { value: 'other', label: 'Other', active: true },
+    ],
+    default_payment_method: 'cash',
+  });
+  assert.equal(disableEasy.status, 200, disableEasy.text);
+
+  const bootHidden = await state.accountant.get('/meta/bootstrap');
+  assert.equal(bootHidden.status, 200);
+  assert.ok(!bootHidden.json.paymentMethods.some((m) => m.value === 'easypaisa'));
+
+  const blockedPay = await state.accountant.post('/payments', {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '250.00',
+    method: 'easypaisa',
+    idempotencyKey: `ep-disabled-${Date.now()}`,
+  });
+  assertError(blockedPay, 422, 'INVALID_METHOD');
+
+  // Admin enables EasyPaisa and sets it active -> visible and accepted on payment entry.
+  const enableEasy = await state.admin.put('/settings', {
+    payment_methods: [
+      { value: 'cash', label: 'Cash', active: true },
+      { value: 'bank', label: 'Bank Transfer', active: true },
+      { value: 'easypaisa', label: 'EasyPaisa', active: true },
+      { value: 'online', label: 'Online', active: true },
+      { value: 'other', label: 'Other', active: true },
+    ],
+  });
+  assert.equal(enableEasy.status, 200, enableEasy.text);
+
+  const bootVisible = await state.accountant.get('/meta/bootstrap');
+  assert.ok(bootVisible.json.paymentMethods.some((m) => m.value === 'easypaisa'));
+
+  const epPay = await state.accountant.post('/payments', {
+    studentId: state.monthlyStudent.id,
+    classId: state.monthlyStudent.classId,
+    paymentDate: state.today,
+    amount: '300.00',
+    method: 'easypaisa',
+    idempotencyKey: `ep-enabled-${Date.now()}`,
+  });
+  assert.equal(epPay.status, 201, epPay.text);
+  assert.equal(epPay.json.payment.method, 'easypaisa');
+  assert.equal(epPay.json.payment.methodLabel, 'EasyPaisa');
+  assert.equal(epPay.json.receipt.snapshot.methodLabel, 'EasyPaisa');
+
+  const daily = await state.admin.get(`/reports/daily?date=${state.today}&method=easypaisa`);
+  assert.equal(daily.status, 200, daily.text);
+  assert.ok(daily.json.rows.some((r) => r.method === 'easypaisa' && r.methodLabel === 'EasyPaisa'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 38 - Opt-in transport, 6+ vans, Dashboard vanCards, PDF/Excel omission      */
+/* -------------------------------------------------------------------------- */
+test('38 · Multi-van transport billing, opt-in exclusion, Dashboard vanCards & export omission', async () => {
+  // Accountant cannot create/modify vans.
+  const staffCreateVan = await state.accountant.post('/vans', {
+    code: 'VAN-99',
+    name: 'Unauthorized Van',
+  });
+  assert.equal(staffCreateVan.status, 403);
+
+  const listVans = await state.admin.get('/vans');
+  assert.equal(listVans.status, 200, listVans.text);
+  assert.ok(listVans.json.rows.length >= 6, 'at least 6 starter vans should exist');
+
+  const van1 = listVans.json.rows[0];
+  const van2 = listVans.json.rows[1];
+
+  const updVan1 = await state.admin.put(`/vans/${van1.id}`, {
+    name: 'Route North Van 1',
+    driverName: 'Tariq Driver',
+    monthlyFee: '1800.00',
+  });
+  assert.equal(updVan1.status, 200, updVan1.text);
+  const updVan2 = await state.admin.put(`/vans/${van2.id}`, {
+    name: 'Route South Van 2',
+    monthlyFee: '2200.00',
+  });
+  assert.equal(updVan2.status, 200, updVan2.text);
+
+  // Create two transport students on Van 1 and Van 2, and one non-transport student.
+  const s1 = await state.admin.post('/students', {
+    registrationNo: `VAN1-${Date.now()}`,
+    name: 'Transport Kid One',
+    fatherName: 'Father One',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    monthlyFee: '2000.00',
+    transportEnabled: true,
+    vanId: van1.id,
+  });
+  assert.equal(s1.status, 201, s1.text);
+  assert.equal(s1.json.financials.transportConfig.source, 'van');
+  assert.equal(s1.json.financials.currentMonthTransportPaisa, 180000);
+
+  const s2 = await state.admin.post('/students', {
+    registrationNo: `VAN2-${Date.now()}`,
+    name: 'Transport Kid Two',
+    fatherName: 'Father Two',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    monthlyFee: '2000.00',
+    transportEnabled: true,
+    vanId: van2.id,
+  });
+  assert.equal(s2.status, 201, s2.text);
+  assert.equal(s2.json.financials.currentMonthTransportPaisa, 220000);
+
+  const s3 = await state.admin.post('/students', {
+    registrationNo: `NOVAN-${Date.now()}`,
+    name: 'Non Transport Kid',
+    fatherName: 'Father Three',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    monthlyFee: '2000.00',
+    transportEnabled: false,
+  });
+  assert.equal(s3.status, 201, s3.text);
+  assert.equal(s3.json.financials.currentMonthTransportPaisa, 0);
+
+  // Pay full monthly balance for Transport Kid One (tuition + Rs 1800 Van 1 transport).
+  const s1Due = (s1.json.financials.currentMonthExpectedPaisa / 100).toFixed(2);
+  const pay1 = await state.admin.post('/payments', {
+    studentId: s1.json.student.id,
+    classId: state.class1.id,
+    paymentDate: state.today,
+    amount: s1Due,
+    method: 'cash',
+    idempotencyKey: `van1-pay-${Date.now()}`,
+  });
+  assert.equal(pay1.status, 201, pay1.text);
+
+  // Pay full tuition (Rs 2000) for Non Transport Kid -> must NOT add to transport or vans.
+  const pay3 = await state.admin.post('/payments', {
+    studentId: s3.json.student.id,
+    classId: state.class1.id,
+    paymentDate: state.today,
+    amount: '2000.00',
+    method: 'cash',
+    idempotencyKey: `novan-pay-${Date.now()}`,
+  });
+  assert.equal(pay3.status, 201, pay3.text);
+
+  const overview = await state.admin.get(`/dashboard/overview?date=${state.today}&month=${state.period}`);
+  assert.equal(overview.status, 200, overview.text);
+  assert.ok(Array.isArray(overview.json.vanCards));
+  const card1 = overview.json.vanCards.find((v) => v.vanId === van1.id);
+  const card2 = overview.json.vanCards.find((v) => v.vanId === van2.id);
+  assert.ok(card1 && card2);
+  assert.ok(card1.studentCount >= 1);
+  assert.ok(card1.monthExpectedPaisa >= 180000);
+  assert.ok(card1.monthCollectedPaisa >= 180000);
+  assert.ok(card2.monthExpectedPaisa >= 220000);
+
+  // PDF & Excel exports must NOT contain van breakdown sections or van codes.
+  const monthlyReport = await state.admin.get(`/reports/monthly?month=${state.period}`);
+  assert.equal(monthlyReport.status, 200);
+  assert.equal(monthlyReport.json.vanCards, undefined);
+
+  const excel = await fetchRaw(`/reports/monthly?month=${state.period}&format=excel`);
+  assert.equal(excel.status, 200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(excel.buffer);
+  const wbText = wb.worksheets
+    .map((ws) => {
+      const lines = [];
+      ws.eachRow((r) => lines.push(JSON.stringify(r.values)));
+      return `${ws.name}:${lines.join(' ')}`;
+    })
+    .join('\n');
+  assert.ok(!wbText.includes('Route North Van 1'), 'Excel export must exclude van breakdowns');
+  assert.ok(!wbText.includes('Route South Van 2'), 'Excel export must exclude van breakdowns');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 39 - Google Auth, ADMIN_GMAIL, 4-Gmail limit & Super Admin approval        */
+/* -------------------------------------------------------------------------- */
+test('39 · Google Auth enforces ADMIN_GMAIL, 4-Gmail cap & Super Admin approval for 5th+ Gmail', async () => {
+  const authMod = await import('../src/auth.js');
+  const prevAdminGmail = process.env.ADMIN_GMAIL;
+  const prevMaxGoogle = process.env.MAX_GOOGLE_USERS;
+  process.env.ADMIN_GMAIL = 'superadmin@school.test';
+  process.env.MAX_GOOGLE_USERS = '4';
+  authMod.setGoogleTokenVerifier(async (token) => {
+    const email = String(token || '').trim().toLowerCase();
+    if (!email.includes('@')) return null;
+    return {
+      sub: `sub-${email}`,
+      email,
+      email_verified: true,
+      name: email.split('@')[0],
+    };
+  });
+
+  try {
+    // 1. Unlisted Gmail receives 403.
+    const unlisted = await state.admin.post('/auth/google', {
+      credential: 'unlisted@gmail.com',
+    });
+    assertError(unlisted, 403, 'GOOGLE_EMAIL_NOT_ALLOWED');
+
+    // 2. ADMIN_GMAIL receives full Admin + Super Admin rights.
+    const superLogin = await fetch(`${base}/auth/google`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ credential: 'superadmin@school.test' }),
+    });
+    assert.equal(superLogin.status, 200);
+    const superData = await superLogin.json();
+    assert.equal(superData.user.role, 'admin');
+    assert.equal(superData.user.isSuperAdmin, true);
+    const superClient = makeClient(superLogin.headers.getSetCookie()[0].split(';')[0]);
+
+    const rolesRes = await superClient.get('/roles');
+    assert.equal(rolesRes.status, 200);
+    const accountantRole = rolesRes.json.roles.find((r) => r.name === 'accountant');
+    assert.ok(accountantRole);
+
+    // 3. Super Admin adds 3 staff Gmails (4 Gmails total including ADMIN_GMAIL -> allowed).
+    for (let i = 1; i <= 3; i += 1) {
+      const created = await superClient.post('/users', {
+        username: `gstaff${i}`,
+        fullName: `Google Staff ${i}`,
+        email: `staff${i}@gmail.com`,
+        roleId: accountantRole.id,
+      });
+      assert.equal(created.status, 201, created.text);
+    }
+
+    // 4. Adding a 5th Gmail WITHOUT Super Admin approval is blocked (422).
+    const fifthBlocked = await superClient.post('/users', {
+      username: 'gstaff4',
+      fullName: 'Google Staff 4',
+      email: 'staff4@gmail.com',
+      roleId: accountantRole.id,
+    });
+    assertError(fifthBlocked, 422, 'SUPER_ADMIN_APPROVAL_REQUIRED');
+
+    // Non-super-admin (local admin when ADMIN_GMAIL is set) cannot bypass even with flag.
+    const localBypass = await state.admin.post('/users', {
+      username: 'gstaff4',
+      fullName: 'Google Staff 4',
+      email: 'staff4@gmail.com',
+      roleId: accountantRole.id,
+      superAdminApproved: true,
+    });
+    assertError(localBypass, 422, 'MAX_GOOGLE_USERS_REACHED');
+
+    // 5. Adding the 5th Gmail WITH Super Admin approval succeeds (201).
+    const fifthApproved = await superClient.post('/users', {
+      username: 'gstaff4',
+      fullName: 'Google Staff 4',
+      email: 'staff4@gmail.com',
+      roleId: accountantRole.id,
+      superAdminApproved: true,
+    });
+    assert.equal(fifthApproved.status, 201, fifthApproved.text);
+    assert.equal(fifthApproved.json.superAdminApproved, true);
+
+    // 6. Staff Gmail signs in and gets day-by-day collection rights, blocked from Settings until granted.
+    const staffLogin = await fetch(`${base}/auth/google`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ credential: 'staff1@gmail.com' }),
+    });
+    assert.equal(staffLogin.status, 200);
+    const staffClient = makeClient(staffLogin.headers.getSetCookie()[0].split(';')[0]);
+
+    const deniedSettings = await staffClient.put('/settings', { org_name: 'Blocked Edit' });
+    assert.equal(deniedSettings.status, 403);
+
+    const allowedCollection = await staffClient.post('/payments', {
+      studentId: state.monthlyStudent.id,
+      classId: state.monthlyStudent.classId,
+      paymentDate: state.today,
+      amount: '150.00',
+      method: 'cash',
+      idempotencyKey: `gstaff-pay-${Date.now()}`,
+    });
+    assert.equal(allowedCollection.status, 201, allowedCollection.text);
+
+    // Grant settings.manage to accountant -> staff can edit settings -> then restore.
+    const origPerms = [...accountantRole.permissions];
+    const grantRes = await superClient.put(`/roles/${accountantRole.id}/permissions`, {
+      permissions: [...origPerms, 'settings.manage'],
+    });
+    assert.equal(grantRes.status, 200);
+    const grantedSettings = await staffClient.put('/settings', {
+      contact_line: '+92 51 9999999',
+    });
+    assert.equal(grantedSettings.status, 200, grantedSettings.text);
+    await superClient.put(`/roles/${accountantRole.id}/permissions`, {
+      permissions: origPerms,
+    });
+
+    // Deactivate staff4 -> Google login returns 403 ACCOUNT_DISABLED.
+    const deact = await superClient.del(`/users/${fifthApproved.json.id}`);
+    assert.equal(deact.status, 200);
+    const disabledLogin = await superClient.post('/auth/google', {
+      credential: 'staff4@gmail.com',
+    });
+    assertError(disabledLogin, 403, 'ACCOUNT_DISABLED');
+  } finally {
+    authMod.setGoogleTokenVerifier(null);
+    if (prevAdminGmail === undefined) delete process.env.ADMIN_GMAIL;
+    else process.env.ADMIN_GMAIL = prevAdminGmail;
+    if (prevMaxGoogle === undefined) delete process.env.MAX_GOOGLE_USERS;
+    else process.env.MAX_GOOGLE_USERS = prevMaxGoogle;
+  }
 });

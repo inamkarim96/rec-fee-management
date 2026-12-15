@@ -12,12 +12,12 @@ import {
   periodOf,
   todayPKT,
 } from '../util.js';
-import { ensureAllObligations, feeComponentTotals } from './contributions.js';
+import { allocatePaymentPool, ensureAllObligations, feeComponentTotals } from './contributions.js';
 import { sessionPeriods, sessionRow, sessionSummary } from './sessions.js';
+import { getPaymentMethods, methodLabelMap, resolveMethodLabel } from './paymentMethods.js';
 
-const METHOD_LABELS = { cash: 'Cash', bank: 'Bank Transfer', online: 'Online', other: 'Other' };
-export function methodLabel(method) {
-  return METHOD_LABELS[method] ?? method;
+export function methodLabel(method, methodsOrMap = null) {
+  return resolveMethodLabel(method, methodsOrMap);
 }
 
 function round2(value) {
@@ -149,6 +149,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
     const klass = await db.get('SELECT name FROM classes WHERE id = $1', [Number(classId)]);
     if (klass) classMap.set(Number(classId), klass.name);
   }
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
 
   return {
     kind: 'daily',
@@ -159,7 +160,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
       classId: classId ? Number(classId) : null,
       className: classId ? classMap.get(Number(classId)) ?? 'Class' : 'All Classes',
       method: method || null,
-      methodLabel: method ? methodLabel(method) : 'All Methods',
+      methodLabel: method ? methodLabel(method, labelMap) : 'All Methods',
       studentId: studentId ? Number(studentId) : null,
       search: search || null,
       sessionId: sessionId ? Number(sessionId) : null,
@@ -185,7 +186,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
       paymentDate: r.payment_date,
       amountPaisa: r.amount_paisa,
       method: r.method,
-      methodLabel: methodLabel(r.method),
+      methodLabel: methodLabel(r.method, labelMap),
       reference: r.reference,
       remarks: r.remarks,
       enteredByName: r.entered_by_name,
@@ -200,7 +201,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
     })),
     methodBreakdown: methodBreakdown.map((m) => ({
       method: m.method,
-      methodLabel: methodLabel(m.method),
+      methodLabel: methodLabel(m.method, labelMap),
       transactions: m.transactions,
       totalPaisa: m.total_paisa,
     })),
@@ -245,6 +246,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
      ORDER BY p.payment_date ASC, p.id ASC`,
     monthPaymentParams,
   );
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   for (const p of monthPaymentRows) {
     if (!monthPayments.has(p.student_id)) {
       monthPayments.set(p.student_id, { totalPaisa: 0, count: 0, dates: [], classId: p.class_id });
@@ -257,7 +259,7 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
       date: p.payment_date,
       amountPaisa: p.amount_paisa,
       method: p.method,
-      methodLabel: methodLabel(p.method),
+      methodLabel: methodLabel(p.method, labelMap),
       transactionNo: p.transaction_no,
       receiptNo: p.receipt_no,
     });
@@ -862,8 +864,11 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
 export async function buildStudentStatement(db, studentId, { from, to } = {}) {
   await ensureAllObligations(db);
   const student = await db.get(
-    `SELECT s.*, c.name AS class_name FROM students s
-     LEFT JOIN classes c ON c.id = s.class_id WHERE s.id = $1`,
+    `SELECT s.*, c.name AS class_name, tv.code AS van_code, tv.name AS van_name
+     FROM students s
+     LEFT JOIN classes c ON c.id = s.class_id
+     LEFT JOIN transport_vans tv ON tv.id = s.van_id
+     WHERE s.id = $1`,
     [studentId],
   );
   if (!student) return null;
@@ -887,6 +892,7 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
     proration: o.proration ? JSON.parse(o.proration) : null,
     detail: o.detail ? JSON.parse(o.detail) : null,
   }));
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const payments = (
     await db.all(
       `SELECT p.*, r.receipt_no, r.status AS receipt_status, c.name AS class_name,
@@ -907,7 +913,7 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
     createdAt: p.created_at,
     amountPaisa: p.amount_paisa,
     method: p.method,
-    methodLabel: methodLabel(p.method),
+    methodLabel: methodLabel(p.method, labelMap),
     className: p.class_name,
     status: p.status,
     reference: p.reference,
@@ -956,6 +962,9 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
       feeMethod: student.fee_method,
       transportFeePaisa: student.transport_fee_paisa ?? null,
       transportEnabled: Boolean(student.transport_enabled),
+      vanId: student.van_id ?? null,
+      vanCode: student.van_code ?? null,
+      vanName: student.van_name ?? null,
     },
     expectedPaisa,
     paidPaisa,
@@ -1198,6 +1207,95 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     };
   });
 
+  const vans = await db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id');
+  const vanStats = new Map(
+    vans.map((v) => [
+      v.id,
+      {
+        vanId: v.id,
+        code: v.code,
+        name: v.name,
+        driverName: v.driver_name ?? null,
+        driverPhone: v.driver_phone ?? null,
+        monthlyFeePaisa: Number(v.monthly_fee_paisa) || 0,
+        capacity: v.capacity != null ? Number(v.capacity) : null,
+        active: Boolean(v.active),
+        sortOrder: Number(v.sort_order) || 0,
+        studentCount: 0,
+        monthExpectedPaisa: 0,
+        monthCollectedPaisa: 0,
+        monthOutstandingPaisa: 0,
+      },
+    ]),
+  );
+  const unassignedTransportStats = {
+    vanId: null,
+    code: 'UNASSIGNED',
+    name: 'Unassigned Van',
+    driverName: null,
+    driverPhone: null,
+    monthlyFeePaisa: 0,
+    capacity: null,
+    active: true,
+    sortOrder: 9999,
+    studentCount: 0,
+    monthExpectedPaisa: 0,
+    monthCollectedPaisa: 0,
+    monthOutstandingPaisa: 0,
+  };
+  for (const row of await db.all(
+    `SELECT id, van_id FROM students WHERE status = 'active' AND transport_enabled = 1`,
+  )) {
+    const target =
+      row.van_id && vanStats.has(row.van_id) ? vanStats.get(row.van_id) : unassignedTransportStats;
+    target.studentCount += 1;
+  }
+  const vanObsParams = [period];
+  const vanObsFilter = sessionParam ? ` AND o.session_id = $${vanObsParams.push(sessionParam)}` : '';
+  const vanObsRows = await db.all(
+    `SELECT o.id, o.student_id, o.period, o.amount_due_paisa, o.tuition_paisa,
+            o.transport_paisa, o.other_paisa, o.discount_paisa,
+            s.transport_enabled, s.van_id
+     FROM fee_obligations o
+     JOIN students s ON s.id = o.student_id
+     WHERE o.period = $1${vanObsFilter}`,
+    vanObsParams,
+  );
+  const vanPayParams = [start, end];
+  const vanPayFilter = sessionParam ? ` AND p.session_id = $${vanPayParams.push(sessionParam)}` : '';
+  const vanPayMap = new Map(
+    (
+      await db.all(
+        `SELECT p.student_id, COALESCE(SUM(p.amount_paisa), 0) AS paid
+         FROM payments p
+         WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${vanPayFilter}
+         GROUP BY p.student_id`,
+        vanPayParams,
+      )
+    ).map((r) => [r.student_id, Number(r.paid) || 0]),
+  );
+  for (const row of vanObsRows) {
+    if (!row.transport_enabled && !(row.transport_paisa > 0)) continue;
+    const allocation = allocatePaymentPool([row], vanPayMap.get(row.student_id) ?? 0);
+    const expectedTransport = Math.max(0, Number(row.transport_paisa) || 0);
+    const collectedTransport = Math.max(0, allocation.transportPaidPaisa || 0);
+    if (expectedTransport <= 0 && collectedTransport <= 0 && !row.transport_enabled) continue;
+    const target =
+      row.van_id && vanStats.has(row.van_id) ? vanStats.get(row.van_id) : unassignedTransportStats;
+    target.monthExpectedPaisa += expectedTransport;
+    target.monthCollectedPaisa += collectedTransport;
+    target.monthOutstandingPaisa += Math.max(0, expectedTransport - collectedTransport);
+  }
+  const vanCards = [...vanStats.values()];
+  if (
+    unassignedTransportStats.studentCount > 0 ||
+    unassignedTransportStats.monthExpectedPaisa > 0 ||
+    unassignedTransportStats.monthCollectedPaisa > 0
+  ) {
+    vanCards.push(unassignedTransportStats);
+  }
+
+  const labelMap = methodLabelMap(await getPaymentMethods(db));
   const recent = (
     await db.all(
       `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.method,
@@ -1215,7 +1313,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     paymentDate: p.payment_date,
     amountPaisa: p.amount_paisa,
     method: p.method,
-    methodLabel: methodLabel(p.method),
+    methodLabel: methodLabel(p.method, labelMap),
     studentName: p.student_name,
     registrationNo: p.registration_no,
     className: p.class_name,
@@ -1265,6 +1363,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     last14Days,
     monthDaily,
     classCards,
+    vanCards,
     recentPayments: recent,
   };
 }

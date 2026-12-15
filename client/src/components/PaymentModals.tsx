@@ -277,6 +277,7 @@ export function CorrectPaymentModal({
   onDone: () => void;
 }) {
   const toast = useToast();
+  const { bootstrap } = useAuth();
   const [paymentDate, setPaymentDate] = useState('');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
@@ -397,10 +398,24 @@ export function CorrectPaymentModal({
               value={method}
               onChange={(event) => setMethod(event.target.value)}
             >
-              <option value="cash">Cash</option>
-              <option value="bank">Bank Transfer</option>
-              <option value="online">Online</option>
-              <option value="other">Other</option>
+              {(bootstrap?.paymentMethods?.length
+                ? bootstrap.paymentMethods
+                : [
+                    { value: 'cash', label: 'Cash' },
+                    { value: 'bank', label: 'Bank Transfer' },
+                    { value: 'easypaisa', label: 'EasyPaisa' },
+                    { value: 'online', label: 'Online' },
+                    { value: 'other', label: 'Other' },
+                  ]
+              ).map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+              {method &&
+              !(bootstrap?.paymentMethods ?? []).some((item) => item.value === method) ? (
+                <option value={method}>{paymentMethodLabel(method)}</option>
+              ) : null}
             </Select>
           </Field>
           <Field label="Reference" htmlFor="correct-reference">

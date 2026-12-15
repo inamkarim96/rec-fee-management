@@ -3,7 +3,12 @@ import { z } from 'zod';
 import {
   ALL_PERMISSIONS,
   ALL_PERMISSION_KEYS,
+  adminGmail,
   hashPassword,
+  isSuperAdmin,
+  isSuperAdminEmail,
+  maxGoogleUsersLimit,
+  normalizeEmail,
   parsePermissions,
   requireAdmin,
 } from '../auth.js';
@@ -28,18 +33,32 @@ async function activeAdminCount(db, excludeId = null) {
   return row.c;
 }
 
-async function userRow(db, id) {
-  const row = await db.get(
-    `SELECT u.id, u.username, u.full_name, u.role_id, u.active, u.created_at,
-            u.updated_at, u.last_login_at, r.name AS role_name, r.label AS role_label
-     FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
-    [id],
+async function googleSlotsUsed(db) {
+  const rows = await db.all(
+    'SELECT DISTINCT LOWER(email) AS email FROM users WHERE email IS NOT NULL',
   );
+  const emails = new Set(rows.map((r) => normalizeEmail(r.email)).filter(Boolean));
+  const configuredAdmin = adminGmail();
+  if (configuredAdmin) {
+    emails.add(configuredAdmin);
+  }
+  return emails.size;
+}
+
+function serializeUserRow(row) {
   if (!row) return null;
+  const email = normalizeEmail(row.email);
+  const configuredAdmin = adminGmail();
+  const isSuper =
+    row.role_name === 'admin' && (configuredAdmin ? email === configuredAdmin : true);
   return {
     id: row.id,
     username: row.username,
     fullName: row.full_name,
+    email,
+    authProvider: row.auth_provider || 'local',
+    superAdminApproved: Boolean(row.super_admin_approved),
+    isSuperAdmin: isSuper,
     roleId: row.role_id,
     role: row.role_name,
     roleLabel: row.role_label,
@@ -48,6 +67,17 @@ async function userRow(db, id) {
     updatedAt: row.updated_at,
     lastLoginAt: row.last_login_at,
   };
+}
+
+async function userRow(db, id) {
+  const row = await db.get(
+    `SELECT u.id, u.username, u.full_name, u.email, u.auth_provider, u.super_admin_approved,
+            u.role_id, u.active, u.created_at, u.updated_at, u.last_login_at,
+            r.name AS role_name, r.label AS role_label
+     FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
+    [id],
+  );
+  return serializeUserRow(row);
 }
 
 router.get(
@@ -138,8 +168,10 @@ router.get(
     const params = [];
     if (search) {
       const q = `%${search}%`;
-      params.push(q, q);
-      where.push(`(u.username ILIKE $${params.length - 1} OR u.full_name ILIKE $${params.length})`);
+      params.push(q, q, q);
+      where.push(
+        `(u.username ILIKE $${params.length - 2} OR u.full_name ILIKE $${params.length - 1} OR COALESCE(u.email, '') ILIKE $${params.length})`,
+      );
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = (
@@ -150,24 +182,27 @@ router.get(
     ).c;
     const rows = (
       await db.all(
-        `SELECT u.id, u.username, u.full_name, u.role_id, u.active, u.created_at,
-                u.updated_at, u.last_login_at, r.name AS role_name, r.label AS role_label
+        `SELECT u.id, u.username, u.full_name, u.email, u.auth_provider, u.super_admin_approved,
+                u.role_id, u.active, u.created_at, u.updated_at, u.last_login_at,
+                r.name AS role_name, r.label AS role_label
          FROM users u JOIN roles r ON r.id = u.role_id
          ${clause} ORDER BY u.active DESC, u.full_name LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, pageSize, offset],
       )
-    ).map((u) => ({
-      id: u.id,
-      username: u.username,
-      fullName: u.full_name,
-      roleId: u.role_id,
-      role: u.role_name,
-      roleLabel: u.role_label,
-      active: Boolean(u.active),
-      createdAt: u.created_at,
-      lastLoginAt: u.last_login_at,
-    }));
-    res.json({ rows, total, page, pageSize, totalPages: Math.ceil(total / pageSize) });
+    ).map(serializeUserRow);
+    const googleUsersCount = await googleSlotsUsed(db);
+    const maxGoogleUsers = maxGoogleUsersLimit();
+    res.json({
+      rows,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+      googleUsersCount,
+      maxGoogleUsers,
+      adminGmailConfigured: Boolean(adminGmail()),
+      canApproveExtraGmail: isSuperAdmin(req.user),
+    });
   }),
 );
 
@@ -179,9 +214,14 @@ const createUserSchema = z.object({
     .max(50)
     .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores or hyphens.'),
   fullName: z.string().trim().min(2, 'Full name is required.').max(100),
-  password: z.string().min(12, 'Password must be at least 12 characters.').max(200),
+  email: z.string().trim().email('Enter a valid Gmail / email address.').max(120).optional().nullable(),
+  password: z
+    .union([z.string().min(12, 'Password must be at least 12 characters.').max(200), z.literal('')])
+    .optional()
+    .nullable(),
   roleId: z.coerce.number().int().positive(),
   active: z.boolean().optional(),
+  superAdminApproved: z.boolean().optional(),
 });
 
 router.post(
@@ -190,6 +230,15 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const data = validate(createUserSchema, req.body);
+    const email = normalizeEmail(data.email);
+    const hasPassword = Boolean(data.password && data.password.length > 0);
+    if (!hasPassword && !email) {
+      throw new HttpError(
+        422,
+        'PASSWORD_OR_GMAIL_REQUIRED',
+        'Provide either an initial password or a Gmail address for Google Sign-In.',
+      );
+    }
     const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
     if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
     if (role.name === 'admin') {
@@ -201,15 +250,53 @@ router.post(
     if (duplicate) {
       throw new HttpError(409, 'USERNAME_EXISTS', 'This username is already taken.');
     }
+    let extraApproved = false;
+    if (email) {
+      if (isSuperAdminEmail(email)) {
+        throw new HttpError(
+          422,
+          'RESERVED_SUPER_ADMIN_EMAIL',
+          'This Gmail is reserved for the Super Admin account configured in ADMIN_GMAIL.',
+        );
+      }
+      const dupEmail = await db.get('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+      if (dupEmail) {
+        throw new HttpError(409, 'EMAIL_EXISTS', 'This Gmail account is already assigned to another user.');
+      }
+      const limit = maxGoogleUsersLimit();
+      const used = await googleSlotsUsed(db);
+      if (used >= limit) {
+        if (!isSuperAdmin(req.user)) {
+          throw new HttpError(
+            422,
+            'MAX_GOOGLE_USERS_REACHED',
+            `Maximum ${limit} Gmail accounts reached. Adding an extra Gmail account is blocked until Super Admin approval.`,
+          );
+        }
+        if (!data.superAdminApproved) {
+          throw new HttpError(
+            422,
+            'SUPER_ADMIN_APPROVAL_REQUIRED',
+            `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before adding a 5th or extra Gmail account.`,
+          );
+        }
+        extraApproved = true;
+      }
+    }
+    const authProvider = email ? (hasPassword ? 'both' : 'google') : 'local';
     const ts = nowIso();
     const result = await db.run(
-      `INSERT INTO users (username, full_name, password_hash, role_id, active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO users
+        (username, full_name, email, auth_provider, super_admin_approved, password_hash, role_id, active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING id`,
       [
         data.username,
         data.fullName,
-        hashPassword(data.password),
+        email,
+        authProvider,
+        extraApproved ? 1 : 0,
+        hasPassword ? hashPassword(data.password) : null,
         data.roleId,
         data.active === false ? 0 : 1,
         ts,
@@ -225,6 +312,9 @@ router.post(
       newValues: {
         username: data.username,
         fullName: data.fullName,
+        email,
+        authProvider,
+        superAdminApproved: extraApproved,
         roleId: data.roleId,
         active: data.active !== false,
       },
@@ -242,8 +332,13 @@ const updateUserSchema = z.object({
     .regex(/^[A-Za-z0-9._-]+$/)
     .optional(),
   fullName: z.string().trim().min(2).max(100).optional(),
+  email: z
+    .union([z.string().trim().email('Enter a valid email address.').max(120), z.literal('')])
+    .optional()
+    .nullable(),
   roleId: z.coerce.number().int().positive().optional(),
   active: z.boolean().optional(),
+  superAdminApproved: z.boolean().optional(),
 });
 
 router.put(
@@ -254,9 +349,22 @@ router.put(
     const id = Number(req.params.id);
     const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
+    const rawOld = await db.get('SELECT password_hash, auth_provider, super_admin_approved FROM users WHERE id = $1', [id]);
     const data = validate(updateUserSchema, req.body);
     const newRoleId = data.roleId ?? old.roleId;
     const newActive = data.active === undefined ? old.active : data.active;
+    const nextEmail = data.email === undefined ? old.email : normalizeEmail(data.email);
+
+    if (isSuperAdminEmail(old.email)) {
+      if (!newActive || newRoleId !== old.roleId || nextEmail !== old.email) {
+        throw new HttpError(
+          422,
+          'SUPER_ADMIN_PROTECTED',
+          'The configured Super Admin Gmail account cannot be deactivated, downgraded, or reassigned.',
+        );
+      }
+    }
+
     if (newRoleId !== old.roleId) {
       const role = await db.get('SELECT name FROM roles WHERE id = $1', [newRoleId]);
       if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
@@ -296,12 +404,68 @@ router.put(
         throw new HttpError(409, 'USERNAME_EXISTS', 'This username is already taken.');
       }
     }
+
+    let extraApproved = Boolean(rawOld?.super_admin_approved);
+    if (nextEmail && nextEmail !== old.email) {
+      if (isSuperAdminEmail(nextEmail)) {
+        throw new HttpError(
+          422,
+          'RESERVED_SUPER_ADMIN_EMAIL',
+          'This Gmail is reserved for the Super Admin account configured in ADMIN_GMAIL.',
+        );
+      }
+      const dupEmail = await db.get(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2',
+        [nextEmail, id],
+      );
+      if (dupEmail) {
+        throw new HttpError(409, 'EMAIL_EXISTS', 'This Gmail account is already assigned to another user.');
+      }
+      if (!old.email) {
+        const limit = maxGoogleUsersLimit();
+        const used = await googleSlotsUsed(db);
+        if (used >= limit) {
+          if (!isSuperAdmin(req.user)) {
+            throw new HttpError(
+              422,
+              'MAX_GOOGLE_USERS_REACHED',
+              `Maximum ${limit} Gmail accounts reached. Adding an extra Gmail account is blocked until Super Admin approval.`,
+            );
+          }
+          if (!data.superAdminApproved) {
+            throw new HttpError(
+              422,
+              'SUPER_ADMIN_APPROVAL_REQUIRED',
+              `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before linking an extra Gmail account.`,
+            );
+          }
+          extraApproved = true;
+        }
+      }
+    }
+    if (!nextEmail) {
+      if (!rawOld?.password_hash) {
+        throw new HttpError(
+          422,
+          'PASSWORD_REQUIRED_TO_UNLINK',
+          'Set a password before removing the Gmail address from a Google-only account.',
+        );
+      }
+      extraApproved = false;
+    }
+    const nextProvider = nextEmail ? (rawOld?.password_hash ? 'both' : 'google') : 'local';
+
     await db.run(
-      `UPDATE users SET username = $1, full_name = $2, role_id = $3, active = $4, updated_at = $5
-       WHERE id = $6`,
+      `UPDATE users
+       SET username = $1, full_name = $2, email = $3, auth_provider = $4,
+           super_admin_approved = $5, role_id = $6, active = $7, updated_at = $8
+       WHERE id = $9`,
       [
         data.username ?? old.username,
         data.fullName ?? old.fullName,
+        nextEmail,
+        nextProvider,
+        extraApproved ? 1 : 0,
         newRoleId,
         newActive ? 1 : 0,
         nowIso(),
@@ -316,12 +480,20 @@ router.put(
       action: 'user.update',
       entityType: 'user',
       entityId: id,
-      oldValues: { username: old.username, fullName: old.fullName, roleId: old.roleId, active: old.active },
+      oldValues: {
+        username: old.username,
+        fullName: old.fullName,
+        email: old.email,
+        roleId: old.roleId,
+        active: old.active,
+      },
       newValues: {
         username: data.username ?? old.username,
         fullName: data.fullName ?? old.fullName,
+        email: nextEmail,
         roleId: newRoleId,
         active: newActive,
+        superAdminApproved: extraApproved,
       },
     });
     res.json(await userRow(db, id));
@@ -338,6 +510,13 @@ router.delete(
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
     if (id === req.user.id) {
       throw new HttpError(422, 'SELF_LOCKOUT', 'You cannot deactivate your own account.');
+    }
+    if (isSuperAdminEmail(old.email)) {
+      throw new HttpError(
+        422,
+        'SUPER_ADMIN_PROTECTED',
+        'The configured Super Admin Gmail account cannot be deactivated.',
+      );
     }
     if (old.role === 'admin' && (await activeAdminCount(db, id)) === 0) {
       throw new HttpError(422, 'LAST_ADMIN', 'At least one active administrator account must remain.');
@@ -370,11 +549,11 @@ router.post(
     const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
     const data = validate(resetPasswordSchema, req.body);
-    await db.run('UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3', [
-      hashPassword(data.newPassword),
-      nowIso(),
-      id,
-    ]);
+    const nextProvider = old.email ? 'both' : 'local';
+    await db.run(
+      'UPDATE users SET password_hash = $1, auth_provider = $2, updated_at = $3 WHERE id = $4',
+      [hashPassword(data.newPassword), nextProvider, nowIso(), id],
+    );
     if (id !== req.user.id) {
       await db.run('DELETE FROM sessions WHERE user_id = $1', [id]);
     }

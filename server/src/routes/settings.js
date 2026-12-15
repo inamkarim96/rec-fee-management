@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { requireAuth, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
-import { asyncHandler, currentPeriodPKT, getSetting, setSetting, validate } from '../util.js';
+import { asyncHandler, currentPeriodPKT, getSetting, HttpError, setSetting, validate } from '../util.js';
 import { markAllObligationsStale } from '../services/contributions.js';
+import { DEFAULT_PAYMENT_METHODS, normalizePaymentMethodsList } from '../services/paymentMethods.js';
 
 const router = express.Router();
 
@@ -20,6 +21,8 @@ const KEYS = [
   'default_transport_fee_paisa',
   'proration_policy',
   'auto_generate_obligations',
+  'payment_methods',
+  'default_payment_method',
 ];
 
 const DEFAULTS = {
@@ -34,6 +37,8 @@ const DEFAULTS = {
   default_transport_fee_paisa: '0',
   proration_policy: 'full_month',
   auto_generate_obligations: '0',
+  payment_methods: JSON.stringify(DEFAULT_PAYMENT_METHODS),
+  default_payment_method: 'cash',
 };
 
 const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
@@ -53,6 +58,11 @@ async function allSettings(db) {
   }
   for (const key of MONEY_KEYS) {
     values[key] = Number(values[key]) || 0;
+  }
+  try {
+    values.payment_methods = normalizePaymentMethodsList(values.payment_methods);
+  } catch {
+    values.payment_methods = DEFAULT_PAYMENT_METHODS.map((m) => ({ ...m }));
   }
   return values;
 }
@@ -92,6 +102,19 @@ const settingsSchema = z.object({
   auto_generate_obligations: z
     .union([z.boolean(), z.enum(['0', '1', 'true', 'false'])])
     .optional(),
+  payment_methods: z
+    .union([
+      z.string(),
+      z.array(
+        z.object({
+          value: z.string(),
+          label: z.string(),
+          active: z.boolean().optional(),
+        }),
+      ),
+    ])
+    .optional(),
+  default_payment_method: z.string().trim().min(1).max(30).optional(),
 });
 
 router.put(
@@ -101,16 +124,47 @@ router.put(
     const db = getDb();
     const data = validate(settingsSchema, req.body);
     const oldValues = await allSettings(db);
+    let nextMethods = oldValues.payment_methods;
+    if (data.payment_methods !== undefined) {
+      nextMethods = normalizePaymentMethodsList(data.payment_methods);
+      const nextCodes = new Set(nextMethods.map((m) => m.value));
+      const usedRows = await db.all('SELECT DISTINCT method FROM payments');
+      for (const row of usedRows) {
+        if (!nextCodes.has(row.method)) {
+          throw new HttpError(
+            422,
+            'PAYMENT_METHOD_IN_USE',
+            `Payment method "${row.method}" has recorded payments and cannot be removed. Disable it instead.`,
+          );
+        }
+      }
+    }
+    if (data.default_payment_method !== undefined) {
+      const target = data.default_payment_method.trim().toLowerCase();
+      if (!nextMethods.some((m) => m.value === target && m.active)) {
+        throw new HttpError(
+          422,
+          'INVALID_DEFAULT_METHOD',
+          'Default payment method must be an active configured payment method.',
+        );
+      }
+    }
     const changed = {};
     for (const [key, value] of Object.entries(data)) {
       if (!KEYS.includes(key)) continue;
-      const normalized =
-        key === 'auto_generate_obligations'
-          ? value === true || value === '1' || value === 'true'
-            ? '1'
-            : '0'
-          : String(value);
-      if (String(oldValues[key]) === String(normalized)) continue;
+      let normalized;
+      if (key === 'auto_generate_obligations') {
+        normalized = value === true || value === '1' || value === 'true' ? '1' : '0';
+      } else if (key === 'payment_methods') {
+        normalized = JSON.stringify(nextMethods);
+      } else if (key === 'default_payment_method') {
+        normalized = String(value).trim().toLowerCase();
+      } else {
+        normalized = String(value);
+      }
+      const prevComparable =
+        key === 'payment_methods' ? JSON.stringify(oldValues.payment_methods) : String(oldValues[key]);
+      if (prevComparable === normalized) continue;
       await setSetting(db, key, normalized, req.user.id);
       changed[key] = normalized;
     }

@@ -1,9 +1,94 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { OAuth2Client } from 'google-auth-library';
 import { HttpError, nowIso, safeJsonParse } from './util.js';
 
 export const SESSION_COOKIE = 'rec_session';
 const SESSION_DAYS = 7;
+
+export function normalizeEmail(email) {
+  if (!email) return null;
+  const trimmed = String(email).trim().toLowerCase();
+  return trimmed || null;
+}
+
+export function adminGmail() {
+  return normalizeEmail(process.env.ADMIN_GMAIL);
+}
+
+export function maxGoogleUsersLimit() {
+  const parsed = Number(process.env.MAX_GOOGLE_USERS);
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 4;
+}
+
+export function isSuperAdminEmail(email) {
+  const configured = adminGmail();
+  const normalized = normalizeEmail(email);
+  return Boolean(configured && normalized && configured === normalized);
+}
+
+export function isSuperAdmin(user) {
+  if (!user || user.role !== 'admin') return false;
+  const configured = adminGmail();
+  if (configured) {
+    return Boolean(user.email && normalizeEmail(user.email) === configured);
+  }
+  return true;
+}
+
+const googleClient = new OAuth2Client();
+let customGoogleVerifier = null;
+
+/** Test-only hook to verify Google ID tokens without network calls. */
+export function setGoogleTokenVerifier(verifier) {
+  customGoogleVerifier = typeof verifier === 'function' ? verifier : null;
+}
+
+export async function verifyGoogleIdToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') {
+    throw new HttpError(400, 'MISSING_GOOGLE_TOKEN', 'Google sign-in credential is required.');
+  }
+  if (customGoogleVerifier && process.env.NODE_ENV === 'test') {
+    const payload = await customGoogleVerifier(idToken);
+    if (!payload || !payload.email) {
+      throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Invalid Google sign-in token.');
+    }
+    if (payload.email_verified === false) {
+      throw new HttpError(403, 'EMAIL_NOT_VERIFIED', 'Google account email is not verified.');
+    }
+    return {
+      sub: String(payload.sub || payload.email),
+      email: normalizeEmail(payload.email),
+      name: String(payload.name || payload.email).trim(),
+    };
+  }
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId) {
+    throw new HttpError(
+      503,
+      'GOOGLE_AUTH_NOT_CONFIGURED',
+      'Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID).',
+    );
+  }
+  let ticket;
+  try {
+    ticket = await googleClient.verifyIdToken({ idToken, audience: clientId });
+  } catch {
+    throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Could not verify Google sign-in token.');
+  }
+  const payload = ticket.getPayload();
+  if (!payload?.email) {
+    throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', 'Google token did not include an email address.');
+  }
+  if (!payload.email_verified) {
+    throw new HttpError(403, 'EMAIL_NOT_VERIFIED', 'Your Google account email must be verified.');
+  }
+  return {
+    sub: String(payload.sub),
+    email: normalizeEmail(payload.email),
+    name: String(payload.name || payload.email).trim(),
+  };
+}
 
 export const ALL_PERMISSIONS = [
   { key: 'dashboard.view', label: 'View dashboard', group: 'Dashboard' },
@@ -49,14 +134,23 @@ export function parsePermissions(raw) {
 
 function rowToUser(row) {
   if (!row) return null;
+  const email = normalizeEmail(row.email);
+  const role = row.role_name;
+  const configuredAdmin = adminGmail();
+  const isSuper =
+    role === 'admin' && (configuredAdmin ? email === configuredAdmin : true);
   return {
     id: row.id,
     username: row.username,
     fullName: row.full_name,
+    email,
+    authProvider: row.auth_provider || 'local',
+    superAdminApproved: Boolean(row.super_admin_approved),
+    isSuperAdmin: isSuper,
     roleId: row.role_id,
-    role: row.role_name,
+    role,
     roleLabel: row.role_label,
-    permissions: row.role_name === 'admin' ? ALL_PERMISSION_KEYS : parsePermissions(row.permissions),
+    permissions: role === 'admin' ? ALL_PERMISSION_KEYS : parsePermissions(row.permissions),
     active: Boolean(row.active),
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,
@@ -152,7 +246,7 @@ export function requireAdmin(req, _res, next) {
     return next(new HttpError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'));
   }
   if (req.user.role !== 'admin') {
-    return next(new HttpError(403, 'ADMIN_REQUIRED', 'Only an administrator can manage user accounts.'));
+    return next(new HttpError(403, 'FORBIDDEN', 'Only an administrator can manage user accounts.'));
   }
   next();
 }

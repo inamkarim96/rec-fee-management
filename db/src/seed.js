@@ -72,6 +72,7 @@ if (reset) {
       scheduled_class_dates,
       fee_structures,
       students,
+      transport_vans,
       academic_sessions,
       classes,
       sessions,
@@ -185,11 +186,28 @@ const settings = {
   default_transport_fee_paisa: '0',
   proration_policy: 'full_month',
   auto_generate_obligations: '0',
+  payment_methods: JSON.stringify([
+    { value: 'cash', label: 'Cash', active: true },
+    { value: 'bank', label: 'Bank Transfer', active: true },
+    { value: 'easypaisa', label: 'EasyPaisa', active: false },
+    { value: 'online', label: 'Online', active: true },
+    { value: 'other', label: 'Other', active: true },
+  ]),
+  default_payment_method: 'cash',
 };
 for (const [key, value] of Object.entries(settings)) {
   await db.run(
     'INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES ($1, $2, $3, $4)',
     [key, value, ts, admin.id],
+  );
+}
+
+for (let i = 1; i <= 6; i += 1) {
+  await db.run(
+    `INSERT INTO transport_vans (code, name, monthly_fee_paisa, active, sort_order, created_at, updated_at)
+     VALUES ($1, $2, 0, 1, $3, $4, $5)
+     ON CONFLICT DO NOTHING`,
+    [`VAN-0${i}`, `Van ${i}`, i, ts, ts],
   );
 }
 

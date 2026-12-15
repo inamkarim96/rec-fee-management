@@ -9,9 +9,12 @@ import {
   destroySession,
   findUserById,
   hashPassword,
+  isSuperAdminEmail,
+  normalizeEmail,
   requireAuth,
   SESSION_COOKIE,
   setSessionCookie,
+  verifyGoogleIdToken,
   verifyPassword,
 } from '../auth.js';
 import { writeAudit } from '../audit.js';
@@ -40,7 +43,7 @@ router.post(
       [username],
     );
 
-    if (!row || !row.active || !verifyPassword(password, row.password_hash)) {
+    if (!row || !row.active || !row.password_hash || !verifyPassword(password, row.password_hash)) {
       await writeAudit(db, {
         user: null,
         action: 'auth.login_failed',
@@ -62,6 +65,119 @@ router.post(
       entityType: 'auth',
       entityId: user.id,
       newValues: { username: user.username },
+    });
+    res.json({
+      user,
+      permissions: ALL_PERMISSIONS,
+      orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+    });
+  }),
+);
+
+const googleLoginSchema = z.object({
+  credential: z.string().trim().min(1, 'Google sign-in credential is required.'),
+});
+
+router.post(
+  '/google',
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const { credential } = validate(googleLoginSchema, req.body);
+    checkLoginRateLimit(`google:${req.ip}`);
+
+    const profile = await verifyGoogleIdToken(credential);
+    const email = normalizeEmail(profile.email);
+    const ts = nowIso();
+    let userId = null;
+
+    if (isSuperAdminEmail(email)) {
+      const adminRole = await db.get('SELECT * FROM roles WHERE name = $1', ['admin']);
+      if (!adminRole) {
+        throw new HttpError(500, 'ROLE_MISSING', 'Administrator role is not configured.');
+      }
+      const existing = await db.get('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+      if (existing) {
+        const provider = existing.password_hash ? 'both' : 'google';
+        await db.run(
+          `UPDATE users
+           SET role_id = $1, active = 1, google_sub = $2, auth_provider = $3,
+               super_admin_approved = 1, last_login_at = $4, updated_at = $4
+           WHERE id = $5`,
+          [adminRole.id, profile.sub, provider, ts, existing.id],
+        );
+        userId = existing.id;
+      } else {
+        const base =
+          email
+            .split('@')[0]
+            .replace(/[^a-zA-Z0-9._-]/g, '')
+            .slice(0, 32) || 'superadmin';
+        let candidate = base;
+        let suffix = 1;
+        while (
+          await db.get('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [candidate])
+        ) {
+          suffix += 1;
+          candidate = `${base.slice(0, 26)}_${suffix}`;
+        }
+        const inserted = await db.run(
+          `INSERT INTO users
+            (username, full_name, email, auth_provider, google_sub, super_admin_approved,
+             password_hash, role_id, active, created_at, updated_at, last_login_at)
+           VALUES ($1, $2, $3, 'google', $4, 1, NULL, $5, 1, $6, $6, $6)
+           RETURNING id`,
+          [candidate, profile.name || 'Super Admin', email, profile.sub, adminRole.id, ts],
+        );
+        userId = Number(inserted.lastInsertRowid);
+      }
+    } else {
+      const row = await db.get(
+        `SELECT u.*, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE LOWER(u.email) = LOWER($1)`,
+        [email],
+      );
+      if (!row) {
+        await writeAudit(db, {
+          user: null,
+          action: 'auth.google_login_denied',
+          entityType: 'auth',
+          entityId: email,
+          newValues: { email, ip: req.ip, reason: 'EMAIL_NOT_AUTHORIZED' },
+        });
+        throw new HttpError(
+          403,
+          'GOOGLE_EMAIL_NOT_ALLOWED',
+          'This Gmail account is not authorized to access this system. Contact the administrator.',
+        );
+      }
+      if (!row.active) {
+        throw new HttpError(
+          403,
+          'ACCOUNT_DISABLED',
+          'This account has been deactivated. Contact the administrator.',
+        );
+      }
+      const provider = row.password_hash ? 'both' : 'google';
+      await db.run(
+        `UPDATE users
+         SET google_sub = COALESCE(google_sub, $1), auth_provider = $2,
+             last_login_at = $3, updated_at = $3
+         WHERE id = $4`,
+        [profile.sub, provider, ts, row.id],
+      );
+      userId = row.id;
+    }
+
+    clearLoginRateLimit(`google:${req.ip}`);
+    const { token, expires } = await createSession(db, userId, req.headers['user-agent'] || '');
+    setSessionCookie(res, token, expires);
+    const user = await findUserById(db, userId);
+    await writeAudit(db, {
+      user,
+      action: 'auth.google_login',
+      entityType: 'auth',
+      entityId: user.id,
+      newValues: { email: user.email, username: user.username, isSuperAdmin: user.isSuperAdmin },
     });
     res.json({
       user,
@@ -107,6 +223,13 @@ router.post(
     const db = getDb();
     const { currentPassword, newPassword } = validate(changePasswordSchema, req.body);
     const row = await db.get('SELECT * FROM users WHERE id = $1', [req.user.id]);
+    if (!row.password_hash) {
+      throw new HttpError(
+        400,
+        'NO_LOCAL_PASSWORD',
+        'Google Sign-In accounts do not have a local password to change.',
+      );
+    }
     if (!verifyPassword(currentPassword, row.password_hash)) {
       throw new HttpError(400, 'INVALID_PASSWORD', 'Current password is incorrect.');
     }
