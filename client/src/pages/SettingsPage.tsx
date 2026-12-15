@@ -92,10 +92,8 @@ type SettingsTab =
   | 'sessions'
   | 'classes'
   | 'promotion'
-  | 'tuition'
   | 'transport'
   | 'individual'
-  | 'discounts'
   | 'generation'
   | 'permissions';
 
@@ -104,10 +102,8 @@ const TABS: { key: SettingsTab; label: string }[] = [
   { key: 'sessions', label: 'Academic sessions' },
   { key: 'classes', label: 'Classes' },
   { key: 'promotion', label: 'Promotion' },
-  { key: 'tuition', label: 'Tuition contributions' },
   { key: 'transport', label: 'Transport contributions' },
   { key: 'individual', label: 'Student contributions' },
-  { key: 'discounts', label: 'Discounts & exemptions' },
   { key: 'generation', label: 'Monthly generation' },
   { key: 'permissions', label: 'Permissions' },
 ];
@@ -142,20 +138,6 @@ export default function SettingsPage() {
       {tab === 'sessions' ? <SessionsTab /> : null}
       {tab === 'classes' ? <ClassesTab /> : null}
       {tab === 'promotion' ? <PromotionTab /> : null}
-      {tab === 'tuition' ? (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-800">
-            Class-level tuition contributions apply to every student in the class. Student overrides take priority, and the
-            institution default applies when neither is configured. Changes only affect obligations from the chosen
-            effective month onwards.
-          </div>
-          <ContributionStructuresPanel
-            fixedCategory="tuition"
-            title="Tuition contribution structures"
-            subtitle="Monthly or per-class-day tuition contributions by class, with optional student overrides."
-          />
-        </div>
-      ) : null}
       {tab === 'transport' ? (
         <div className="space-y-5">
           <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-xs leading-relaxed text-sky-800">
@@ -174,26 +156,14 @@ export default function SettingsPage() {
       {tab === 'individual' ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-xs leading-relaxed text-violet-800">
-            Student-level structures override class and institution defaults. Use them for special contributions, partial
-            discounts or full exemptions, and set an effective period with a remark.
+            Student-level transport structures override class and institution defaults. Use them for a special transport
+            rate or a full transport exemption, and set an effective period with a remark.
           </div>
           <ContributionStructuresPanel
+            fixedCategory="transport"
             fixedScope="student"
-            title="Individual student contribution overrides"
-            subtitle="Every student-specific contribution, discount or exemption across all categories."
-          />
-        </div>
-      ) : null}
-      {tab === 'discounts' ? (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-amber-100 bg-amber-50/60 px-4 py-3 text-xs leading-relaxed text-amber-800">
-            Discounts reduce the tuition component first, then any remaining balance. Full exemptions charge nothing for
-            that category. Every change is recorded in the audit log.
-          </div>
-          <ContributionStructuresPanel
-            onlyAdjusted
-            title="Discounts & exemptions"
-            subtitle="Structures with a discount amount or a full exemption."
+            title="Individual student transport overrides"
+            subtitle="Student-specific transport contributions and exemptions."
           />
         </div>
       ) : null}
@@ -306,18 +276,8 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
           </div>
         </Panel>
 
-        <Panel title="Institution-wide contribution defaults" subtitle="Applied automatically when no class or student structure overrides them">
+        <Panel title="Institution-wide transport default" subtitle="Applied only to opted-in transport students with no van, class or student rate">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Default tuition contribution (Rs / month)" htmlFor="default-tuition">
-              <Input
-                id="default-tuition"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.default_tuition_fee_paisa / 100}
-                onChange={(event) => set('default_tuition_fee_paisa', Math.round(Number(event.target.value || 0) * 100))}
-              />
-            </Field>
             <Field
               label="Default transport contribution (Rs / month)"
               hint="Applied only to opted-in transport students with no van/class/student rate."
@@ -335,7 +295,8 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
           </div>
           <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
             Only students marked <strong>Student uses transport</strong> are charged monthly transport contributions and
-            included in transport totals. Students who do not use transport are excluded automatically.
+            included in transport totals. Students who do not use transport are excluded automatically. Tuition, other
+            charges and discounts are disabled in this transport-only setup.
           </p>
         </Panel>
 
