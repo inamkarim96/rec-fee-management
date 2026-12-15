@@ -50,7 +50,7 @@ npm run dev          # API on :3001 + Vite dev server on :5173
 
 Open **http://localhost:5173**.
 
-The Vite dev server proxies `/api` to `http://localhost:3001`.
+The Vite dev server proxies `/api` to `http://127.0.0.1:3001`.
 
 ### Build and run (production-style, single process)
 

@@ -53,7 +53,7 @@ const optionalMoney = z.union([z.string(), z.number()]).optional().nullable();
 const studentBase = z.object({
   registrationNo: z.string().trim().min(1, 'Registration number is required.').max(40),
   name: z.string().trim().min(1, 'Student name is required.').max(120),
-  fatherName: z.string().trim().min(1, "Father's name is required.").max(120),
+  fatherName: z.string().trim().max(120).optional().nullable(),
   contact: z.string().trim().max(40).optional().nullable(),
   admissionDate: dateField,
   classId: z.coerce.number().int().positive(),

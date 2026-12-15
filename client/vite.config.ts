@@ -4,9 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   // Read VITE_API_TARGET from the shell or from client/.env* so the dev proxy
-  // can point at a backend running somewhere other than localhost:3001.
+  // can point at a backend running somewhere other than 127.0.0.1:3001.
   const env = loadEnv(mode, '.', 'VITE_');
-  const apiTarget = env.VITE_API_TARGET || 'http://localhost:3001';
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3001';
 
   return {
     plugins: [react(), tailwindcss()],

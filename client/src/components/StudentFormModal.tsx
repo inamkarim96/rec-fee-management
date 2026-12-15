@@ -172,7 +172,7 @@ export default function StudentFormModal({
               placeholder="Full name"
             />
           </Field>
-          <Field label="Father's name" required htmlFor="father-name">
+          <Field label="Father's name (optional)" htmlFor="father-name">
             <Input
               id="father-name"
               value={form.fatherName}

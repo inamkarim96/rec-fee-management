@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Bus, Search, UserRound, X } from 'lucide-react';
 import { api, useDebounced } from '../lib/api';
 import { cx } from '../lib/format';
@@ -95,6 +95,7 @@ export default function StudentPicker({
   const [options, setOptions] = useState<StudentOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  const [keyboardMenuStyle, setKeyboardMenuStyle] = useState<CSSProperties | undefined>();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const debouncedSearch = useDebounced(query, 140);
@@ -170,6 +171,70 @@ export default function StudentPicker({
     setOpen(true);
     window.setTimeout(() => inputRef.current?.focus(), 20);
   };
+
+  useEffect(() => {
+    if (!open || value) {
+      setKeyboardMenuStyle(undefined);
+      return;
+    }
+    const viewport = window.visualViewport;
+    const updatePosition = () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const rect = root.getBoundingClientRect();
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+      const keyboardVisible =
+        document.body.classList.contains('keyboard-open') ||
+        (viewport?.height != null && viewport.height < window.innerHeight * 0.78);
+      const mobile = window.matchMedia('(max-width: 639px)').matches;
+      if (!keyboardVisible || !mobile) {
+        setKeyboardMenuStyle(undefined);
+        return;
+      }
+
+      const above = Math.max(0, rect.top - viewportTop - 8);
+      const below = Math.max(0, viewportBottom - rect.bottom - 8);
+      const placeAbove = below < 220 && above > below;
+      const available = placeAbove ? above : below;
+      const height = Math.min(340, available >= 120 ? available : Math.max(120, viewportBottom - viewportTop - 16));
+      const top = available < 120
+        ? viewportTop + 8
+        : placeAbove
+          ? rect.top - height - 8
+          : rect.bottom + 8;
+      const nextStyle: CSSProperties = {
+        position: 'fixed',
+        left: Math.round(rect.left),
+        top: Math.round(top),
+        width: Math.round(rect.width),
+        maxHeight: Math.round(height),
+      };
+      setKeyboardMenuStyle((previous) => {
+        if (
+          previous &&
+          previous.left === nextStyle.left &&
+          previous.top === nextStyle.top &&
+          previous.width === nextStyle.width &&
+          previous.maxHeight === nextStyle.maxHeight
+        ) return previous;
+        return nextStyle;
+      });
+    };
+    updatePosition();
+    viewport?.addEventListener('resize', updatePosition);
+    viewport?.addEventListener('scroll', updatePosition);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('focusin', updatePosition);
+    return () => {
+      viewport?.removeEventListener('resize', updatePosition);
+      viewport?.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('focusin', updatePosition);
+    };
+  }, [open, value]);
 
   return (
     <div className="relative" ref={rootRef}>
@@ -261,14 +326,20 @@ export default function StudentPicker({
       )}
 
       {open && !value && !disabled ? (
-        <div className="absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div
+          style={keyboardMenuStyle}
+          className="absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        >
           <div className="hidden grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:grid">
             <span>Student Name</span>
             <span>Reg. No.</span>
             <span>Father&apos;s Name</span>
             <span className="text-right">Class</span>
           </div>
-          <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-1 sm:max-h-72">
+          <div
+            style={keyboardMenuStyle ? { maxHeight: 'calc(100% - 2.75rem)' } : undefined}
+            className="max-h-[60vh] overflow-y-auto overscroll-contain p-1 sm:max-h-72"
+          >
             {options.length === 0 && !loading ? (
               <p className="px-3 py-6 text-center text-sm text-slate-400">
                 No matching active students found{classId ? ' in this class' : ''}.
