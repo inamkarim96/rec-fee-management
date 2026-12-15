@@ -51,6 +51,12 @@ function totalRow(label, value, type = 'money') {
   return { label, value, type };
 }
 
+function monthlyStudentStatusRank(row) {
+  if (row.status === 'PAID' || row.status === 'OVERPAID') return 0;
+  if (row.status === 'PARTIAL') return 1;
+  return 2;
+}
+
 function formatCell(value, type) {
   if (value == null || value === '') return '—';
   if (type === 'money') return money(value);
@@ -165,7 +171,12 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         { key: 'outstandingPaisa', label: 'Outstanding', width: 62, type: 'money', align: 'right' },
         { key: 'status', label: 'Status', width: 32, type: 'status' },
       ],
-      rows: report.rows,
+      rows: [...report.rows].sort(
+        (a, b) =>
+          monthlyStudentStatusRank(a) - monthlyStudentStatusRank(b) ||
+          a.classSort - b.classSort ||
+          a.studentName.localeCompare(b.studentName, undefined, { sensitivity: 'base' }),
+      ),
       totals: {
         studentName: 'Grand Total',
         monthPaidPaisa: report.summary.totalCollectionPaisa,

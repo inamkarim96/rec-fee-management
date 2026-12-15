@@ -30,6 +30,26 @@ function safeSheetName(name, used) {
 const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
 const SOFT_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
 const TOTAL_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+const STATUS_FILLS = {
+  PAID: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } },
+  OVERPAID: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } },
+  PARTIAL: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } },
+  UNPAID: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } },
+  NO_DUES: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } },
+};
+
+function excelColumnWidth(table, column) {
+  const lengths = [column.label.length + 3];
+  for (const row of table.rows || []) {
+    const value = rawValue(row, column);
+    if (value !== null && value !== undefined) lengths.push(String(value).length + 1);
+  }
+  if (table.totals && column.key in table.totals) {
+    const value = table.totals[column.key];
+    if (value !== null && value !== undefined) lengths.push(String(value).length + 1);
+  }
+  return Math.min(42, Math.max(10, Math.round(column.width / 6.6), ...lengths));
+}
 
 export async function renderReportExcel(model) {
   const wb = new ExcelJS.Workbook();
@@ -46,7 +66,7 @@ export async function renderReportExcel(model) {
     });
     sheet.columns = table.columns.map((c) => ({
       key: c.key,
-      width: Math.max(9, Math.round(c.width / 6.6)),
+      width: excelColumnWidth(table, c),
       style: {
         alignment: { vertical: 'middle', horizontal: c.align === 'right' ? 'right' : 'left' },
       },
@@ -69,9 +89,10 @@ export async function renderReportExcel(model) {
       cell.alignment = {
         vertical: 'middle',
         horizontal: column.align === 'right' ? 'right' : 'left',
+        wrapText: true,
       };
     });
-    headerRow.height = 20;
+    headerRow.height = 28;
 
     let current = 5;
     (table.rows || []).forEach((dataRow, index) => {
@@ -83,6 +104,15 @@ export async function renderReportExcel(model) {
         if (column.type === 'money') {
           cell.numFmt = '#,##0.00';
           cell.alignment = { horizontal: 'right' };
+        } else if (column.type === 'number') {
+          cell.numFmt = '#,##0';
+          cell.alignment = { horizontal: 'right' };
+        } else if (column.type === 'status') {
+          const status = dataRow[column.key];
+          if (STATUS_FILLS[status]) {
+            cell.fill = STATUS_FILLS[status];
+            cell.font = { bold: true, size: 9, color: { argb: 'FF0F172A' } };
+          }
         }
         cell.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } };
         if (index % 2 === 1) cell.fill = SOFT_FILL;
@@ -96,15 +126,22 @@ export async function renderReportExcel(model) {
         const cell = totalRow.getCell(colIndex + 1);
         const value = column.key in table.totals ? table.totals[column.key] : '';
         cell.value =
-          column.type === 'money'
-            ? Number(value || 0) / 100
-            : value === ''
-              ? ''
-              : formatCell(value, column.type);
+          value === ''
+            ? ''
+            : column.type === 'money'
+              ? Number(value || 0) / 100
+              : column.type === 'number' && Number.isFinite(Number(value))
+                ? Number(value)
+                : column.type === 'status'
+                  ? statusLabel(value)
+                  : value;
         cell.font = { bold: true, size: 9, color: { argb: 'FF0F172A' } };
         cell.fill = TOTAL_FILL;
         if (column.type === 'money') {
           cell.numFmt = '#,##0.00';
+          cell.alignment = { horizontal: 'right' };
+        } else if (column.type === 'number' && value !== '' && Number.isFinite(Number(value))) {
+          cell.numFmt = '#,##0';
           cell.alignment = { horizontal: 'right' };
         }
         cell.border = { top: { style: 'thin', color: { argb: 'FF0F172A' } } };
