@@ -105,7 +105,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
     where.push(`(s.name ILIKE ${a} OR s.registration_no ILIKE ${b} OR p.transaction_no ILIKE ${c})`);
   }
   const rows = await db.all(
-    `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.method, p.reference,
+    `SELECT p.id, p.student_id, p.transaction_no, p.payment_date, p.amount_paisa, p.method, p.reference,
             p.remarks, p.created_at, s.name AS student_name, s.registration_no,
             s.father_name, c.name AS class_name, c.id AS class_id,
             u.full_name AS entered_by_name, r.receipt_no
