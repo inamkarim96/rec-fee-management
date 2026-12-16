@@ -63,6 +63,7 @@ interface SettingsShape {
   auto_generate_obligations: string;
   payment_methods?: PaymentMethodConfig[];
   default_payment_method?: string;
+  max_google_users: number;
 }
 
 const FALLBACK_PAYMENT_METHODS: PaymentMethodConfig[] = [
@@ -108,7 +109,7 @@ const TABS: { key: SettingsTab; label: string }[] = [
 ];
 
 export default function SettingsPage() {
-  const { refreshBootstrap } = useAuth();
+  const { refreshBootstrap, user } = useAuth();
   const [tab, setTab] = useState<SettingsTab>('general');
   const { data, loading, error, refetch } = useApi<{ settings: SettingsShape }>('/settings');
 
@@ -133,7 +134,7 @@ export default function SettingsPage() {
         <Tabs items={TABS} value={tab} onChange={setTab} />
       </div>
 
-      {tab === 'general' ? <GeneralTab settings={data.settings} onSaved={saved} /> : null}
+      {tab === 'general' ? <GeneralTab settings={data.settings} onSaved={saved} canManageGmailLimit={Boolean(user?.isSuperAdmin)} /> : null}
       {tab === 'sessions' ? <SessionsTab /> : null}
       {tab === 'classes' ? <ClassesTab /> : null}
       {tab === 'promotion' ? <PromotionTab /> : null}
@@ -176,7 +177,7 @@ export default function SettingsPage() {
 /* General                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: () => Promise<void> | void }) {
+function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: SettingsShape; onSaved: () => Promise<void> | void; canManageGmailLimit: boolean }) {
   const toast = useToast();
   const [form, setForm] = useState<SettingsShape>(settings);
   const [newMethodLabel, setNewMethodLabel] = useState('');
@@ -298,6 +299,32 @@ function GeneralTab({ settings, onSaved }: { settings: SettingsShape; onSaved: (
             charges and discounts are disabled in this transport-only setup.
           </p>
         </Panel>
+
+        {canManageGmailLimit ? (
+          <Panel
+            title="Google Sign-In account limit"
+            subtitle="Control how many unique Gmail accounts can be linked to staff users."
+          >
+            <div className="max-w-sm">
+              <Field
+                label="Maximum Gmail accounts"
+                required
+                hint="Includes the Super Admin Gmail. This limit blocks new accounts when reached; it does not disable existing users."
+                htmlFor="max-google-users"
+              >
+                <Input
+                  id="max-google-users"
+                  type="number"
+                  min="1"
+                  max="1000000"
+                  step="1"
+                  value={form.max_google_users}
+                  onChange={(event) => set('max_google_users', Math.max(1, Math.floor(Number(event.target.value || 1))))}
+                />
+              </Field>
+            </div>
+          </Panel>
+        ) : null}
 
         <Panel title="Monthly generation" subtitle="How obligations are created and prorated">
           <div className="grid gap-4 sm:grid-cols-2">

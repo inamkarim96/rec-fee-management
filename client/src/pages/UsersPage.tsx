@@ -116,8 +116,9 @@ export default function UsersPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
         <span>
-          Only the administrator can manage accounts and Google Sign-In access. New staff accounts can be granted or
-          restricted permissions in the <strong>Roles &amp; permissions</strong> tab.
+            Only the administrator can manage accounts and Google Sign-In access. The Super Admin sets the Gmail account
+            limit in <strong>Settings</strong>. New staff accounts can be granted or restricted permissions in the{' '}
+            <strong>Roles &amp; permissions</strong> tab.
         </span>
         {users.data?.maxGoogleUsers != null ? (
           <Badge tone={(users.data.googleUsersCount ?? 0) >= users.data.maxGoogleUsers ? 'amber' : 'indigo'}>
@@ -498,7 +499,7 @@ function UserFormModal({
         </Field>
         <Field
           label="Gmail address (Google Sign-In)"
-          hint={`Up to ${maxGoogleUsers} Gmails by default (${googleUsersCount}/${maxGoogleUsers} used).`}
+          hint={`Administrator-configured limit: ${googleUsersCount}/${maxGoogleUsers} Gmail accounts used.`}
           htmlFor="user-email"
         >
           <Input
@@ -528,7 +529,7 @@ function UserFormModal({
               </label>
             ) : (
               <p className="mt-1">
-                Adding a 5th or additional Gmail account is blocked until approved by the Super Admin.
+                Additional Gmail accounts are blocked until approved by the Super Admin.
               </p>
             )}
           </div>

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
-import { HttpError, nowIso, safeJsonParse } from './util.js';
+import { getSetting, HttpError, nowIso, safeJsonParse } from './util.js';
 
 export const SESSION_COOKIE = 'rec_session';
 const SESSION_DAYS = 7;
@@ -16,9 +16,10 @@ export function adminGmail() {
   return normalizeEmail(process.env.ADMIN_GMAIL);
 }
 
-export function maxGoogleUsersLimit() {
-  const parsed = Number(process.env.MAX_GOOGLE_USERS);
-  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 4;
+export async function maxGoogleUsersLimit(db) {
+  const saved = db ? await getSetting(db, 'max_google_users', null) : null;
+  const parsed = Number(saved ?? process.env.MAX_GOOGLE_USERS);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 4;
 }
 
 export function isSuperAdminEmail(email) {

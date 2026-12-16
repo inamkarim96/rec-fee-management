@@ -19,7 +19,7 @@ router.get(
       googleClientId: String(process.env.GOOGLE_CLIENT_ID || '').trim() || null,
       googleAuthEnabled: Boolean(String(process.env.GOOGLE_CLIENT_ID || '').trim()),
       adminGmailConfigured: Boolean(adminGmail()),
-      maxGoogleUsers: maxGoogleUsersLimit(),
+      maxGoogleUsers: await maxGoogleUsersLimit(db),
       version: '2.0.0',
     });
   }),

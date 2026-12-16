@@ -191,7 +191,7 @@ router.get(
       )
     ).map(serializeUserRow);
     const googleUsersCount = await googleSlotsUsed(db);
-    const maxGoogleUsers = maxGoogleUsersLimit();
+    const maxGoogleUsers = await maxGoogleUsersLimit(db);
     res.json({
       rows,
       total,
@@ -262,7 +262,7 @@ router.post(
       if (dupEmail) {
         throw new HttpError(409, 'EMAIL_EXISTS', 'This Gmail account is already assigned to another user.');
       }
-      const limit = maxGoogleUsersLimit();
+      const limit = await maxGoogleUsersLimit(db);
       const used = await googleSlotsUsed(db);
       if (used >= limit) {
         if (!isSuperAdmin(req.user)) {
@@ -276,7 +276,7 @@ router.post(
           throw new HttpError(
             422,
             'SUPER_ADMIN_APPROVAL_REQUIRED',
-            `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before adding a 5th or extra Gmail account.`,
+            `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before adding another Gmail account.`,
           );
         }
         extraApproved = true;
@@ -420,7 +420,7 @@ router.put(
         throw new HttpError(409, 'EMAIL_EXISTS', 'This Gmail account is already assigned to another user.');
       }
       if (!old.email) {
-        const limit = maxGoogleUsersLimit();
+        const limit = await maxGoogleUsersLimit(db);
         const used = await googleSlotsUsed(db);
         if (used >= limit) {
           if (!isSuperAdmin(req.user)) {
@@ -434,7 +434,7 @@ router.put(
             throw new HttpError(
               422,
               'SUPER_ADMIN_APPROVAL_REQUIRED',
-              `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before linking an extra Gmail account.`,
+              `Maximum ${limit} Gmail accounts reached. Super Admin approval is required before linking another Gmail account.`,
             );
           }
           extraApproved = true;

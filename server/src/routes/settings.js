@@ -1,6 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
-import { requireAuth, requirePermission } from '../auth.js';
+import { isSuperAdmin, requireAuth, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, HttpError, setSetting, validate } from '../util.js';
@@ -23,6 +23,7 @@ const KEYS = [
   'auto_generate_obligations',
   'payment_methods',
   'default_payment_method',
+  'max_google_users',
 ];
 
 const DEFAULTS = {
@@ -39,6 +40,7 @@ const DEFAULTS = {
   auto_generate_obligations: '0',
   payment_methods: JSON.stringify(DEFAULT_PAYMENT_METHODS),
   default_payment_method: 'cash',
+  max_google_users: String(process.env.MAX_GOOGLE_USERS || 4),
 };
 
 const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
@@ -58,6 +60,10 @@ async function allSettings(db) {
   }
   for (const key of MONEY_KEYS) {
     values[key] = Number(values[key]) || 0;
+  }
+  values.max_google_users = Number.parseInt(values.max_google_users, 10);
+  if (!Number.isSafeInteger(values.max_google_users) || values.max_google_users < 1) {
+    values.max_google_users = Number(process.env.MAX_GOOGLE_USERS) || 4;
   }
   try {
     values.payment_methods = normalizePaymentMethodsList(values.payment_methods);
@@ -115,6 +121,7 @@ const settingsSchema = z.object({
     ])
     .optional(),
   default_payment_method: z.string().trim().min(1).max(30).optional(),
+  max_google_users: z.coerce.number().int().min(1).max(1_000_000).optional(),
 });
 
 router.put(
@@ -124,6 +131,13 @@ router.put(
     const db = getDb();
     const data = validate(settingsSchema, req.body);
     const oldValues = await allSettings(db);
+    if (
+      data.max_google_users !== undefined &&
+      data.max_google_users !== oldValues.max_google_users &&
+      !isSuperAdmin(req.user)
+    ) {
+      throw new HttpError(403, 'SUPER_ADMIN_REQUIRED', 'Only the Super Admin can change the Gmail account limit.');
+    }
     let nextMethods = oldValues.payment_methods;
     if (data.payment_methods !== undefined) {
       nextMethods = normalizePaymentMethodsList(data.payment_methods);
@@ -159,6 +173,8 @@ router.put(
         normalized = JSON.stringify(nextMethods);
       } else if (key === 'default_payment_method') {
         normalized = String(value).trim().toLowerCase();
+      } else if (key === 'max_google_users') {
+        normalized = String(Math.floor(Number(value)));
       } else {
         normalized = String(value);
       }
