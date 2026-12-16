@@ -63,6 +63,8 @@ export default function StudentFormModal({
   const [form, setForm] = useState<FormState>(() => toForm(null, bootstrap?.today ?? ''));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [registrationPreview, setRegistrationPreview] = useState<string | null>(null);
+  const [registrationPreviewError, setRegistrationPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -71,6 +73,27 @@ export default function StudentFormModal({
     setForm(next);
     setError(null);
   }, [open, student, bootstrap?.today, defaultClassId]);
+
+  useEffect(() => {
+    if (!open || student) {
+      setRegistrationPreview(null);
+      setRegistrationPreviewError(null);
+      return;
+    }
+    let cancelled = false;
+    setRegistrationPreview(null);
+    setRegistrationPreviewError(null);
+    api<{ registrationNo: string }>('/students/next-registration-number')
+      .then((result) => {
+        if (!cancelled) setRegistrationPreview(result.registrationNo);
+      })
+      .catch(() => {
+        if (!cancelled) setRegistrationPreviewError('The number will be assigned when you save.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, student]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -150,12 +173,14 @@ export default function StudentFormModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Registration number"
-            hint={student ? 'Permanent student ID. It cannot be changed.' : 'Assigned automatically when this student is saved.'}
+            hint={student
+              ? 'Permanent student ID. It cannot be changed.'
+              : registrationPreviewError ?? 'Preview of the next global student ID. The server confirms the unique number when you save.'}
             htmlFor="reg-no"
           >
             <Input
               id="reg-no"
-              value={student ? form.registrationNo : 'Assigned automatically'}
+              value={student ? form.registrationNo : registrationPreview ?? 'Loading next number…'}
               readOnly
               className="bg-slate-50 text-slate-500"
               placeholder={student ? '' : 'Assigned automatically'}

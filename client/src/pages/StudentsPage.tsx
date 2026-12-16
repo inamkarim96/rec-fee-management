@@ -7,9 +7,12 @@ import {
   GraduationCap,
   Pencil,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
+  Trash2,
   Upload,
   UserRound,
+  UserX,
   Users,
   X,
 } from 'lucide-react';
@@ -22,10 +25,12 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Field,
   IconButton,
+  Input,
   Modal,
   Money,
   PageHeader,
@@ -49,10 +54,14 @@ function studentColumns({
   transportOnly,
   canManage,
   onEdit,
+  onChangeStatus,
+  onArchive,
 }: {
   transportOnly: boolean;
   canManage: boolean;
   onEdit: (student: Student) => void;
+  onChangeStatus: (student: Student) => void;
+  onArchive: (student: Student) => void;
 }): DataTableColumn<Student>[] {
   return [
     {
@@ -173,12 +182,23 @@ function studentColumns({
             </Button>
           </Link>
           {canManage ? (
-            <IconButton
-              label="Edit student"
-              icon={Pencil}
-              variant="secondary"
-              onClick={() => onEdit(student)}
-            />
+            <>
+              <IconButton
+                label="Edit student"
+                icon={Pencil}
+                variant="secondary"
+                onClick={() => onEdit(student)}
+              />
+              <IconButton
+                label={student.status === 'active' ? 'Change student status' : 'Reactivate student'}
+                icon={student.status === 'active' ? UserX : RotateCcw}
+                variant={student.status === 'active' ? 'danger' : 'success'}
+                onClick={() => onChangeStatus(student)}
+              />
+              {student.status === 'active' ? (
+                <IconButton label="Remove student from active list" icon={Trash2} variant="danger" onClick={() => onArchive(student)} />
+              ) : null}
+            </>
           ) : null}
         </div>
       ),
@@ -192,12 +212,16 @@ function StudentCard({
   canManage,
   onEdit,
   onNavigate,
+  onChangeStatus,
+  onArchive,
 }: {
   student: Student;
   transportOnly: boolean;
   canManage: boolean;
   onEdit: (student: Student) => void;
   onNavigate: (student: Student) => void;
+  onChangeStatus: (student: Student) => void;
+  onArchive: (student: Student) => void;
 }) {
   return (
     <div
@@ -256,17 +280,43 @@ function StudentCard({
       </div>
       <div className="flex shrink-0 flex-col items-center gap-1">
         {canManage ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onEdit(student);
-            }}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition active:bg-slate-100"
-            aria-label={`Edit ${student.name}`}
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onEdit(student);
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition active:bg-slate-100"
+              aria-label={`Edit ${student.name}`}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            {student.status === 'active' ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onArchive(student);
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition active:bg-rose-50"
+                aria-label={`Remove ${student.name} from active students`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onChangeStatus(student);
+              }}
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition active:bg-slate-100 ${student.status === 'active' ? 'text-rose-500' : 'text-emerald-600'}`}
+              aria-label={student.status === 'active' ? `Deactivate ${student.name}` : `Reactivate ${student.name}`}
+            >
+              {student.status === 'active' ? <UserX className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+            </button>
+          </>
         ) : null}
         <ChevronRight className="h-4 w-4 text-slate-300" />
       </div>
@@ -281,6 +331,7 @@ export default function StudentsPage({
 } = {}) {
   const { bootstrap, has } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search, 300);
   const [classId, setClassId] = useState('');
@@ -291,6 +342,9 @@ export default function StudentsPage({
   const [importOpen, setImportOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
+  const [statusStudent, setStatusStudent] = useState<Student | null>(null);
+  const [archivingStudent, setArchivingStudent] = useState<Student | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   const activeFilters = [sessionId, classId, status !== 'all' ? status : ''].filter(Boolean).length;
 
@@ -324,6 +378,21 @@ export default function StudentsPage({
   const openEdit = (student: Student) => {
     setEditing(student);
     setFormOpen(true);
+  };
+
+  const archiveStudent = async () => {
+    if (!archivingStudent) return;
+    setArchiving(true);
+    try {
+      await apiClient.delete(`/students/${archivingStudent.id}`);
+      toast.success('Student removed from active list', 'Contribution and payment history is preserved. Reactivate the student from the status filter if needed.');
+      setArchivingStudent(null);
+      refetch();
+    } catch (err) {
+      toast.error('Could not remove student', errorDetails(err));
+    } finally {
+      setArchiving(false);
+    }
   };
 
   const rows = data?.rows ?? [];
@@ -473,6 +542,8 @@ export default function StudentsPage({
                 transportOnly,
                 canManage: has('students.manage'),
                 onEdit: openEdit,
+                onChangeStatus: setStatusStudent,
+                onArchive: setArchivingStudent,
               })}
               renderCard={(student) => (
                 <StudentCard
@@ -481,6 +552,8 @@ export default function StudentsPage({
                   canManage={has('students.manage')}
                   onEdit={openEdit}
                   onNavigate={(item) => navigate(`/students/${item.id}`)}
+                  onChangeStatus={setStatusStudent}
+                  onArchive={setArchivingStudent}
                 />
               )}
               onRowClick={(student) => navigate(`/students/${student.id}`)}
@@ -572,12 +645,130 @@ export default function StudentsPage({
         onSaved={() => refetch()}
       />
 
+      <StudentStatusModal
+        student={statusStudent}
+        today={bootstrap?.today ?? ''}
+        onClose={() => setStatusStudent(null)}
+        onSaved={() => {
+          setStatusStudent(null);
+          refetch();
+        }}
+        onError={(message) => toast.error('Could not update student', message)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(archivingStudent)}
+        onClose={() => setArchivingStudent(null)}
+        onConfirm={() => void archiveStudent()}
+        title="Remove student from active list?"
+        description={
+          archivingStudent ? (
+            <>
+              <strong>{archivingStudent.name}</strong> ({archivingStudent.registrationNo}) will be marked inactive.
+              All contribution, receipt, and payment history is retained. You can reactivate this student later.
+            </>
+          ) : null
+        }
+        confirmLabel="Remove student"
+        tone="danger"
+        loading={archiving}
+      />
+
       <ImportStudentsModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={() => refetch()}
       />
     </div>
+  );
+}
+
+function StudentStatusModal({
+  student,
+  today,
+  onClose,
+  onSaved,
+  onError,
+}: {
+  student: Student | null;
+  today: string;
+  onClose: () => void;
+  onSaved: () => void;
+  onError: (message: string) => void;
+}) {
+  const toast = useToast();
+  const [status, setStatus] = useState('inactive');
+  const [date, setDate] = useState(today);
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!student) return;
+    setStatus(student.status === 'active' ? 'inactive' : 'active');
+    setDate(today);
+    setReason('');
+    setError(null);
+  }, [student, today]);
+
+  const save = async () => {
+    if (!student) return;
+    if (reason.trim().length < 3) {
+      setError('Enter a reason with at least 3 characters.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await apiClient.post(`/students/${student.id}/status`, { status, date, reason: reason.trim() });
+      toast.success('Student status updated', `${student.name} is now ${statusLabel(status)}.`);
+      onSaved();
+    } catch (err) {
+      const message = errorDetails(err);
+      setError(message);
+      onError(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(student)}
+      onClose={onClose}
+      title={status === 'active' ? 'Reactivate student' : 'Deactivate student'}
+      description="This changes the student's active status and preserves all contribution and payment history. You can reactivate them later."
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant={status === 'active' ? 'success' : 'danger'} onClick={save} loading={saving}>
+            {status === 'active' ? 'Reactivate' : 'Deactivate'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Student">
+          <Input value={student ? `${student.name} · ${student.registrationNo}` : ''} readOnly />
+        </Field>
+        <Field label="New status" required htmlFor="student-list-status">
+          <Select id="student-list-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="transferred">Transferred</option>
+            <option value="graduated">Graduated</option>
+            <option value="withdrawn">Withdrawn</option>
+          </Select>
+        </Field>
+        <Field label="Effective date" required htmlFor="student-list-status-date">
+          <Input id="student-list-status-date" type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} />
+        </Field>
+        <Field label="Reason" required error={error} htmlFor="student-list-status-reason">
+          <Input id="student-list-status-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Enter reason for this status change" />
+        </Field>
+      </div>
+    </Modal>
   );
 }
 

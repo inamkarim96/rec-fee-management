@@ -625,6 +625,28 @@ router.post(
 );
 
 router.get(
+  '/next-registration-number',
+  requirePermission('students.manage'),
+  asyncHandler(async (_req, res) => {
+    const db = getDb();
+    const row = await db.get(
+      `SELECT GREATEST(
+         last_number,
+         COALESCE((
+           SELECT MAX(registration_no::BIGINT)
+           FROM students
+           WHERE registration_no ~ '^[0-9]{1,18}$'
+         ), 0)
+       ) + 1 AS next_number
+       FROM student_registration_counter
+       WHERE id = 1`,
+    );
+    if (!row) throw new HttpError(500, 'REGISTRATION_COUNTER_MISSING', 'Student registration numbering is not initialized.');
+    res.json({ registrationNo: String(row.next_number) });
+  }),
+);
+
+router.get(
   '/:id',
   requirePermission('students.view'),
   asyncHandler(async (req, res) => {
