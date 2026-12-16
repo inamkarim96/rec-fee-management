@@ -251,7 +251,7 @@ export default function DailyReportPage() {
           </Panel>
 
           <p className="text-[11px] text-slate-400">
-            Generated from posted payments only. Reversed and corrected entries are excluded from the total
+            Includes posted payments only. Reversed and corrected entries are excluded from the total
             but retained in the audit trail.
           </p>
         </div>

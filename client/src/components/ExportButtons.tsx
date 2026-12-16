@@ -32,9 +32,9 @@ export default function ExportButtons({
     setBusy(format);
     try {
       await downloadFile(`${path}${qs({ ...params, format })}`, `${filename}.${format === 'excel' ? 'xlsx' : format}`);
-      toast.success('Export ready', `${filename}.${format === 'excel' ? 'xlsx' : format} downloaded.`);
+      toast.success('Download complete', `${filename}.${format === 'excel' ? 'xlsx' : format} downloaded.`);
     } catch (err) {
-      toast.error('Export failed', errorDetails(err));
+      toast.error('Download failed', errorDetails(err));
     } finally {
       setBusy(null);
     }
