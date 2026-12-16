@@ -164,8 +164,13 @@ router.get(
     const db = getDb();
     const { page, pageSize, offset } = parsePagination(req.query, { defaultSize: 25 });
     const search = String(req.query.search || '').trim();
+    const status = String(req.query.status || 'active');
     const where = [];
     const params = [];
+    if (status === 'active' || status === 'inactive') {
+      params.push(status === 'active' ? 1 : 0);
+      where.push(`u.active = $${params.length}`);
+    }
     if (search) {
       const q = `%${search}%`;
       params.push(q, q, q);

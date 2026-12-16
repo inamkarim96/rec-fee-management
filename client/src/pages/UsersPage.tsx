@@ -63,6 +63,7 @@ export default function UsersPage() {
   const toast = useToast();
   const [tab, setTab] = useState<'users' | 'roles'>('users');
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('active');
   const debounced = useDebounced(search, 300);
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
@@ -76,7 +77,7 @@ export default function UsersPage() {
     setPage(1);
   }, [debounced]);
 
-  const users = useApi<UsersResponse>(`/users${qs({ search: debounced, page, pageSize: 20 })}`);
+  const users = useApi<UsersResponse>(`/users${qs({ search: debounced, status, page, pageSize: 20 })}`);
   const roles = useApi<{ roles: Role[]; permissions: PermissionInfo[] }>('/roles');
 
   const deactivate = async () => {
@@ -141,7 +142,21 @@ export default function UsersPage() {
       {tab === 'users' ? (
         <>
           <div className="card mb-4 p-3">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search by username or full name…" />
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
+              <SearchInput value={search} onChange={setSearch} placeholder="Search by username or full name…" />
+              <Select
+                aria-label="Filter users by status"
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value as 'active' | 'inactive' | 'all');
+                  setPage(1);
+                }}
+              >
+                <option value="active">Active users</option>
+                <option value="inactive">Inactive users</option>
+                <option value="all">All users</option>
+              </Select>
+            </div>
           </div>
 
           <div className="card overflow-hidden">
