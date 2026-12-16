@@ -79,7 +79,6 @@ export default function StudentFormModal({
     setSaving(true);
     setError(null);
     const payload: Record<string, unknown> = {
-      registrationNo: form.registrationNo.trim(),
       name: form.name.trim(),
       fatherName: form.fatherName.trim(),
       contact: form.contact.trim() || null,
@@ -100,8 +99,11 @@ export default function StudentFormModal({
         toast.success('Student updated', `${form.name} was saved successfully.`);
         onSaved('Student updated');
       } else {
-        await api('/students', { method: 'POST', body: JSON.stringify(payload) });
-        toast.success('Student added', `${form.name} is now registered.`);
+        const created = await api<{ student: { registration_no: string } }>('/students', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Student added', `${form.name} is registered as ${created.student.registration_no}.`);
         onSaved('Student added');
       }
       onClose();
@@ -146,13 +148,18 @@ export default function StudentFormModal({
         ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Registration number" required htmlFor="reg-no">
+          <Field
+            label="Registration number"
+            hint={student ? 'Permanent student ID. It cannot be changed.' : 'Assigned automatically when this student is saved.'}
+            htmlFor="reg-no"
+          >
             <Input
               id="reg-no"
-              value={form.registrationNo}
-              onChange={(event) => set('registrationNo', event.target.value)}
-              placeholder="e.g. REC-2026-001"
-              autoFocus
+              value={student ? form.registrationNo : 'Assigned automatically'}
+              readOnly
+              className="bg-slate-50 text-slate-500"
+              placeholder={student ? '' : 'Assigned automatically'}
+              autoFocus={Boolean(student)}
             />
           </Field>
           <Field label="Admission date" required htmlFor="admission-date">

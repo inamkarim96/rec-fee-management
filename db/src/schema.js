@@ -407,6 +407,24 @@ const migrations = [
       ON CONFLICT (name) DO NOTHING;
     `,
   },
+  {
+    version: 5,
+    sql: `
+      CREATE TABLE IF NOT EXISTS student_registration_counter (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        last_number BIGINT NOT NULL DEFAULT 0
+      );
+      INSERT INTO student_registration_counter (id, last_number)
+      SELECT 1,
+        COALESCE(MAX(registration_no::BIGINT) FILTER (WHERE registration_no ~ '^[0-9]{1,18}$'), 0)
+      FROM students
+      ON CONFLICT (id) DO UPDATE
+        SET last_number = GREATEST(
+          student_registration_counter.last_number,
+          EXCLUDED.last_number
+        );
+    `,
+  },
 ];
 
 export async function migrate(db) {

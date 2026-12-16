@@ -51,7 +51,7 @@ const dateField = z
 const optionalMoney = z.union([z.string(), z.number()]).optional().nullable();
 
 const studentBase = z.object({
-  registrationNo: z.string().trim().min(1, 'Registration number is required.').max(40),
+  registrationNo: z.string().trim().max(40).optional().nullable(),
   name: z.string().trim().min(1, 'Student name is required.').max(120),
   fatherName: z.string().trim().max(120).optional().nullable(),
   contact: z.string().trim().max(40).optional().nullable(),
@@ -68,7 +68,7 @@ const studentBase = z.object({
   notes: z.string().trim().max(500).optional().nullable(),
 });
 
-const studentUpdate = studentBase.partial().extend({
+const studentUpdate = studentBase.omit({ registrationNo: true }).partial().extend({
   classEffectiveDate: dateField.optional(),
 });
 
@@ -130,6 +130,44 @@ async function assertRegistrationFree(db, registrationNo, excludeId = null) {
       'A student with this registration number already exists.',
     );
   }
+}
+
+async function assignNextRegistrationNo(db) {
+  // Updating the single counter row serializes allocations across concurrent API
+  // requests and also accounts for manually numbered students imported later.
+  for (;;) {
+    const row = await db.get(
+      `UPDATE student_registration_counter
+       SET last_number = GREATEST(
+         last_number,
+         COALESCE((
+          SELECT MAX(registration_no::BIGINT)
+           FROM students
+           WHERE registration_no ~ '^[0-9]{1,18}$'
+         ), 0)
+       ) + 1
+       WHERE id = 1
+       RETURNING last_number`,
+    );
+    if (!row) throw new HttpError(500, 'REGISTRATION_COUNTER_MISSING', 'Student registration numbering is not initialized.');
+    const registrationNo = String(row.last_number);
+    const existing = await db.get(
+      'SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1)',
+      [registrationNo],
+    );
+    if (!existing) return registrationNo;
+  }
+}
+
+async function syncRegistrationCounter(db, registrationNo) {
+  const numericValue = /^\d{1,18}$/.test(registrationNo) ? BigInt(registrationNo).toString() : null;
+  if (numericValue === null) return;
+  await db.run(
+    `UPDATE student_registration_counter
+     SET last_number = GREATEST(last_number, $1::BIGINT)
+     WHERE id = 1`,
+    [numericValue],
+  );
 }
 
 async function insertStudentRecord(db, data, user, ts) {
@@ -317,20 +355,20 @@ router.post(
     }
     await requireClass(db, data.classId, { mustBeActive: true });
     if (data.vanId) await requireVan(db, data.vanId);
-    await assertRegistrationFree(db, data.registrationNo);
     if (data.statusDate && data.statusDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_STATUS_DATE', 'Status date cannot be in the future.');
     }
     const ts = nowIso();
     const id = await db.transaction(async (tx) => {
-      const newId = await insertStudentRecord(tx, data, req.user, ts);
+      const registrationNo = await assignNextRegistrationNo(tx);
+      const newId = await insertStudentRecord(tx, { ...data, registrationNo }, req.user, ts);
       await writeAudit(tx, {
         user: req.user,
         action: 'student.create',
         entityType: 'student',
         entityId: newId,
         newValues: {
-          registrationNo: data.registrationNo,
+          registrationNo,
           name: data.name,
           fatherName: data.fatherName,
           classId: data.classId,
@@ -494,11 +532,11 @@ router.post(
       throw new HttpError(422, 'EMPTY_FILE', 'The file must contain a header row and at least one student.');
     }
     const headers = rows[0].map(normalizeHeader);
-    if (!headers.includes('registrationNo') || !headers.includes('name')) {
+    if (!headers.includes('name')) {
       throw new HttpError(
         422,
         'INVALID_HEADERS',
-        'The file must include "Registration No" and "Student Name" columns.',
+        'The file must include a "Student Name" column. Registration numbers are assigned automatically when blank.',
       );
     }
     const classes = await db.all('SELECT id, name, code FROM classes');
@@ -517,11 +555,11 @@ router.post(
       });
       const line = r + 1;
       try {
-        const registrationNo = String(record.registrationNo ?? '').trim();
+        const suppliedRegistrationNo = String(record.registrationNo ?? '').trim();
         const name = String(record.name ?? '').trim();
         const fatherName = String(record.fatherName ?? '').trim();
-        if (!registrationNo || !name || !fatherName) {
-          throw new HttpError(422, 'MISSING_FIELDS', 'Registration no, name and father name are required.');
+        if (!name) {
+          throw new HttpError(422, 'MISSING_FIELDS', 'Student name is required.');
         }
         const classKey = String(record.className ?? '').trim().toLowerCase();
         const klass = classByName.get(classKey) ?? classByCode.get(classKey);
@@ -532,12 +570,11 @@ router.post(
         if (admissionDate > todayPKT()) {
           throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
         }
-        await assertRegistrationFree(db, registrationNo);
         const status = STUDENT_STATUSES.includes(String(record.status ?? '').trim().toLowerCase())
           ? String(record.status).trim().toLowerCase()
           : 'active';
         const data = {
-          registrationNo,
+          registrationNo: suppliedRegistrationNo || null,
           name,
           fatherName,
           contact: record.contact ? String(record.contact).trim() : null,
@@ -551,9 +588,20 @@ router.post(
           status,
           notes: record.notes ? String(record.notes).trim() : null,
         };
-        const id = await db.transaction(async (tx) =>
-          insertStudentRecord(tx, data, req.user, ts),
-        );
+        const { id, registrationNo } = await db.transaction(async (tx) => {
+          if (data.registrationNo) {
+            await assertRegistrationFree(tx, data.registrationNo);
+            await syncRegistrationCounter(tx, data.registrationNo);
+          }
+          const assignedRegistrationNo = data.registrationNo || await assignNextRegistrationNo(tx);
+          const newId = await insertStudentRecord(
+            tx,
+            { ...data, registrationNo: assignedRegistrationNo },
+            req.user,
+            ts,
+          );
+          return { id: newId, registrationNo: assignedRegistrationNo };
+        });
         await writeAudit(db, {
           user: req.user,
           action: 'student.import',
@@ -618,7 +666,6 @@ router.put(
     if (!old) throw new HttpError(404, 'STUDENT_NOT_FOUND', 'Student not found.');
     const data = validate(studentUpdate, req.body);
 
-    if (data.registrationNo) await assertRegistrationFree(db, data.registrationNo, id);
     if (data.admissionDate && data.admissionDate > todayPKT()) {
       throw new HttpError(422, 'FUTURE_ADMISSION', 'Admission date cannot be in the future.');
     }
@@ -683,13 +730,12 @@ router.put(
             : old.status_date;
       await tx.run(
         `UPDATE students SET
-           registration_no = $1, name = $2, father_name = $3, contact = $4, admission_date = $5,
-           class_id = $6, fee_method = $7, monthly_fee_paisa = $8, class_day_rate_paisa = $9,
-           transport_fee_paisa = $10, transport_enabled = $11, van_id = $12, status = $13, status_date = $14,
-           notes = $15, updated_at = $16, obligations_stale = $17
-         WHERE id = $18`,
+           name = $1, father_name = $2, contact = $3, admission_date = $4,
+           class_id = $5, fee_method = $6, monthly_fee_paisa = $7, class_day_rate_paisa = $8,
+           transport_fee_paisa = $9, transport_enabled = $10, van_id = $11, status = $12, status_date = $13,
+           notes = $14, updated_at = $15, obligations_stale = $16
+         WHERE id = $17`,
         [
-          data.registrationNo ?? old.registration_no,
           data.name ?? old.name,
           data.fatherName ?? old.father_name,
           data.contact === undefined ? old.contact : data.contact || null,
