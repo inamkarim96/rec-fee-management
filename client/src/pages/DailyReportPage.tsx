@@ -18,9 +18,11 @@ import {
   SearchInput,
   Select,
   StatCard,
-  TableSkeleton,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
+
+type DailyPaymentRow = DailyReport['rows'][number];
 
 export default function DailyReportPage() {
   const { bootstrap } = useAuth();
@@ -215,117 +217,37 @@ export default function DailyReportPage() {
             action={<Badge tone="indigo">{data.summary.totalTransactions} rows</Badge>}
             noPadding
           >
-            {data.rows.length === 0 ? (
-              <EmptyState
-                icon={CalendarDays}
-                title="No payments on this date"
-                description="Try another date or clear the filters."
-              />
-            ) : (
-              <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {data.rows.map((row) => (
-                  <div key={row.paymentId} className="px-4 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900">{row.studentName}</p>
-                        <p className="text-[11px] text-slate-400">
-                          {row.registrationNo} · {row.className}
-                        </p>
-                      </div>
-                      <Money value={row.amountPaisa} className="shrink-0 text-sm font-semibold" />
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                      <span className="font-mono">{row.transactionNo}</span>
-                      <span className="text-slate-300">·</span>
-                      <span>{paymentMethodLabel(row.method)}</span>
-                      {row.reference ? (
-                        <>
-                          <span className="text-slate-300">·</span>
-                          <span>{row.reference}</span>
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                      {row.receiptNo ? (
-                        <Link
-                          to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
-                          className="link font-mono text-xs"
-                        >
-                          {row.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-slate-400">No receipt</span>
-                      )}
-                      <span className="truncate text-slate-400">{row.enteredByName}</span>
-                    </div>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between bg-slate-50 px-4 py-3">
+            <DataTable
+              rows={data.rows}
+              rowKey={(row) => row.paymentId}
+              columns={dailyPaymentColumns()}
+              empty={
+                <EmptyState
+                  icon={CalendarDays}
+                  title="No payments on this date"
+                  description="Try another date or clear the filters."
+                />
+              }
+              footer={
+                <tr className="border-t border-slate-200 bg-slate-50/80">
+                  <td colSpan={5} />
+                  <td className="hidden lg:table-cell" />
+                  <td className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Grand total
+                  </td>
+                  <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
+                    <Money value={data.grandTotalPaisa} />
+                  </td>
+                  <td />
+                </tr>
+              }
+              mobileSummary={
+                <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Grand total</span>
                   <Money value={data.grandTotalPaisa} className="text-sm font-semibold" />
                 </div>
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th">#</th>
-                      <th className="th">Student</th>
-                      <th className="th">Class</th>
-                      <th className="th">Transaction</th>
-                      <th className="th">Method</th>
-                      <th className="th hidden lg:table-cell">Collector</th>
-                      <th className="th">Reference</th>
-                      <th className="th text-right">Amount</th>
-                      <th className="th">Receipt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <tr key={row.paymentId} className="tr">
-                        <td className="td text-slate-400">{row.srNo}</td>
-                        <td className="td">
-                          <p className="font-medium text-slate-900">{row.studentName}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {row.registrationNo} · s/o {row.fatherName}
-                          </p>
-                        </td>
-                        <td className="td">{row.className}</td>
-                        <td className="td font-mono text-xs">{row.transactionNo}</td>
-                        <td className="td">{paymentMethodLabel(row.method)}</td>
-                        <td className="td hidden lg:table-cell text-xs text-slate-600">{row.enteredByName}</td>
-                        <td className="td text-xs text-slate-500">{row.reference || '—'}</td>
-                        <td className="td text-right font-medium">
-                          <Money value={row.amountPaisa} />
-                        </td>
-                        <td className="td">
-                          {row.receiptNo ? (
-                            <Link to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`} className="link font-mono text-xs">
-                              {row.receiptNo}
-                            </Link>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50/80">
-                      <td colSpan={7} className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Grand total
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                        <Money value={data.grandTotalPaisa} />
-                      </td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-              </>
-            )}
+              }
+            />
           </Panel>
 
           <p className="text-[11px] text-slate-400">
@@ -336,4 +258,72 @@ export default function DailyReportPage() {
       ) : null}
     </div>
   );
+}
+
+function dailyPaymentColumns(): DataTableColumn<DailyPaymentRow>[] {
+  return [
+    {
+      key: 'srNo',
+      header: '#',
+      hideOnMobile: true,
+      cell: (row) => <span className="text-slate-400">{row.srNo}</span>,
+    },
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (row) => (
+        <>
+          <p className="font-medium text-slate-900">{row.studentName}</p>
+          <p className="text-[11px] text-slate-400">
+            {row.registrationNo} · s/o {row.fatherName}
+          </p>
+        </>
+      ),
+    },
+    { key: 'class', header: 'Class', cell: (row) => row.className },
+    {
+      key: 'transaction',
+      header: 'Transaction',
+      cell: (row) => <span className="font-mono text-xs">{row.transactionNo}</span>,
+    },
+    { key: 'method', header: 'Method', cell: (row) => paymentMethodLabel(row.method) },
+    {
+      key: 'collector',
+      header: 'Collector',
+      showFrom: 'lg',
+      cell: (row) => <span className="text-xs text-slate-600">{row.enteredByName}</span>,
+    },
+    {
+      key: 'reference',
+      header: 'Reference',
+      cell: (row) => <span className="text-xs text-slate-500">{row.reference || '—'}</span>,
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      cell: (row) => (
+        <span className="font-medium">
+          <Money value={row.amountPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'receipt',
+      header: 'Receipt',
+      cell: (row) =>
+        row.receiptNo ? (
+          <Link
+            to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
+            className="link font-mono text-xs"
+          >
+            {row.receiptNo}
+          </Link>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+  ];
 }

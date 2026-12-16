@@ -14,7 +14,7 @@ import {
 import { api, errorDetails, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { cx, formatDate, formatMoney, monthLabel } from '../lib/format';
+import { cx, formatDate } from '../lib/format';
 import type { AcademicSession } from '../lib/types';
 import {
   Badge,
@@ -30,11 +30,11 @@ import {
   PageHeader,
   PageLoader,
   Panel,
-  ProgressBar,
   StatCard,
   StatusBadge,
   Textarea,
 } from '../components/ui';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 export default function SessionsPage() {
   const { has, refreshBootstrap } = useAuth();
@@ -60,6 +60,16 @@ export default function SessionsPage() {
   const openCreate = () => {
     setEditing(null);
     setFormOpen(true);
+  };
+
+  const openEditSession = (session: AcademicSession) => {
+    setEditing(session);
+    setFormOpen(true);
+  };
+
+  const openCloseSession = (session: AcademicSession) => {
+    setClosing(session);
+    setCloseReason('');
   };
 
   const confirmActivate = async () => {
@@ -188,180 +198,25 @@ export default function SessionsPage() {
                 }
               />
             ) : (
-              <>
-                <div className="divide-y divide-slate-100 md:hidden">
-                  {rows.map((row) => (
-                    <div key={row.id} className="px-4 py-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Link
-                              to={`/sessions/${row.id}`}
-                              className="truncate text-sm font-semibold text-slate-900 hover:text-indigo-700"
-                            >
-                              {row.name}
-                            </Link>
-                            {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-slate-400">
-                            {formatDate(row.startDate)} → {formatDate(row.endDate)}
-                          </p>
-                        </div>
-                        <StatusBadge status={row.status} />
-                      </div>
-
-                      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-                          <p className="text-slate-400">Students</p>
-                          <p className="font-semibold text-slate-700">
-                            {row.enrolledStudents ?? 0}
-                            <span className="ml-1 font-normal text-slate-400">({row.activeStudents ?? 0} active)</span>
-                          </p>
-                        </div>
-                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-                          <p className="text-slate-400">Collected</p>
-                          <p className="font-semibold text-slate-700"><Money value={row.collectedPaisa ?? 0} /></p>
-                        </div>
-                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-                          <p className="text-slate-400">Expected</p>
-                          <p className="font-semibold text-slate-700"><Money value={row.expectedPaisa ?? 0} muted /></p>
-                        </div>
-                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-                          <p className="text-slate-400">Outstanding</p>
-                          <p className={cx('font-semibold', (row.outstandingPaisa ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600')}>
-                            {(row.outstandingPaisa ?? 0) > 0 ? <Money value={row.outstandingPaisa ?? 0} /> : 'Clear'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
-                        <Link to={`/sessions/${row.id}`} className="flex-1">
-                          <Button size="sm" variant="ghost" className="w-full" icon={<ArrowRight className="h-3.5 w-3.5" />}>
-                            View
-                          </Button>
-                        </Link>
-                        {canManage && row.status !== 'closed' ? (
-                          <>
-                            {!row.isCurrent ? (
-                              <IconButton
-                                label="Activate session"
-                                icon={CheckCircle2}
-                                variant="secondary"
-                                onClick={() => setActivating(row)}
-                              />
-                            ) : null}
-                            <IconButton
-                              label="Edit session"
-                              icon={Pencil}
-                              variant="secondary"
-                              onClick={() => {
-                                setEditing(row);
-                                setFormOpen(true);
-                              }}
-                            />
-                            <IconButton
-                              label="Close session"
-                              icon={Lock}
-                              variant="danger"
-                              onClick={() => {
-                                setClosing(row);
-                                setCloseReason('');
-                              }}
-                            />
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="table-wrap hidden md:block">
-                  <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th">Session</th>
-                      <th className="th">Period</th>
-                      <th className="th text-right">Students</th>
-                      <th className="th text-right">Expected</th>
-                      <th className="th text-right">Collected</th>
-                      <th className="th text-right">Outstanding</th>
-                      <th className="th">Status</th>
-                      <th className="th text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.id} className="tr">
-                        <td className="td">
-                          <Link to={`/sessions/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
-                            {row.name}
-                          </Link>
-                          {row.isCurrent ? <Badge tone="indigo" className="ml-2">Current</Badge> : null}
-                          {row.notes ? <p className="text-[11px] text-slate-400">{row.notes}</p> : null}
-                        </td>
-                        <td className="td text-sm text-slate-600">
-                          {formatDate(row.startDate)} → {formatDate(row.endDate)}
-                        </td>
-                        <td className="td text-right">
-                          {row.enrolledStudents ?? 0}
-                          <span className="ml-1 text-[11px] text-slate-400">
-                            ({row.activeStudents ?? 0} active)
-                          </span>
-                        </td>
-                        <td className="td text-right"><Money value={row.expectedPaisa ?? 0} muted /></td>
-                        <td className="td text-right font-medium"><Money value={row.collectedPaisa ?? 0} /></td>
-                        <td className="td text-right">
-                          {(row.outstandingPaisa ?? 0) > 0 ? (
-                            <span className="text-rose-600"><Money value={row.outstandingPaisa ?? 0} tone="negative" /></span>
-                          ) : (
-                            <span className="text-emerald-600">Clear</span>
-                          )}
-                        </td>
-                        <td className="td"><StatusBadge status={row.status} /></td>
-                        <td className="td text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Link to={`/sessions/${row.id}`}>
-                              <Button size="sm" variant="ghost" icon={<ArrowRight className="h-3.5 w-3.5" />}>
-                                View
-                              </Button>
-                            </Link>
-                            {canManage && row.status !== 'closed' ? (
-                              <>
-                                {!row.isCurrent ? (
-                                  <IconButton
-                                    label="Activate session"
-                                    icon={CheckCircle2}
-                                    variant="secondary"
-                                    onClick={() => setActivating(row)}
-                                  />
-                                ) : null}
-                                <IconButton
-                                  label="Edit session"
-                                  icon={Pencil}
-                                  variant="secondary"
-                                  onClick={() => {
-                                    setEditing(row);
-                                    setFormOpen(true);
-                                  }}
-                                />
-                                <IconButton
-                                  label="Close session"
-                                  icon={Lock}
-                                  variant="danger"
-                                  onClick={() => {
-                                    setClosing(row);
-                                    setCloseReason('');
-                                  }}
-                                />
-                              </>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  </table>
-                </div>
-              </>
+              <DataTable
+                rows={rows}
+                rowKey={(row) => row.id}
+                columns={sessionColumns({
+                  canManage,
+                  onActivate: setActivating,
+                  onEdit: openEditSession,
+                  onClose: openCloseSession,
+                })}
+                renderCard={(row) => (
+                  <SessionCard
+                    row={row}
+                    canManage={canManage}
+                    onActivate={setActivating}
+                    onEdit={openEditSession}
+                    onClose={openCloseSession}
+                  />
+                )}
+              />
             )}
           </Panel>
 
@@ -582,5 +437,228 @@ function SessionFormModal({
         </Field>
       </div>
     </Modal>
+  );
+}
+
+function sessionColumns({
+  canManage,
+  onActivate,
+  onEdit,
+  onClose,
+}: {
+  canManage: boolean;
+  onActivate: (session: AcademicSession) => void;
+  onEdit: (session: AcademicSession) => void;
+  onClose: (session: AcademicSession) => void;
+}): DataTableColumn<AcademicSession>[] {
+  return [
+    {
+      key: 'session',
+      header: 'Session',
+      primary: true,
+      cell: (row) => (
+        <>
+          <Link to={`/sessions/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
+            {row.name}
+          </Link>
+          {row.isCurrent ? (
+            <Badge tone="indigo" className="ml-2">
+              Current
+            </Badge>
+          ) : null}
+          {row.notes ? <p className="text-[11px] text-slate-400">{row.notes}</p> : null}
+        </>
+      ),
+    },
+    {
+      key: 'period',
+      header: 'Period',
+      cell: (row) => (
+        <span className="text-sm text-slate-600">
+          {formatDate(row.startDate)} → {formatDate(row.endDate)}
+        </span>
+      ),
+    },
+    {
+      key: 'students',
+      header: 'Students',
+      align: 'right',
+      cell: (row) => (
+        <>
+          {row.enrolledStudents ?? 0}
+          <span className="ml-1 text-[11px] text-slate-400">({row.activeStudents ?? 0} active)</span>
+        </>
+      ),
+    },
+    {
+      key: 'expected',
+      header: 'Expected',
+      align: 'right',
+      cell: (row) => <Money value={row.expectedPaisa ?? 0} muted />,
+    },
+    {
+      key: 'collected',
+      header: 'Collected',
+      align: 'right',
+      highlight: true,
+      cell: (row) => (
+        <span className="font-medium">
+          <Money value={row.collectedPaisa ?? 0} />
+        </span>
+      ),
+    },
+    {
+      key: 'outstanding',
+      header: 'Outstanding',
+      align: 'right',
+      cell: (row) =>
+        (row.outstandingPaisa ?? 0) > 0 ? (
+          <span className="text-rose-600">
+            <Money value={row.outstandingPaisa ?? 0} tone="negative" />
+          </span>
+        ) : (
+          <span className="text-emerald-600">Clear</span>
+        ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <div className="flex items-center justify-end gap-1">
+          <Link to={`/sessions/${row.id}`}>
+            <Button size="sm" variant="ghost" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+              View
+            </Button>
+          </Link>
+          {canManage && row.status !== 'closed' ? (
+            <>
+              {!row.isCurrent ? (
+                <IconButton
+                  label="Activate session"
+                  icon={CheckCircle2}
+                  variant="secondary"
+                  onClick={() => onActivate(row)}
+                />
+              ) : null}
+              <IconButton
+                label="Edit session"
+                icon={Pencil}
+                variant="secondary"
+                onClick={() => onEdit(row)}
+              />
+              <IconButton
+                label="Close session"
+                icon={Lock}
+                variant="danger"
+                onClick={() => onClose(row)}
+              />
+            </>
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+}
+
+function SessionCard({
+  row,
+  canManage,
+  onActivate,
+  onEdit,
+  onClose,
+}: {
+  row: AcademicSession;
+  canManage: boolean;
+  onActivate: (session: AcademicSession) => void;
+  onEdit: (session: AcademicSession) => void;
+  onClose: (session: AcademicSession) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              to={`/sessions/${row.id}`}
+              className="truncate text-sm font-semibold text-slate-900 hover:text-indigo-700"
+            >
+              {row.name}
+            </Link>
+            {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
+          </div>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            {formatDate(row.startDate)} → {formatDate(row.endDate)}
+          </p>
+        </div>
+        <StatusBadge status={row.status} />
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <p className="text-slate-400">Students</p>
+          <p className="font-semibold text-slate-700">
+            {row.enrolledStudents ?? 0}
+            <span className="ml-1 font-normal text-slate-400">({row.activeStudents ?? 0} active)</span>
+          </p>
+        </div>
+        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <p className="text-slate-400">Collected</p>
+          <p className="font-semibold text-slate-700">
+            <Money value={row.collectedPaisa ?? 0} />
+          </p>
+        </div>
+        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <p className="text-slate-400">Expected</p>
+          <p className="font-semibold text-slate-700">
+            <Money value={row.expectedPaisa ?? 0} muted />
+          </p>
+        </div>
+        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <p className="text-slate-400">Outstanding</p>
+          <p className={cx('font-semibold', (row.outstandingPaisa ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600')}>
+            {(row.outstandingPaisa ?? 0) > 0 ? <Money value={row.outstandingPaisa ?? 0} /> : 'Clear'}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+        <Link to={`/sessions/${row.id}`} className="flex-1">
+          <Button size="sm" variant="ghost" className="w-full" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+            View
+          </Button>
+        </Link>
+        {canManage && row.status !== 'closed' ? (
+          <>
+            {!row.isCurrent ? (
+              <IconButton
+                label="Activate session"
+                icon={CheckCircle2}
+                variant="secondary"
+                onClick={() => onActivate(row)}
+              />
+            ) : null}
+            <IconButton
+              label="Edit session"
+              icon={Pencil}
+              variant="secondary"
+              onClick={() => onEdit(row)}
+            />
+            <IconButton
+              label="Close session"
+              icon={Lock}
+              variant="danger"
+              onClick={() => onClose(row)}
+            />
+          </>
+        ) : null}
+      </div>
+    </>
   );
 }

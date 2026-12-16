@@ -15,7 +15,6 @@ import {
   PowerOff,
   RefreshCw,
   Save,
-  Settings2,
   ShieldCheck,
   Trash2,
   TrendingUp,
@@ -34,7 +33,6 @@ import {
   ErrorState,
   Field,
   IconButton,
-  InfoRow,
   Input,
   Modal,
   Money,
@@ -49,6 +47,7 @@ import {
   Textarea,
 } from '../components/ui';
 import ContributionStructuresPanel from '../components/ContributionStructuresPanel';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 interface SettingsShape {
   org_name: string;
@@ -496,58 +495,48 @@ function SessionsTab() {
             }
           />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {rows.map((row) => (
-              <div key={row.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-medium text-slate-900">{row.name}</p>
-                      {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {formatDate(row.startDate)} → {formatDate(row.endDate)}
-                    </p>
-                  </div>
-                  <StatusBadge status={row.status} />
-                </div>
-                <p className="mt-2 text-xs text-slate-500">{row.enrolledStudents ?? 0} students enrolled</p>
-              </div>
-            ))}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Session</th>
-                  <th className="th">Period</th>
-                  <th className="th text-right">Students</th>
-                  <th className="th">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="tr">
-                    <td className="td font-medium text-slate-900">
-                      {row.name}
-                      {row.isCurrent ? <Badge tone="indigo" className="ml-2">Current</Badge> : null}
-                    </td>
-                    <td className="td text-sm text-slate-600">
-                      {formatDate(row.startDate)} → {formatDate(row.endDate)}
-                    </td>
-                    <td className="td text-right">{row.enrolledStudents ?? 0}</td>
-                    <td className="td"><StatusBadge status={row.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable rows={rows} rowKey={(row) => row.id} columns={sessionColumns()} />
         )}
       </Panel>
     </div>
   );
+}
+
+function sessionColumns(): DataTableColumn<AcademicSession>[] {
+  return [
+    {
+      key: 'session',
+      header: 'Session',
+      primary: true,
+      cell: (row) => (
+        <>
+          <span className="font-medium text-slate-900">{row.name}</span>
+          {row.isCurrent ? <Badge tone="indigo" className="ml-2">Current</Badge> : null}
+        </>
+      ),
+    },
+    {
+      key: 'period',
+      header: 'Period',
+      cell: (row) => (
+        <span className="text-sm text-slate-600">
+          {formatDate(row.startDate)} → {formatDate(row.endDate)}
+        </span>
+      ),
+    },
+    {
+      key: 'students',
+      header: 'Students',
+      align: 'right',
+      cell: (row) => <span className="tabular-nums">{row.enrolledStudents ?? 0}</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      highlight: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -623,107 +612,17 @@ function ClassesTab() {
             }
           />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {rows.map((row) => {
-              const next = rows.find((c) => c.id === row.nextClassId) ?? null;
-              return (
-                <div key={row.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-medium text-slate-900">{row.name}</p>
-                      {row.code ? <span className="font-mono text-[11px] text-slate-400">{row.code}</span> : null}
-                      {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Promotes to{' '}
-                      {next ? next.name : row.isFinal ? 'Graduation' : 'Auto (next by order)'}
-                      {' · '}Order {row.sortOrder}
-                    </p>
-                    <div className="mt-1.5">
-                      <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
-                    {row.active ? (
-                      <IconButton
-                        label="Deactivate class"
-                        icon={PowerOff}
-                        variant="danger"
-                        onClick={() => setDeactivating(row)}
-                      />
-                    ) : (
-                      <IconButton
-                        label="Reactivate class"
-                        icon={Power}
-                        variant="secondary"
-                        disabled={reactivating === row.id}
-                        onClick={() => reactivate(row)}
-                      />
-                    )}
-                  </div>
-                </div>
-              );
+          <DataTable
+            rows={rows}
+            rowKey={(row) => row.id}
+            columns={classColumns({
+              classes: rows,
+              reactivating,
+              onEdit: (row) => setEditing(row),
+              onDeactivate: (row) => setDeactivating(row),
+              onActivate: reactivate,
             })}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Class</th>
-                  <th className="th text-right">Order</th>
-                  <th className="th">Next class</th>
-                  <th className="th">Final</th>
-                  <th className="th">Status</th>
-                  <th className="th text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const next = rows.find((c) => c.id === row.nextClassId) ?? null;
-                  return (
-                    <tr key={row.id} className="tr">
-                      <td className="td">
-                        <p className="font-medium text-slate-900">{row.name}</p>
-                        {row.code ? <p className="text-[11px] text-slate-400">{row.code}</p> : null}
-                      </td>
-                      <td className="td text-right tabular-nums">{row.sortOrder}</td>
-                      <td className="td text-sm text-slate-600">
-                        {next ? next.name : row.isFinal ? <span className="text-violet-600">Graduates</span> : <span className="text-slate-400">Auto (next by order)</span>}
-                      </td>
-                      <td className="td">{row.isFinal ? <Badge tone="violet">Final</Badge> : <span className="text-slate-400">—</span>}</td>
-                      <td className="td">
-                        <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>
-                      </td>
-                      <td className="td text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => setEditing(row)} />
-                          {row.active ? (
-                            <IconButton
-                              label="Deactivate class"
-                              icon={PowerOff}
-                              variant="danger"
-                              onClick={() => setDeactivating(row)}
-                            />
-                          ) : (
-                            <IconButton
-                              label="Reactivate class"
-                              icon={Power}
-                              variant="secondary"
-                              disabled={reactivating === row.id}
-                              onClick={() => reactivate(row)}
-                            />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          </>
+          />
         )}
       </Panel>
 
@@ -755,6 +654,93 @@ function ClassesTab() {
       />
     </div>
   );
+}
+
+function classColumns({
+  classes,
+  reactivating,
+  onEdit,
+  onDeactivate,
+  onActivate,
+}: {
+  classes: ClassInfo[];
+  reactivating: number | null;
+  onEdit: (row: ClassInfo) => void;
+  onDeactivate: (row: ClassInfo) => void;
+  onActivate: (row: ClassInfo) => void;
+}): DataTableColumn<ClassInfo>[] {
+  return [
+    {
+      key: 'class',
+      header: 'Class',
+      primary: true,
+      cell: (row) => (
+        <>
+          <p className="font-medium text-slate-900">
+            {row.name}
+            {row.isFinal ? <Badge tone="violet" className="ml-1.5 md:hidden">Final</Badge> : null}
+          </p>
+          {row.code ? <p className="font-mono text-[11px] text-slate-400">{row.code}</p> : null}
+        </>
+      ),
+    },
+    {
+      key: 'order',
+      header: 'Order',
+      align: 'right',
+      cell: (row) => <span className="tabular-nums">{row.sortOrder}</span>,
+    },
+    {
+      key: 'next',
+      header: 'Next class',
+      cell: (row) => {
+        const next = classes.find((c) => c.id === row.nextClassId) ?? null;
+        if (next) return <span className="text-sm text-slate-600">{next.name}</span>;
+        if (row.isFinal) return <span className="text-violet-600">Graduates</span>;
+        return <span className="text-slate-400">Auto (next by order)</span>;
+      },
+    },
+    {
+      key: 'final',
+      header: 'Final',
+      hideOnMobile: true,
+      cell: (row) =>
+        row.isFinal ? <Badge tone="violet">Final</Badge> : <span className="text-slate-400">—</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      highlight: true,
+      cell: (row) => <Badge tone={row.active ? 'emerald' : 'slate'}>{row.active ? 'Active' : 'Inactive'}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <div className="flex items-center justify-end gap-1">
+          <IconButton label="Edit class" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
+          {row.active ? (
+            <IconButton
+              label="Deactivate class"
+              icon={PowerOff}
+              variant="danger"
+              onClick={() => onDeactivate(row)}
+            />
+          ) : (
+            <IconButton
+              label="Reactivate class"
+              icon={Power}
+              variant="secondary"
+              disabled={reactivating === row.id}
+              onClick={() => onActivate(row)}
+            />
+          )}
+        </div>
+      ),
+    },
+  ];
 }
 
 function ClassModal({
@@ -914,82 +900,7 @@ function PromotionTab() {
         {rows.length === 0 ? (
           <EmptyState icon={GraduationCap} title="No classes configured" description="Add classes and next-class mapping first." />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {rows.map((row) => {
-              const explicit = rows.find((c) => c.id === row.nextClassId) ?? null;
-              const auto = rows.find(
-                (c) => c.sortOrder > row.sortOrder || (c.sortOrder === row.sortOrder && c.id > row.id),
-              );
-              const next = explicit ?? (row.isFinal ? null : auto ?? null);
-              return (
-                <div key={row.id} className="px-4 py-3">
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium text-slate-900">{row.name}</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                    {row.isFinal ? (
-                      <Badge tone="violet">Graduation</Badge>
-                    ) : next ? (
-                      <span className="font-medium text-slate-700">{next.name}</span>
-                    ) : (
-                      <span className="text-slate-400">No further class</span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    {row.isFinal
-                      ? 'Final class — mark eligible for graduation'
-                      : explicit
-                        ? 'Explicit next class'
-                        : 'Automatic next by order'}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">From class</th>
-                  <th className="th">Promotes to</th>
-                  <th className="th">Rule</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const explicit = rows.find((c) => c.id === row.nextClassId) ?? null;
-                  const auto = rows.find(
-                    (c) => c.sortOrder > row.sortOrder || (c.sortOrder === row.sortOrder && c.id > row.id),
-                  );
-                  const next = explicit ?? (row.isFinal ? null : auto ?? null);
-                  return (
-                    <tr key={row.id} className="tr">
-                      <td className="td font-medium text-slate-900">{row.name}</td>
-                      <td className="td">
-                        {row.isFinal ? (
-                          <Badge tone="violet">Graduation</Badge>
-                        ) : next ? (
-                          <span className="inline-flex items-center gap-1 text-sm text-slate-700">
-                            {next.name} <ArrowRight className="h-3 w-3 text-slate-400" />
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">No further class</span>
-                        )}
-                      </td>
-                      <td className="td text-xs text-slate-500">
-                        {row.isFinal
-                          ? 'Final class — mark eligible for graduation'
-                          : explicit
-                            ? 'Explicit next class'
-                            : 'Automatic next by order'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable rows={rows} rowKey={(row) => row.id} columns={promotionColumns(rows)} />
         )}
       </Panel>
 
@@ -1010,6 +921,54 @@ function PromotionTab() {
       </Panel>
     </div>
   );
+}
+
+function promotionColumns(classes: ClassInfo[]): DataTableColumn<ClassInfo>[] {
+  const resolveNext = (row: ClassInfo) => {
+    const explicit = classes.find((c) => c.id === row.nextClassId) ?? null;
+    const auto = classes.find(
+      (c) => c.sortOrder > row.sortOrder || (c.sortOrder === row.sortOrder && c.id > row.id),
+    );
+    return { explicit, next: explicit ?? (row.isFinal ? null : auto ?? null) };
+  };
+
+  return [
+    {
+      key: 'from',
+      header: 'From class',
+      primary: true,
+      cell: (row) => <span className="font-medium text-slate-900">{row.name}</span>,
+    },
+    {
+      key: 'to',
+      header: 'Promotes to',
+      cell: (row) => {
+        const { next } = resolveNext(row);
+        if (row.isFinal) return <Badge tone="violet">Graduation</Badge>;
+        if (next) {
+          return (
+            <span className="inline-flex items-center gap-1 text-sm text-slate-700">
+              {next.name} <ArrowRight className="h-3 w-3 text-slate-400" />
+            </span>
+          );
+        }
+        return <span className="text-slate-400">No further class</span>;
+      },
+    },
+    {
+      key: 'rule',
+      header: 'Rule',
+      cell: (row) => (
+        <span className="text-xs text-slate-500">
+          {row.isFinal
+            ? 'Final class — mark eligible for graduation'
+            : resolveNext(row).explicit
+              ? 'Explicit next class'
+              : 'Automatic next by order'}
+        </span>
+      ),
+    },
+  ];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1091,63 +1050,66 @@ function GenerationTab() {
         ) : (runs.data?.rows.length ?? 0) === 0 ? (
           <EmptyState icon={CircleDollarSign} title="No generation runs yet" description="Generate a month to see its history here." />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {runs.data?.rows.map((run) => (
-              <div key={run.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-900">{monthLabel(run.period)}</p>
-                    <p className="text-[11px] text-slate-500">{run.sessionName ?? 'No session'}</p>
-                  </div>
-                  <Money value={run.totalPaisa} className="text-sm font-semibold" />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                  <span>{run.students} students</span>
-                  <span className="text-slate-300">·</span>
-                  <span>{run.obligations} obligations</span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {formatDateTime(run.createdAt)}
-                  {run.generatedByName ? ` · by ${run.generatedByName}` : ''}
-                </p>
-              </div>
-            ))}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Month</th>
-                  <th className="th">Session</th>
-                  <th className="th text-right">Students</th>
-                  <th className="th text-right">Obligations</th>
-                  <th className="th text-right">Total</th>
-                  <th className="th">Generated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {runs.data?.rows.map((run) => (
-                  <tr key={run.id} className="tr">
-                    <td className="td font-medium text-slate-900">{monthLabel(run.period)}</td>
-                    <td className="td text-sm text-slate-600">{run.sessionName ?? '—'}</td>
-                    <td className="td text-right">{run.students}</td>
-                    <td className="td text-right">{run.obligations}</td>
-                    <td className="td text-right font-medium"><Money value={run.totalPaisa} /></td>
-                    <td className="td text-xs text-slate-500">
-                      {formatDateTime(run.createdAt)}
-                      {run.generatedByName ? <p className="text-[11px] text-slate-400">by {run.generatedByName}</p> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable
+            rows={runs.data?.rows ?? []}
+            rowKey={(run) => run.id}
+            columns={generationColumns()}
+          />
         )}
       </Panel>
     </div>
   );
+}
+
+function generationColumns(): DataTableColumn<GenerationRun>[] {
+  return [
+    {
+      key: 'month',
+      header: 'Month',
+      primary: true,
+      cell: (run) => <span className="font-medium text-slate-900">{monthLabel(run.period)}</span>,
+    },
+    {
+      key: 'session',
+      header: 'Session',
+      cell: (run) => <span className="text-sm text-slate-600">{run.sessionName ?? '—'}</span>,
+    },
+    {
+      key: 'students',
+      header: 'Students',
+      align: 'right',
+      cell: (run) => <span className="tabular-nums">{run.students}</span>,
+    },
+    {
+      key: 'obligations',
+      header: 'Obligations',
+      align: 'right',
+      cell: (run) => <span className="tabular-nums">{run.obligations}</span>,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      align: 'right',
+      highlight: true,
+      cell: (run) => (
+        <span className="font-medium">
+          <Money value={run.totalPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'generated',
+      header: 'Generated',
+      cell: (run) => (
+        <>
+          <span className="text-xs text-slate-500">{formatDateTime(run.createdAt)}</span>
+          {run.generatedByName ? (
+            <p className="text-[11px] text-slate-400">by {run.generatedByName}</p>
+          ) : null}
+        </>
+      ),
+    },
+  ];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1346,66 +1308,15 @@ function VansPanel({ onSaved }: { onSaved: () => Promise<void> | void }) {
           }
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70">
-                <th className="th">Van</th>
-                <th className="th hidden sm:table-cell">Driver</th>
-                <th className="th text-right">Monthly fee</th>
-                <th className="th text-right">Students</th>
-                <th className="th">Status</th>
-                <th className="th text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {vans.map((van) => (
-                <tr key={van.id} className="hover:bg-slate-50/60">
-                  <td className="td">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-sky-700">
-                        {van.code}
-                      </span>
-                      <span className="font-medium text-slate-900">{van.name}</span>
-                    </div>
-                  </td>
-                  <td className="td hidden text-slate-600 sm:table-cell">
-                    {van.driverName ? (
-                      <span>
-                        {van.driverName}
-                        {van.driverPhone ? <span className="text-slate-400"> · {van.driverPhone}</span> : null}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="td text-right font-medium text-slate-800">
-                    {van.monthlyFeePaisa > 0 ? <Money value={van.monthlyFeePaisa} /> : <span className="text-slate-400">Class/default</span>}
-                  </td>
-                  <td className="td text-right text-slate-600">
-                    {van.studentCount ?? 0}
-                    {van.capacity ? <span className="text-slate-400"> / {van.capacity}</span> : null}
-                  </td>
-                  <td className="td">
-                    <Badge tone={van.active ? 'emerald' : 'slate'}>{van.active ? 'Active' : 'Inactive'}</Badge>
-                  </td>
-                  <td className="td text-right">
-                    <div className="flex justify-end gap-1">
-                      <IconButton label="Edit van" icon={Pencil} variant="secondary" onClick={() => openEdit(van)} />
-                      <IconButton
-                        label={van.active ? 'Deactivate van' : 'Activate van'}
-                        icon={van.active ? PowerOff : Power}
-                        variant="secondary"
-                        onClick={() => toggleActive(van)}
-                      />
-                      <IconButton label="Delete van" icon={Trash2} variant="danger" onClick={() => setDeleting(van)} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={vans}
+          rowKey={(van) => van.id}
+          columns={vanColumns({
+            onEdit: openEdit,
+            onToggleActive: toggleActive,
+            onDelete: (van) => setDeleting(van),
+          })}
+        />
       )}
 
       <Modal
@@ -1470,3 +1381,91 @@ function VansPanel({ onSaved }: { onSaved: () => Promise<void> | void }) {
     </Panel>
   );
 }
+
+function vanColumns({
+  onEdit,
+  onToggleActive,
+  onDelete,
+}: {
+  onEdit: (van: VanInfo) => void;
+  onToggleActive: (van: VanInfo) => void;
+  onDelete: (van: VanInfo) => void;
+}): DataTableColumn<VanInfo>[] {
+  return [
+    {
+      key: 'van',
+      header: 'Van',
+      primary: true,
+      cell: (van) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-sky-700">
+            {van.code}
+          </span>
+          <span className="font-medium text-slate-900">{van.name}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'driver',
+      header: 'Driver',
+      cell: (van) =>
+        van.driverName ? (
+          <span className="text-slate-600">
+            {van.driverName}
+            {van.driverPhone ? <span className="text-slate-400"> · {van.driverPhone}</span> : null}
+          </span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        ),
+    },
+    {
+      key: 'fee',
+      header: 'Monthly fee',
+      align: 'right',
+      highlight: true,
+      cell: (van) =>
+        van.monthlyFeePaisa > 0 ? (
+          <span className="font-medium">
+            <Money value={van.monthlyFeePaisa} />
+          </span>
+        ) : (
+          <span className="text-slate-400">Class/default</span>
+        ),
+    },
+    {
+      key: 'students',
+      header: 'Students',
+      align: 'right',
+      cell: (van) => (
+        <span className="text-slate-600">
+          {van.studentCount ?? 0}
+          {van.capacity ? <span className="text-slate-400"> / {van.capacity}</span> : null}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (van) => <Badge tone={van.active ? 'emerald' : 'slate'}>{van.active ? 'Active' : 'Inactive'}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (van) => (
+        <div className="flex justify-end gap-1">
+          <IconButton label="Edit van" icon={Pencil} variant="secondary" onClick={() => onEdit(van)} />
+          <IconButton
+            label={van.active ? 'Deactivate van' : 'Activate van'}
+            icon={van.active ? PowerOff : Power}
+            variant="secondary"
+            onClick={() => onToggleActive(van)}
+          />
+          <IconButton label="Delete van" icon={Trash2} variant="danger" onClick={() => onDelete(van)} />
+        </div>
+      ),
+    },
+  ];
+}
+

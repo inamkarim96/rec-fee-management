@@ -16,8 +16,9 @@ import {
 import { apiClient, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatMoney, paymentMethodLabel, statusLabel } from '../lib/format';
+import { formatDate, formatMoney, statusLabel } from '../lib/format';
 import type { Paged, Student } from '../lib/types';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 import {
   Badge,
   Button,
@@ -35,6 +36,243 @@ import {
   TableSkeleton,
 } from '../components/ui';
 import StudentFormModal from '../components/StudentFormModal';
+
+function studentInitials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+}
+
+function studentColumns({
+  transportOnly,
+  canManage,
+  onEdit,
+}: {
+  transportOnly: boolean;
+  canManage: boolean;
+  onEdit: (student: Student) => void;
+}): DataTableColumn<Student>[] {
+  return [
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (student) => (
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-[11px] font-semibold text-white">
+            {studentInitials(student.name)}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-slate-900">{student.name}</p>
+            <p className="truncate text-[11px] text-slate-400">
+              {student.registrationNo} · s/o {student.fatherName}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'class',
+      header: 'Class',
+      cell: (student) => (
+        <span className="inline-flex items-center gap-1.5 text-slate-700">
+          <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
+          {student.className ?? 'Unassigned'}
+        </span>
+      ),
+    },
+    {
+      key: 'method',
+      header: transportOnly ? 'Transport' : 'Contribution method',
+      showFrom: 'lg',
+      cell: (student) =>
+        transportOnly ? (
+          <div className="flex flex-col">
+            <Badge tone={student.vanName ? 'sky' : 'emerald'}>
+              {student.vanName ? 'Van' : 'Transport'}
+            </Badge>
+            <span className="mt-1 text-[11px] text-slate-400">
+              {student.vanName
+                ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
+                : student.transportFeePaisa != null
+                  ? `${formatMoney(student.transportFeePaisa)} / month`
+                  : 'Default transport rate'}
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col">
+            <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
+              {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
+            </Badge>
+            <span className="mt-1 text-[11px] text-slate-400">
+              {student.feeMethod === 'class_day'
+                ? student.classDayRatePaisa != null
+                  ? `${formatMoney(student.classDayRatePaisa)} / day`
+                  : 'Class rate'
+                : student.monthlyFeePaisa != null
+                  ? `${formatMoney(student.monthlyFeePaisa)} / month`
+                  : 'Class contribution'}
+            </span>
+          </div>
+        ),
+    },
+    {
+      key: 'expected',
+      header: 'Expected',
+      align: 'right',
+      cell: (student) => <Money value={student.expectedPaisa ?? 0} muted />,
+    },
+    {
+      key: 'paid',
+      header: 'Paid',
+      align: 'right',
+      highlight: true,
+      cell: (student) => <Money value={student.paidPaisa ?? 0} />,
+    },
+    {
+      key: 'outstanding',
+      header: 'Outstanding',
+      align: 'right',
+      cell: (student) =>
+        student.outstandingPaisa ? (
+          <Money value={student.outstandingPaisa} tone="negative" className="font-medium" />
+        ) : student.overpaidPaisa ? (
+          <span className="font-medium">
+            <span className="text-emerald-600">+</span>
+            <Money value={student.overpaidPaisa} tone="positive" />
+          </span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (student) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
+          {student.status !== 'active' ? (
+            <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+              {statusLabel(student.status)}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (student) => (
+        <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+          <Link to={`/students/${student.id}`}>
+            <Button size="sm" variant="ghost" icon={<UserRound className="h-3.5 w-3.5" />}>
+              View
+            </Button>
+          </Link>
+          {canManage ? (
+            <IconButton
+              label="Edit student"
+              icon={Pencil}
+              variant="secondary"
+              onClick={() => onEdit(student)}
+            />
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+}
+
+function StudentCard({
+  student,
+  transportOnly,
+  canManage,
+  onEdit,
+  onNavigate,
+}: {
+  student: Student;
+  transportOnly: boolean;
+  canManage: boolean;
+  onEdit: (student: Student) => void;
+  onNavigate: (student: Student) => void;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onNavigate(student);
+        }
+      }}
+      className="flex items-start gap-3"
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white">
+        {studentInitials(student.name)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">{student.name}</p>
+            <p className="truncate text-[11px] text-slate-400">
+              {student.registrationNo} · s/o {student.fatherName}
+            </p>
+          </div>
+          <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1">
+            <GraduationCap className="h-3 w-3 text-slate-400" />
+            {student.className ?? 'Unassigned'}
+          </span>
+          {transportOnly ? (
+            <span className="inline-flex items-center gap-1 text-sky-700">
+              <Bus className="h-3 w-3" />
+              {student.vanName
+                ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
+                : 'Transport'}
+            </span>
+          ) : null}
+          <span>
+            Paid <span className="font-medium text-slate-700"><Money value={student.paidPaisa ?? 0} /></span>
+          </span>
+          {student.outstandingPaisa ? (
+            <span className="font-medium text-rose-600">
+              Due <Money value={student.outstandingPaisa} tone="negative" />
+            </span>
+          ) : student.overpaidPaisa ? (
+            <span className="font-medium text-emerald-600">
+              +<Money value={student.overpaidPaisa} tone="positive" /> credit
+            </span>
+          ) : (
+            <span className="text-emerald-600">Clear</span>
+          )}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col items-center gap-1">
+        {canManage ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onEdit(student);
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition active:bg-slate-100"
+            aria-label={`Edit ${student.name}`}
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        ) : null}
+        <ChevronRight className="h-4 w-4 text-slate-300" />
+      </div>
+    </div>
+  );
+}
 
 export default function StudentsPage({
   transportOnly = false,
@@ -228,220 +466,25 @@ export default function StudentsPage({
           />
         ) : (
           <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {rows.map((student) => {
-                const initials = student.name
-                  .split(/\s+/)
-                  .slice(0, 2)
-                  .map((part) => part[0]?.toUpperCase())
-                  .join('');
-                return (
-                  <div
-                    key={student.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => navigate(`/students/${student.id}`)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        navigate(`/students/${student.id}`);
-                      }
-                    }}
-                    className="flex items-start gap-3 px-4 py-3 transition active:bg-slate-50"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white">
-                      {initials}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-900">{student.name}</p>
-                          <p className="truncate text-[11px] text-slate-400">
-                            {student.registrationNo} · s/o {student.fatherName}
-                          </p>
-                        </div>
-                        <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                        <span className="inline-flex items-center gap-1">
-                          <GraduationCap className="h-3 w-3 text-slate-400" />
-                          {student.className ?? 'Unassigned'}
-                        </span>
-                        {transportOnly ? (
-                          <span className="inline-flex items-center gap-1 text-sky-700">
-                            <Bus className="h-3 w-3" />
-                            {student.vanName
-                              ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
-                              : 'Transport'}
-                          </span>
-                        ) : null}
-                        <span>
-                          Paid <span className="font-medium text-slate-700"><Money value={student.paidPaisa ?? 0} /></span>
-                        </span>
-                        {student.outstandingPaisa ? (
-                          <span className="font-medium text-rose-600">
-                            Due <Money value={student.outstandingPaisa} tone="negative" />
-                          </span>
-                        ) : student.overpaidPaisa ? (
-                          <span className="font-medium text-emerald-600">
-                            +<Money value={student.overpaidPaisa} tone="positive" /> credit
-                          </span>
-                        ) : (
-                          <span className="text-emerald-600">Clear</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-center gap-1">
-                      {has('students.manage') ? (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openEdit(student);
-                          }}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition active:bg-slate-100"
-                          aria-label={`Edit ${student.name}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      ) : null}
-                      <ChevronRight className="h-4 w-4 text-slate-300" />
-                    </div>
-                  </div>
-                );
+            <DataTable
+              rows={rows}
+              rowKey={(student) => student.id}
+              columns={studentColumns({
+                transportOnly,
+                canManage: has('students.manage'),
+                onEdit: openEdit,
               })}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Student</th>
-                    <th className="th">Class</th>
-                    <th className="th hidden lg:table-cell">
-                      {transportOnly ? 'Transport' : 'Contribution method'}
-                    </th>
-                    <th className="th text-right">Expected</th>
-                    <th className="th text-right">Paid</th>
-                    <th className="th text-right">Outstanding</th>
-                    <th className="th">Status</th>
-                    <th className="th text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((student) => (
-                    <tr
-                      key={student.id}
-                      className="tr cursor-pointer"
-                      onClick={() => navigate(`/students/${student.id}`)}
-                    >
-                      <td className="td">
-                        <div className="flex items-center gap-2.5">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-[11px] font-semibold text-white">
-                            {student.name
-                              .split(/\s+/)
-                              .slice(0, 2)
-                              .map((part) => part[0]?.toUpperCase())
-                              .join('')}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-900">{student.name}</p>
-                            <p className="truncate text-[11px] text-slate-400">
-                              {student.registrationNo} · s/o {student.fatherName}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="td">
-                        <span className="inline-flex items-center gap-1.5 text-slate-700">
-                          <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-                          {student.className ?? 'Unassigned'}
-                        </span>
-                      </td>
-                      <td className="td hidden lg:table-cell">
-                        {transportOnly ? (
-                          <div className="flex flex-col">
-                            <Badge tone={student.vanName ? 'sky' : 'emerald'}>
-                              {student.vanName ? 'Van' : 'Transport'}
-                            </Badge>
-                            <span className="mt-1 text-[11px] text-slate-400">
-                              {student.vanName
-                                ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
-                                : student.transportFeePaisa != null
-                                  ? `${formatMoney(student.transportFeePaisa)} / month`
-                                  : 'Default transport rate'}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col">
-                            <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
-                              {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
-                            </Badge>
-                            <span className="mt-1 text-[11px] text-slate-400">
-                              {student.feeMethod === 'class_day'
-                                ? student.classDayRatePaisa != null
-                                  ? `${formatMoney(student.classDayRatePaisa)} / day`
-                                  : 'Class rate'
-                                : student.monthlyFeePaisa != null
-                                  ? `${formatMoney(student.monthlyFeePaisa)} / month`
-                                  : 'Class contribution'}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="td text-right">
-                        <Money value={student.expectedPaisa ?? 0} muted />
-                      </td>
-                      <td className="td text-right">
-                        <Money value={student.paidPaisa ?? 0} />
-                      </td>
-                      <td className="td text-right">
-                        {student.outstandingPaisa ? (
-                          <Money
-                            value={student.outstandingPaisa}
-                            tone="negative"
-                            className="font-medium"
-                          />
-                        ) : student.overpaidPaisa ? (
-                          <span className="font-medium">
-                            <span className="text-emerald-600">+</span>
-                            <Money value={student.overpaidPaisa} tone="positive" />
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="td">
-                        <div className="flex flex-col items-start gap-1">
-                          <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
-                          {student.status !== 'active' ? (
-                            <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                              {statusLabel(student.status)}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="td text-right">
-                        <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
-                          <Link to={`/students/${student.id}`}>
-                            <Button size="sm" variant="ghost" icon={<UserRound className="h-3.5 w-3.5" />}>
-                              View
-                            </Button>
-                          </Link>
-                          {has('students.manage') ? (
-                            <IconButton
-                              label="Edit student"
-                              icon={Pencil}
-                              variant="secondary"
-                              onClick={() => openEdit(student)}
-                            />
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              renderCard={(student) => (
+                <StudentCard
+                  student={student}
+                  transportOnly={transportOnly}
+                  canManage={has('students.manage')}
+                  onEdit={openEdit}
+                  onNavigate={(item) => navigate(`/students/${item.id}`)}
+                />
+              )}
+              onRowClick={(student) => navigate(`/students/${student.id}`)}
+            />
             {data ? (
               <Pagination
                 page={data.page}

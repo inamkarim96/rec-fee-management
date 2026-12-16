@@ -15,8 +15,8 @@ import {
 import { api, errorDetails, qs, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatMoney, percent } from '../lib/format';
-import type { SessionReport, SessionStudent } from '../lib/types';
+import { formatDate, percent } from '../lib/format';
+import type { SessionClassRow, SessionMonthRow, SessionReport, SessionStudent } from '../lib/types';
 import {
   Badge,
   Button,
@@ -34,6 +34,7 @@ import {
   Tabs,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 type TabKey = 'overview' | 'students';
 
@@ -201,104 +202,12 @@ export default function SessionDetailPage() {
             {data.months.length === 0 ? (
               <EmptyState title="No monthly records" description="No contribution obligations have been generated for this session yet." />
             ) : (
-              <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {data.months.map((month) => {
-                  const rate = month.expectedPaisa
-                    ? (month.collectedPaisa / month.expectedPaisa) * 100
-                    : 0;
-                  return (
-                    <div key={month.period} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-medium text-slate-900">{month.monthLabel}</p>
-                        <span className="text-xs font-semibold text-slate-600">{percent(rate)}</span>
-                      </div>
-                      <ProgressBar
-                        value={rate}
-                        tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'}
-                        className="mt-2"
-                      />
-                      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                        <div>
-                          <p className="text-slate-400">Expected</p>
-                          <p className="font-medium text-slate-700">
-                            <Money value={month.expectedPaisa} muted />
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-400">Collected</p>
-                          <p className="font-medium text-slate-900">
-                            <Money value={month.collectedPaisa} />
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-slate-400">Outstanding</p>
-                          <p className={month.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-                            {month.outstandingPaisa > 0 ? <Money value={month.outstandingPaisa} /> : 'Clear'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
-                        <span>Tuition <Money value={month.tuitionPaisa} muted /></span>
-                        <span>Transport <Money value={month.transportPaisa} muted /></span>
-                        <span>Other <Money value={month.otherPaisa} muted /></span>
-                        {month.discountPaisa > 0 ? (
-                          <span>Discount <Money value={month.discountPaisa} muted /></span>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th">Month</th>
-                      <th className="th text-right">Expected</th>
-                      <th className="th text-right">Collected</th>
-                      <th className="th text-right">Outstanding</th>
-                      <th className="th text-right">Tuition</th>
-                      <th className="th text-right">Transport</th>
-                      <th className="th text-right">Other</th>
-                      <th className="th text-right">Discount</th>
-                      <th className="th">Progress</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.months.map((month) => {
-                      const rate = month.expectedPaisa
-                        ? (month.collectedPaisa / month.expectedPaisa) * 100
-                        : 0;
-                      return (
-                        <tr key={month.period} className="tr">
-                          <td className="td font-medium text-slate-900">{month.monthLabel}</td>
-                          <td className="td text-right"><Money value={month.expectedPaisa} muted /></td>
-                          <td className="td text-right font-medium"><Money value={month.collectedPaisa} /></td>
-                          <td className="td text-right">
-                            {month.outstandingPaisa > 0 ? (
-                              <span className="text-rose-600"><Money value={month.outstandingPaisa} tone="negative" /></span>
-                            ) : (
-                              <span className="text-emerald-600">Clear</span>
-                            )}
-                          </td>
-                          <td className="td text-right text-slate-600"><Money value={month.tuitionPaisa} muted /></td>
-                          <td className="td text-right text-slate-600"><Money value={month.transportPaisa} muted /></td>
-                          <td className="td text-right text-slate-600"><Money value={month.otherPaisa} muted /></td>
-                          <td className="td text-right text-slate-600"><Money value={month.discountPaisa} muted /></td>
-                          <td className="td w-32">
-                            <div className="flex items-center gap-2">
-                              <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'} />
-                              <span className="w-9 shrink-0 text-right text-[11px] text-slate-500">{percent(rate)}</span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              </>
+              <DataTable
+                rows={data.months}
+                rowKey={(month) => month.period}
+                columns={monthColumns()}
+                renderCard={(month) => <MonthCard month={month} />}
+              />
             )}
           </Panel>
 
@@ -310,93 +219,12 @@ export default function SessionDetailPage() {
             {classesWithStudents.length === 0 ? (
               <EmptyState title="No class enrolments" description="Students will appear here once they are enrolled in this session." />
             ) : (
-              <>
-              <div className="divide-y divide-slate-100 md:hidden">
-                {classesWithStudents.map((row) => (
-                  <div key={row.classId} className="px-4 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900">{row.className}</p>
-                        <p className="text-[11px] text-slate-400">{row.students} students</p>
-                      </div>
-                      <Link
-                        to={`/classes/${row.classId}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-                      >
-                        Open <ChevronRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                    <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                      <div>
-                        <p className="text-slate-400">Expected</p>
-                        <p className="font-medium text-slate-700">
-                          <Money value={row.expectedPaisa} muted />
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-slate-400">Collected</p>
-                        <p className="font-medium text-slate-900">
-                          <Money value={row.collectedPaisa} />
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-slate-400">Outstanding</p>
-                        <p className={row.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-                          {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
-                      <span>Transport <Money value={row.transportPaisa} muted /></span>
-                      {row.discountPaisa > 0 ? <span>Discount <Money value={row.discountPaisa} muted /></span> : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th">Class</th>
-                      <th className="th text-right">Students</th>
-                      <th className="th text-right">Expected</th>
-                      <th className="th text-right">Collected</th>
-                      <th className="th text-right">Outstanding</th>
-                      <th className="th text-right">Transport</th>
-                      <th className="th text-right">Discount</th>
-                      <th className="th" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {classesWithStudents.map((row) => (
-                      <tr key={row.classId} className="tr">
-                        <td className="td font-medium text-slate-900">{row.className}</td>
-                        <td className="td text-right">{row.students}</td>
-                        <td className="td text-right"><Money value={row.expectedPaisa} muted /></td>
-                        <td className="td text-right font-medium"><Money value={row.collectedPaisa} /></td>
-                        <td className="td text-right">
-                          {row.outstandingPaisa > 0 ? (
-                            <span className="text-rose-600"><Money value={row.outstandingPaisa} tone="negative" /></span>
-                          ) : (
-                            <span className="text-emerald-600">Clear</span>
-                          )}
-                        </td>
-                        <td className="td text-right text-slate-600"><Money value={row.transportPaisa} muted /></td>
-                        <td className="td text-right text-slate-600"><Money value={row.discountPaisa} muted /></td>
-                        <td className="td text-right">
-                          <Link
-                            to={`/classes/${row.classId}`}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-                          >
-                            Open <ChevronRight className="h-3.5 w-3.5" />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              </>
+              <DataTable
+                rows={classesWithStudents}
+                rowKey={(row) => row.classId}
+                columns={sessionClassColumns()}
+                renderCard={(row) => <SessionClassCard row={row} />}
+              />
             )}
           </Panel>
         </div>
@@ -443,92 +271,11 @@ export default function SessionDetailPage() {
                 : 'Students must be enrolled into this session or promoted from a previous session before they appear here.'}
             />
           ) : (
-            <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {rows.map((row) => (
-                <div key={`${row.studentId}-${row.classId}`} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link
-                        to={`/students/${row.studentId}`}
-                        className="font-medium text-slate-900 hover:text-indigo-700"
-                      >
-                        {row.name}
-                      </Link>
-                      <p className="text-[11px] text-slate-400">
-                        {row.registrationNo} · s/o {row.fatherName}
-                      </p>
-                    </div>
-                    <StatusBadge status={row.outcome ?? row.enrollmentStatus} />
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                    <span className="font-medium text-slate-700">{row.className}</span>
-                    <span className="text-slate-300">·</span>
-                    <span>Enrolled {formatDate(row.enrolledOn)}</span>
-                    {row.completedOn ? (
-                      <>
-                        <span className="text-slate-300">·</span>
-                        <span>Completed {formatDate(row.completedOn)}</span>
-                      </>
-                    ) : null}
-                  </div>
-                  <Link
-                    to={`/students/${row.studentId}`}
-                    className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-                  >
-                    View student <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Student</th>
-                    <th className="th">Class</th>
-                    <th className="th">Enrolled</th>
-                    <th className="th">Completed</th>
-                    <th className="th">Status</th>
-                    <th className="th" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={`${row.studentId}-${row.classId}`} className="tr">
-                      <td className="td">
-                        <Link
-                          to={`/students/${row.studentId}`}
-                          className="font-medium text-slate-900 hover:text-indigo-700"
-                        >
-                          {row.name}
-                        </Link>
-                        <p className="text-[11px] text-slate-400">
-                          {row.registrationNo} · {row.fatherName}
-                        </p>
-                      </td>
-                      <td className="td text-slate-700">{row.className}</td>
-                      <td className="td text-sm text-slate-500">{formatDate(row.enrolledOn)}</td>
-                      <td className="td text-sm text-slate-500">
-                        {row.completedOn ? formatDate(row.completedOn) : '—'}
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={row.outcome ?? row.enrollmentStatus} />
-                      </td>
-                      <td className="td text-right">
-                        <Link
-                          to={`/students/${row.studentId}`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-                        >
-                          View <ChevronRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            </>
+            <DataTable
+              rows={rows}
+              rowKey={(row) => `${row.studentId}-${row.classId}`}
+              columns={sessionStudentColumns()}
+            />
           )}
         </Panel>
       )}
@@ -574,5 +321,327 @@ function LifecycleStat({
       </div>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
     </div>
+  );
+}
+
+function monthColumns(): DataTableColumn<SessionMonthRow>[] {
+  return [
+    {
+      key: 'month',
+      header: 'Month',
+      primary: true,
+      cell: (month) => <span className="font-medium text-slate-900">{month.monthLabel}</span>,
+    },
+    {
+      key: 'expected',
+      header: 'Expected',
+      align: 'right',
+      cell: (month) => <Money value={month.expectedPaisa} muted />,
+    },
+    {
+      key: 'collected',
+      header: 'Collected',
+      align: 'right',
+      highlight: true,
+      cell: (month) => (
+        <span className="font-medium">
+          <Money value={month.collectedPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'outstanding',
+      header: 'Outstanding',
+      align: 'right',
+      cell: (month) =>
+        month.outstandingPaisa > 0 ? (
+          <span className="text-rose-600">
+            <Money value={month.outstandingPaisa} tone="negative" />
+          </span>
+        ) : (
+          <span className="text-emerald-600">Clear</span>
+        ),
+    },
+    {
+      key: 'tuition',
+      header: 'Tuition',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (month) => (
+        <span className="text-slate-600">
+          <Money value={month.tuitionPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'transport',
+      header: 'Transport',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (month) => (
+        <span className="text-slate-600">
+          <Money value={month.transportPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'other',
+      header: 'Other',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (month) => (
+        <span className="text-slate-600">
+          <Money value={month.otherPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'discount',
+      header: 'Discount',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (month) => (
+        <span className="text-slate-600">
+          <Money value={month.discountPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'progress',
+      header: 'Progress',
+      className: 'w-32',
+      cell: (month) => {
+        const rate = month.expectedPaisa ? (month.collectedPaisa / month.expectedPaisa) * 100 : 0;
+        return (
+          <div className="flex items-center gap-2">
+            <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'} />
+            <span className="w-9 shrink-0 text-right text-[11px] text-slate-500">{percent(rate)}</span>
+          </div>
+        );
+      },
+    },
+  ];
+}
+
+function sessionClassColumns(): DataTableColumn<SessionClassRow>[] {
+  return [
+    {
+      key: 'class',
+      header: 'Class',
+      primary: true,
+      cell: (row) => <span className="font-medium text-slate-900">{row.className}</span>,
+    },
+    { key: 'students', header: 'Students', align: 'right', cell: (row) => row.students },
+    {
+      key: 'expected',
+      header: 'Expected',
+      align: 'right',
+      cell: (row) => <Money value={row.expectedPaisa} muted />,
+    },
+    {
+      key: 'collected',
+      header: 'Collected',
+      align: 'right',
+      highlight: true,
+      cell: (row) => (
+        <span className="font-medium">
+          <Money value={row.collectedPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'outstanding',
+      header: 'Outstanding',
+      align: 'right',
+      cell: (row) =>
+        row.outstandingPaisa > 0 ? (
+          <span className="text-rose-600">
+            <Money value={row.outstandingPaisa} tone="negative" />
+          </span>
+        ) : (
+          <span className="text-emerald-600">Clear</span>
+        ),
+    },
+    {
+      key: 'transport',
+      header: 'Transport',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (row) => (
+        <span className="text-slate-600">
+          <Money value={row.transportPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'discount',
+      header: 'Discount',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (row) => (
+        <span className="text-slate-600">
+          <Money value={row.discountPaisa} muted />
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <Link
+          to={`/classes/${row.classId}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        >
+          Open <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      ),
+    },
+  ];
+}
+
+function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
+  return [
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (row) => (
+        <>
+          <Link to={`/students/${row.studentId}`} className="font-medium text-slate-900 hover:text-indigo-700">
+            {row.name}
+          </Link>
+          <p className="text-[11px] text-slate-400">
+            {row.registrationNo} · {row.fatherName}
+          </p>
+        </>
+      ),
+    },
+    {
+      key: 'class',
+      header: 'Class',
+      cell: (row) => <span className="text-slate-700">{row.className}</span>,
+    },
+    {
+      key: 'enrolled',
+      header: 'Enrolled',
+      cell: (row) => <span className="text-sm text-slate-500">{formatDate(row.enrolledOn)}</span>,
+    },
+    {
+      key: 'completed',
+      header: 'Completed',
+      cell: (row) => (
+        <span className="text-sm text-slate-500">{row.completedOn ? formatDate(row.completedOn) : '—'}</span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      highlight: true,
+      cell: (row) => <StatusBadge status={row.outcome ?? row.enrollmentStatus} />,
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <Link
+          to={`/students/${row.studentId}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        >
+          View <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      ),
+    },
+  ];
+}
+
+function MonthCard({ month }: { month: SessionMonthRow }) {
+  const rate = month.expectedPaisa ? (month.collectedPaisa / month.expectedPaisa) * 100 : 0;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-medium text-slate-900">{month.monthLabel}</p>
+        <span className="text-xs font-semibold text-slate-600">{percent(rate)}</span>
+      </div>
+      <ProgressBar
+        value={rate}
+        tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'}
+        className="mt-2"
+      />
+      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+        <div>
+          <p className="text-slate-400">Expected</p>
+          <p className="font-medium text-slate-700">
+            <Money value={month.expectedPaisa} muted />
+          </p>
+        </div>
+        <div>
+          <p className="text-slate-400">Collected</p>
+          <p className="font-medium text-slate-900">
+            <Money value={month.collectedPaisa} />
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-slate-400">Outstanding</p>
+          <p className={month.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+            {month.outstandingPaisa > 0 ? <Money value={month.outstandingPaisa} /> : 'Clear'}
+          </p>
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+        <span>Tuition <Money value={month.tuitionPaisa} muted /></span>
+        <span>Transport <Money value={month.transportPaisa} muted /></span>
+        <span>Other <Money value={month.otherPaisa} muted /></span>
+        {month.discountPaisa > 0 ? (
+          <span>Discount <Money value={month.discountPaisa} muted /></span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function SessionClassCard({ row }: { row: SessionClassRow }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">{row.className}</p>
+          <p className="text-[11px] text-slate-400">{row.students} students</p>
+        </div>
+        <Link
+          to={`/classes/${row.classId}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        >
+          Open <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+        <div>
+          <p className="text-slate-400">Expected</p>
+          <p className="font-medium text-slate-700">
+            <Money value={row.expectedPaisa} muted />
+          </p>
+        </div>
+        <div>
+          <p className="text-slate-400">Collected</p>
+          <p className="font-medium text-slate-900">
+            <Money value={row.collectedPaisa} />
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-slate-400">Outstanding</p>
+          <p className={row.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
+            {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
+          </p>
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+        <span>Transport <Money value={row.transportPaisa} muted /></span>
+        {row.discountPaisa > 0 ? <span>Discount <Money value={row.discountPaisa} muted /></span> : null}
+      </div>
+    </>
   );
 }

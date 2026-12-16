@@ -23,7 +23,6 @@ import {
   Field,
   InfoRow,
   PageHeader,
-  PageLoader,
   Panel,
   Select,
   StatCard,
@@ -32,6 +31,7 @@ import {
   Tabs,
   Textarea,
 } from '../components/ui';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 type Decision = 'promote' | 'repeat' | 'graduate' | 'withdraw';
 type TabKey = 'preview' | 'history';
@@ -121,6 +121,9 @@ export default function PromotionsPage() {
     () => rows.filter((row) => rowState[row.studentId]?.selected),
     [rows, rowState],
   );
+
+  const eligibleCount = rows.filter((row) => !row.alreadyPromoted && !row.alreadyEnrolled).length;
+  const allSelected = rows.length > 0 && selectedRows.length === eligibleCount && selectedRows.length > 0;
 
   const decisionSummary = useMemo(() => {
     const summary = { promote: 0, repeat: 0, graduate: 0, withdraw: 0 };
@@ -339,187 +342,30 @@ export default function PromotionsPage() {
                   {applyError}
                 </div>
               ) : null}
-              <div className="divide-y divide-slate-100 md:hidden">
-                {rows.map((row) => {
-                  const state = rowState[row.studentId] ?? initialRowState(row);
-                  const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
-                  return (
-                    <div
-                      key={row.studentId}
-                      className={ineligible ? 'px-4 py-3 opacity-60' : 'px-4 py-3'}
-                    >
-                      <div className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
-                          checked={state.selected}
-                          disabled={ineligible}
-                          onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
-                          aria-label={`Select ${row.studentName}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-medium text-slate-900">{row.studentName}</p>
-                            <Badge tone="slate">{row.fromClassName}</Badge>
-                            {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
-                          </div>
-                          <p className="text-[11px] text-slate-400">
-                            {row.registrationNo} · {row.fatherName}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-2.5 grid grid-cols-2 gap-2">
-                        <label className="block">
-                          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                            Decision
-                          </span>
-                          <Select
-                            value={state.decision}
-                            disabled={ineligible}
-                            onChange={(event) =>
-                              setRow(row.studentId, { decision: event.target.value as Decision })
-                            }
-                            className="h-10 text-sm"
-                          >
-                            {DECISION_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </Select>
-                        </label>
-                        <label className="block">
-                          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                            New class
-                          </span>
-                          {state.decision === 'promote' ? (
-                            <Select
-                              value={state.toClassId}
-                              disabled={ineligible}
-                              onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
-                              className="h-10 text-sm"
-                            >
-                              <option value="">Auto</option>
-                              {classes.map((klass) => (
-                                <option key={klass.id} value={klass.id}>
-                                  {klass.name}
-                                </option>
-                              ))}
-                            </Select>
-                          ) : (
-                            <p className="flex h-10 items-center text-xs text-slate-500">
-                              {state.decision === 'repeat' ? `Repeat ${row.fromClassName}` : '—'}
-                            </p>
-                          )}
-                        </label>
-                      </div>
-
-                      {row.warning ? (
-                        <p className="mt-2 flex items-start gap-1 text-xs text-amber-700">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {row.warning}
-                        </p>
-                      ) : null}
-                    </div>
-                  );
+              <DataTable
+                rows={rows}
+                rowKey={(row) => row.studentId}
+                columns={promotionColumns({
+                  rowState,
+                  classes,
+                  setRow,
+                  allSelected,
+                  onToggleAll: toggleAll,
                 })}
-              </div>
-              <div className="table-wrap hidden md:block">
-                <table className="w-full">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th w-10">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded border-slate-300"
-                          checked={rows.length > 0 && selectedRows.length === rows.filter((r) => !r.alreadyPromoted && !r.alreadyEnrolled).length && selectedRows.length > 0}
-                          onChange={(event) => toggleAll(event.target.checked)}
-                        />
-                      </th>
-                      <th className="th">Student</th>
-                      <th className="th">Current class</th>
-                      <th className="th">Decision</th>
-                      <th className="th">New class</th>
-                      <th className="th">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => {
-                      const state = rowState[row.studentId] ?? initialRowState(row);
-                      const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
-                      return (
-                        <tr key={row.studentId} className={ineligible ? 'tr opacity-60' : 'tr'}>
-                          <td className="td">
-                            <input
-                              type="checkbox"
-                              className="h-4 w-4 rounded border-slate-300"
-                              checked={state.selected}
-                              disabled={ineligible}
-                              onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
-                            />
-                          </td>
-                          <td className="td">
-                            <span className="font-medium text-slate-900">{row.studentName}</span>
-                            <p className="text-[11px] text-slate-400">
-                              {row.registrationNo} · {row.fatherName}
-                            </p>
-                          </td>
-                          <td className="td">
-                            <Badge tone="slate">{row.fromClassName}</Badge>
-                            {row.isFinal ? <Badge tone="violet" className="ml-1">Final</Badge> : null}
-                          </td>
-                          <td className="td">
-                            <Select
-                              value={state.decision}
-                              disabled={ineligible}
-                              onChange={(event) =>
-                                setRow(row.studentId, { decision: event.target.value as Decision })
-                              }
-                              className="h-8 w-36 text-xs"
-                            >
-                              {DECISION_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </Select>
-                          </td>
-                          <td className="td">
-                            {state.decision === 'promote' ? (
-                              <Select
-                                value={state.toClassId}
-                                disabled={ineligible}
-                                onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
-                                className="h-8 w-36 text-xs"
-                              >
-                                <option value="">Auto (next class)</option>
-                                {classes.map((klass) => (
-                                  <option key={klass.id} value={klass.id}>
-                                    {klass.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            ) : state.decision === 'repeat' ? (
-                              <span className="text-xs text-slate-500">Repeat {row.fromClassName}</span>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td className="td max-w-[220px] text-xs text-slate-500">
-                            {row.warning ? (
-                              <span className="inline-flex items-center gap-1 text-amber-700">
-                                <AlertTriangle className="h-3.5 w-3.5" /> {row.warning}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                rowClassName={(row) =>
+                  row.alreadyPromoted || row.alreadyEnrolled ? 'opacity-60' : undefined
+                }
+                renderCard={(row) => (
+                  <PromotionRowCard
+                    row={row}
+                    state={rowState[row.studentId] ?? initialRowState(row)}
+                    classes={classes}
+                    onSelect={(selected) => setRow(row.studentId, { selected })}
+                    onDecision={(decision) => setRow(row.studentId, { decision })}
+                    onClassChange={(toClassId) => setRow(row.studentId, { toClassId })}
+                  />
+                )}
+              />
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
                 <span>
                   {selectedRows.length} of {rows.length} students selected
@@ -551,106 +397,17 @@ export default function PromotionsPage() {
               description="Applied promotions will appear here with a full audit trail."
             />
           ) : (
-            <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {batches.data?.rows.map((batch) => (
-                <div key={batch.id} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900">Batch #{batch.id}</p>
-                      {batch.notes ? <p className="text-[11px] text-slate-400">{batch.notes}</p> : null}
-                    </div>
-                    <StatusBadge status={batch.status} />
-                  </div>
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-slate-600">
-                    {batch.fromSessionName}
-                    <ArrowRight className="h-3 w-3 text-slate-400" />
-                    {batch.toSessionName}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
-                    {batch.appliedByName ? ` · by ${batch.appliedByName}` : ''}
-                  </p>
-                  {batch.revertedAt ? (
-                    <p className="text-[11px] text-slate-400">Reverted {formatDateTime(batch.revertedAt)}</p>
-                  ) : null}
-                  {canManage && batch.status === 'applied' ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="mt-2"
-                      icon={<RotateCcw className="h-3.5 w-3.5" />}
-                      onClick={() => {
-                        setReverting(batch);
-                        setRevertReason('');
-                      }}
-                    >
-                      Revert
-                    </Button>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Batch</th>
-                    <th className="th">Sessions</th>
-                    <th className="th">Applied</th>
-                    <th className="th">Status</th>
-                    <th className="th text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {batches.data?.rows.map((batch) => (
-                    <tr key={batch.id} className="tr">
-                      <td className="td">
-                        <span className="font-medium text-slate-900">#{batch.id}</span>
-                        {batch.notes ? <p className="text-[11px] text-slate-400">{batch.notes}</p> : null}
-                      </td>
-                      <td className="td text-sm text-slate-600">
-                        <span className="inline-flex items-center gap-1">
-                          {batch.fromSessionName}
-                          <ArrowRight className="h-3 w-3 text-slate-400" />
-                          {batch.toSessionName}
-                        </span>
-                      </td>
-                      <td className="td text-sm text-slate-500">
-                        {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
-                        {batch.appliedByName ? (
-                          <p className="text-[11px] text-slate-400">by {batch.appliedByName}</p>
-                        ) : null}
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={batch.status} />
-                        {batch.revertedAt ? (
-                          <p className="text-[11px] text-slate-400">{formatDateTime(batch.revertedAt)}</p>
-                        ) : null}
-                      </td>
-                      <td className="td text-right">
-                        {canManage && batch.status === 'applied' ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<RotateCcw className="h-3.5 w-3.5" />}
-                            onClick={() => {
-                              setReverting(batch);
-                              setRevertReason('');
-                            }}
-                          >
-                            Revert
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            </>
+            <DataTable
+              rows={batches.data?.rows ?? []}
+              rowKey={(batch) => batch.id}
+              columns={promotionBatchColumns({
+                canManage,
+                onRevert: (batch) => {
+                  setReverting(batch);
+                  setRevertReason('');
+                },
+              })}
+            />
           )}
         </Panel>
       )}
@@ -719,4 +476,309 @@ export default function PromotionsPage() {
       </p>
     </div>
   );
+}
+
+function promotionColumns({
+  rowState,
+  classes,
+  setRow,
+  allSelected,
+  onToggleAll,
+}: {
+  rowState: Record<number, RowState>;
+  classes: { id: number; name: string }[];
+  setRow: (studentId: number, patch: Partial<RowState>) => void;
+  allSelected: boolean;
+  onToggleAll: (selected: boolean) => void;
+}): DataTableColumn<PromotionPreviewRow>[] {
+  return [
+    {
+      key: 'select',
+      header: (
+        <input
+          type="checkbox"
+          className="h-4 w-4 rounded border-slate-300"
+          checked={allSelected}
+          onChange={(event) => onToggleAll(event.target.checked)}
+        />
+      ),
+      headerClassName: 'w-10',
+      className: 'w-10',
+      cell: (row) => {
+        const state = rowState[row.studentId] ?? initialRowState(row);
+        const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
+        return (
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-slate-300"
+            checked={state.selected}
+            disabled={ineligible}
+            onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
+          />
+        );
+      },
+    },
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (row) => (
+        <>
+          <span className="font-medium text-slate-900">{row.studentName}</span>
+          <p className="text-[11px] text-slate-400">
+            {row.registrationNo} · {row.fatherName}
+          </p>
+        </>
+      ),
+    },
+    {
+      key: 'currentClass',
+      header: 'Current class',
+      cell: (row) => (
+        <>
+          <Badge tone="slate">{row.fromClassName}</Badge>
+          {row.isFinal ? (
+            <Badge tone="violet" className="ml-1">
+              Final
+            </Badge>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      key: 'decision',
+      header: 'Decision',
+      cell: (row) => {
+        const state = rowState[row.studentId] ?? initialRowState(row);
+        const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
+        return (
+          <Select
+            value={state.decision}
+            disabled={ineligible}
+            onChange={(event) => setRow(row.studentId, { decision: event.target.value as Decision })}
+            className="h-8 w-36 text-xs"
+          >
+            {DECISION_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        );
+      },
+    },
+    {
+      key: 'newClass',
+      header: 'New class',
+      cell: (row) => {
+        const state = rowState[row.studentId] ?? initialRowState(row);
+        const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
+        if (state.decision === 'promote') {
+          return (
+            <Select
+              value={state.toClassId}
+              disabled={ineligible}
+              onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
+              className="h-8 w-36 text-xs"
+            >
+              <option value="">Auto (next class)</option>
+              {classes.map((klass) => (
+                <option key={klass.id} value={klass.id}>
+                  {klass.name}
+                </option>
+              ))}
+            </Select>
+          );
+        }
+        if (state.decision === 'repeat') {
+          return <span className="text-xs text-slate-500">Repeat {row.fromClassName}</span>;
+        }
+        return <span className="text-xs text-slate-400">—</span>;
+      },
+    },
+    {
+      key: 'notes',
+      header: 'Notes',
+      className: 'max-w-[220px] text-xs text-slate-500',
+      cell: (row) =>
+        row.warning ? (
+          <span className="inline-flex items-center gap-1 text-amber-700">
+            <AlertTriangle className="h-3.5 w-3.5" /> {row.warning}
+          </span>
+        ) : (
+          <span className="text-slate-400">—</span>
+        ),
+    },
+  ];
+}
+
+function PromotionRowCard({
+  row,
+  state,
+  classes,
+  onSelect,
+  onDecision,
+  onClassChange,
+}: {
+  row: PromotionPreviewRow;
+  state: RowState;
+  classes: { id: number; name: string }[];
+  onSelect: (selected: boolean) => void;
+  onDecision: (decision: Decision) => void;
+  onClassChange: (toClassId: string) => void;
+}) {
+  const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
+  return (
+    <div className={ineligible ? 'opacity-60' : undefined}>
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
+          checked={state.selected}
+          disabled={ineligible}
+          onChange={(event) => onSelect(event.target.checked)}
+          aria-label={`Select ${row.studentName}`}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-medium text-slate-900">{row.studentName}</p>
+            <Badge tone="slate">{row.fromClassName}</Badge>
+            {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            {row.registrationNo} · {row.fatherName}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            Decision
+          </span>
+          <Select
+            value={state.decision}
+            disabled={ineligible}
+            onChange={(event) => onDecision(event.target.value as Decision)}
+            className="h-10 text-sm"
+          >
+            {DECISION_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            New class
+          </span>
+          {state.decision === 'promote' ? (
+            <Select
+              value={state.toClassId}
+              disabled={ineligible}
+              onChange={(event) => onClassChange(event.target.value)}
+              className="h-10 text-sm"
+            >
+              <option value="">Auto</option>
+              {classes.map((klass) => (
+                <option key={klass.id} value={klass.id}>
+                  {klass.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <p className="flex h-10 items-center text-xs text-slate-500">
+              {state.decision === 'repeat' ? `Repeat ${row.fromClassName}` : '—'}
+            </p>
+          )}
+        </label>
+      </div>
+
+      {row.warning ? (
+        <p className="mt-2 flex items-start gap-1 text-xs text-amber-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {row.warning}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function promotionBatchColumns({
+  canManage,
+  onRevert,
+}: {
+  canManage: boolean;
+  onRevert: (batch: PromotionBatch) => void;
+}): DataTableColumn<PromotionBatch>[] {
+  return [
+    {
+      key: 'batch',
+      header: 'Batch',
+      primary: true,
+      cell: (batch) => (
+        <>
+          <span className="font-medium text-slate-900">#{batch.id}</span>
+          {batch.notes ? <p className="text-[11px] text-slate-400">{batch.notes}</p> : null}
+        </>
+      ),
+    },
+    {
+      key: 'sessions',
+      header: 'Sessions',
+      cell: (batch) => (
+        <span className="inline-flex items-center gap-1 text-sm text-slate-600">
+          {batch.fromSessionName}
+          <ArrowRight className="h-3 w-3 text-slate-400" />
+          {batch.toSessionName}
+        </span>
+      ),
+    },
+    {
+      key: 'applied',
+      header: 'Applied',
+      cell: (batch) => (
+        <>
+          <span className="text-sm text-slate-500">
+            {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
+          </span>
+          {batch.appliedByName ? (
+            <p className="text-[11px] text-slate-400">by {batch.appliedByName}</p>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      highlight: true,
+      cell: (batch) => (
+        <>
+          <StatusBadge status={batch.status} />
+          {batch.revertedAt ? (
+            <p className="text-[11px] text-slate-400">Reverted {formatDateTime(batch.revertedAt)}</p>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (batch) =>
+        canManage && batch.status === 'applied' ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<RotateCcw className="h-3.5 w-3.5" />}
+            onClick={() => onRevert(batch)}
+          >
+            Revert
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+  ];
 }

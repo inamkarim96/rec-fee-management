@@ -39,6 +39,9 @@ import {
   StatCard,
 } from '../components/ui';
 import { BarChart, TrendChart } from '../components/Charts';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
+
+type RecentPaymentRow = DashboardData['recentPayments'][number];
 
 export default function DashboardPage() {
   const { bootstrap, has } = useAuth();
@@ -394,107 +397,78 @@ export default function DashboardPage() {
         }
         noPadding
       >
-        {data.recentPayments.length === 0 ? (
-          <EmptyState
-            icon={ReceiptText}
-            title="No payments recorded yet"
-            description="Once contributions are collected they will appear here."
-            action={
-              has('payments.create') ? (
-                <Link to="/collect">
-                  <Button variant="primary" size="sm" icon={<Wallet className="h-4 w-4" />}>
-                    Collect contributions
-                  </Button>
-                </Link>
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            <div className="divide-y divide-slate-100 sm:hidden">
-              {data.recentPayments.map((payment) => (
-                <div key={payment.id} className="flex items-center gap-3 px-4 py-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                    <UserRound className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">{payment.studentName}</p>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {payment.registrationNo} · {payment.className}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-                      <span>{formatDate(payment.paymentDate)}</span>
-                      <span>·</span>
-                      <span>{payment.methodLabel}</span>
-                      {payment.receiptNo ? (
-                        <>
-                          <span>·</span>
-                          <Link
-                            to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-                            className="font-mono font-medium text-indigo-600 hover:underline"
-                          >
-                            {payment.receiptNo}
-                          </Link>
-                        </>
-                      ) : null}
-                    </div>
-                  </div>
-                  <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden sm:block">
-              <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Student</th>
-                  <th className="th">Class</th>
-                  <th className="th">Date</th>
-                  <th className="th">Method</th>
-                  <th className="th text-right">Amount</th>
-                  <th className="th">Receipt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.recentPayments.map((payment) => (
-                  <tr key={payment.id} className="tr">
-                    <td className="td">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                          <UserRound className="h-3.5 w-3.5" />
-                        </span>
-                        <div>
-                          <p className="font-medium text-slate-900">{payment.studentName}</p>
-                          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="td">{payment.className}</td>
-                    <td className="td">{formatDate(payment.paymentDate)}</td>
-                    <td className="td">{payment.methodLabel}</td>
-                    <td className="td text-right font-medium">
-                      <Money value={payment.amountPaisa} />
-                    </td>
-                    <td className="td">
-                      {payment.receiptNo ? (
-                        <Link
-                          to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-                          className="link font-mono text-xs"
-                        >
-                          {payment.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              </table>
-            </div>
-          </>
-        )}
+        <DataTable
+          rows={data.recentPayments}
+          rowKey={(payment) => payment.id}
+          columns={recentPaymentColumns()}
+          empty={
+            <EmptyState
+              icon={ReceiptText}
+              title="No payments recorded yet"
+              description="Once contributions are collected they will appear here."
+              action={
+                has('payments.create') ? (
+                  <Link to="/collect">
+                    <Button variant="primary" size="sm" icon={<Wallet className="h-4 w-4" />}>
+                      Collect contributions
+                    </Button>
+                  </Link>
+                ) : undefined
+              }
+            />
+          }
+        />
       </Panel>
     </div>
   );
+}
+
+function recentPaymentColumns(): DataTableColumn<RecentPaymentRow>[] {
+  return [
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (payment) => (
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <UserRound className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-slate-900">{payment.studentName}</p>
+            <p className="truncate text-[11px] text-slate-400">{payment.registrationNo}</p>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'class', header: 'Class', cell: (payment) => payment.className },
+    { key: 'date', header: 'Date', cell: (payment) => formatDate(payment.paymentDate) },
+    { key: 'method', header: 'Method', cell: (payment) => payment.methodLabel },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      cell: (payment) => (
+        <span className="font-medium">
+          <Money value={payment.amountPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'receipt',
+      header: 'Receipt',
+      cell: (payment) =>
+        payment.receiptNo ? (
+          <Link
+            to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+            className="link font-mono text-xs"
+          >
+            {payment.receiptNo}
+          </Link>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+  ];
 }

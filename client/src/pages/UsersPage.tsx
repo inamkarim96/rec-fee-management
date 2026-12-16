@@ -33,6 +33,7 @@ import {
   TableSkeleton,
   Tabs,
 } from '../components/ui';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 interface UserRow {
   id: number;
@@ -153,118 +154,19 @@ export default function UsersPage() {
               <EmptyState icon={UserRound} title="No users found" description="Add a user to give someone access." />
             ) : (
               <>
-                <div className="divide-y divide-slate-100 md:hidden">
-                  {users.data.rows.map((row) => (
-                    <div key={row.id} className="px-4 py-3">
-                      <div className="flex items-start gap-3">
-                        <Avatar name={row.fullName} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-medium text-slate-900">{row.fullName}</p>
-                            {row.id === user?.id ? <Badge tone="indigo">You</Badge> : null}
-                          </div>
-                          <p className="text-[11px] text-slate-400">@{row.username}</p>
-                        </div>
-                        <StatusBadge
-                          status={row.active ? 'active' : 'inactive'}
-                          label={row.active ? 'Active' : 'Inactive'}
-                        />
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
-                            {row.roleLabel}
-                          </Badge>
-                          <span className="text-[11px] text-slate-400">
-                            {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never signed in'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <IconButton
-                            label="Edit user"
-                            icon={Pencil}
-                            variant="secondary"
-                            onClick={() => {
-                              setEditing(row);
-                              setFormOpen(true);
-                            }}
-                          />
-                          <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
-                          {row.id !== user?.id && row.active && !row.isSuperAdmin ? (
-                            <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="table-wrap hidden md:block">
-                  <table className="w-full">
-                    <thead className="thead">
-                      <tr>
-                        <th className="th">User</th>
-                        <th className="th">Role</th>
-                        <th className="th">Status</th>
-                        <th className="th hidden md:table-cell">Last sign-in</th>
-                        <th className="th hidden lg:table-cell">Created</th>
-                        <th className="th text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {users.data.rows.map((row) => (
-                        <tr key={row.id} className="tr">
-                          <td className="td">
-                            <div className="flex items-center gap-2.5">
-                              <Avatar name={row.fullName} size="sm" />
-                              <div>
-                                <p className="font-medium text-slate-900">
-                                  {row.fullName}
-                                  {row.isSuperAdmin ? (
-                                    <Badge tone="violet" className="ml-2">
-                                      Super Admin
-                                    </Badge>
-                                  ) : null}
-                                  {row.id === user?.id ? (
-                                    <Badge tone="indigo" className="ml-2">
-                                      You
-                                    </Badge>
-                                  ) : null}
-                                </p>
-                                <p className="text-[11px] text-slate-400">
-                                  @{row.username}
-                                  {row.email ? ` · ${row.email}` : ''}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="td">
-                            <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
-                              {row.roleLabel}
-                            </Badge>
-                          </td>
-                          <td className="td">
-                            <StatusBadge status={row.active ? 'active' : 'inactive'} label={row.active ? 'Active' : 'Inactive'} />
-                          </td>
-                          <td className="td hidden md:table-cell text-xs text-slate-500">
-                            {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
-                          </td>
-                          <td className="td hidden lg:table-cell text-xs text-slate-500">
-                            {formatDateTime(row.createdAt)}
-                          </td>
-                          <td className="td text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => { setEditing(row); setFormOpen(true); }} />
-                              <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => setResetting(row)} />
-                              {row.id !== user?.id && row.active && !row.isSuperAdmin ? (
-                                <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => setDeactivating(row)} />
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  rows={users.data.rows}
+                  rowKey={(row) => row.id}
+                  columns={userColumns({
+                    currentUserId: user?.id ?? null,
+                    onEdit: (row) => {
+                      setEditing(row);
+                      setFormOpen(true);
+                    },
+                    onReset: (row) => setResetting(row),
+                    onDeactivate: (row) => setDeactivating(row),
+                  })}
+                />
                 <Pagination
                   page={users.data.page}
                   totalPages={users.data.totalPages}
@@ -368,6 +270,99 @@ export default function UsersPage() {
       />
     </div>
   );
+}
+
+function userColumns({
+  currentUserId,
+  onEdit,
+  onReset,
+  onDeactivate,
+}: {
+  currentUserId: number | null;
+  onEdit: (row: UserRow) => void;
+  onReset: (row: UserRow) => void;
+  onDeactivate: (row: UserRow) => void;
+}): DataTableColumn<UserRow>[] {
+  return [
+    {
+      key: 'user',
+      header: 'User',
+      primary: true,
+      cell: (row) => (
+        <div className="flex items-center gap-2.5">
+          <Avatar name={row.fullName} size="sm" />
+          <div className="min-w-0">
+            <p className="font-medium text-slate-900">
+              {row.fullName}
+              {row.isSuperAdmin ? (
+                <Badge tone="violet" className="ml-2">
+                  Super Admin
+                </Badge>
+              ) : null}
+              {row.id === currentUserId ? (
+                <Badge tone="indigo" className="ml-2">
+                  You
+                </Badge>
+              ) : null}
+            </p>
+            <p className="truncate text-[11px] text-slate-400">
+              @{row.username}
+              {row.email ? ` · ${row.email}` : ''}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      cell: (row) => (
+        <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
+          {row.roleLabel}
+        </Badge>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      highlight: true,
+      cell: (row) => (
+        <StatusBadge status={row.active ? 'active' : 'inactive'} label={row.active ? 'Active' : 'Inactive'} />
+      ),
+    },
+    {
+      key: 'lastSignIn',
+      header: 'Last sign-in',
+      showFrom: 'md',
+      cell: (row) => (
+        <span className="text-xs text-slate-500">
+          {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
+        </span>
+      ),
+    },
+    {
+      key: 'created',
+      header: 'Created',
+      showFrom: 'lg',
+      hideOnMobile: true,
+      cell: (row) => <span className="text-xs text-slate-500">{formatDateTime(row.createdAt)}</span>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <div className="flex items-center justify-end gap-1">
+          <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
+          <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => onReset(row)} />
+          {row.id !== currentUserId && row.active && !row.isSuperAdmin ? (
+            <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => onDeactivate(row)} />
+          ) : null}
+        </div>
+      ),
+    },
+  ];
 }
 
 /* -------------------------------------------------------------------------- */

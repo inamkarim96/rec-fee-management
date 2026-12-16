@@ -29,6 +29,7 @@ import {
   Textarea,
 } from './ui';
 import StudentPicker, { type StudentOption } from './StudentPicker';
+import { DataTable, type DataTableColumn } from './DataTable';
 
 export type FeeCategory = 'tuition' | 'transport' | 'other';
 export type FeeScope = 'class' | 'student';
@@ -89,6 +90,11 @@ export default function ContributionStructuresPanel({
 
   const openCreate = () => {
     setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (structure: FeeStructure) => {
+    setEditing(structure);
     setFormOpen(true);
   };
 
@@ -169,183 +175,23 @@ export default function ContributionStructuresPanel({
             }
           />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {rows.map((row) => (
-              <div key={row.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
-                      }`}
-                    >
-                      {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-900">
-                        {row.scope === 'class' ? row.className : row.studentName}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-400">
-                        {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
-                      </p>
-                    </div>
-                  </div>
-                  {canManage ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <IconButton
-                        label="Edit contribution structure"
-                        icon={Pencil}
-                        variant="secondary"
-                        onClick={() => {
-                          setEditing(row);
-                          setFormOpen(true);
-                        }}
-                      />
-                      <IconButton
-                        label="Delete contribution structure"
-                        icon={Trash2}
-                        variant="danger"
-                        onClick={() => setDeleting(row)}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
-                  <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
-                    {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
-                  </Badge>
-                  {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
-                </div>
-
-                <div className="mt-2.5 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
-                    <p className="text-sm font-semibold text-slate-900">
-                      {row.isExempt ? (
-                        <span className="text-emerald-600">Exempt</span>
-                      ) : (
-                        <>
-                          <Money value={row.amountPaisa} />
-                          <span className="text-[11px] font-normal text-slate-400">
-                            {row.method === 'class_day' ? ' / day' : ' / month'}
-                          </span>
-                        </>
-                      )}
-                    </p>
-                    {!row.isExempt && row.discountPaisa > 0 ? (
-                      <p className="text-[11px] text-slate-500">
-                        Discount <Money value={row.discountPaisa} muted />
-                      </p>
-                    ) : null}
-                  </div>
-                  <p className="text-right text-[11px] text-slate-500">
-                    {monthLabel(row.effectiveFrom)}
-                    <span className="block text-slate-400">
-                      {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Applies to</th>
-                  <th className="th">Category</th>
-                  <th className="th">Method</th>
-                  <th className="th text-right">Amount</th>
-                  <th className="th text-right">Discount / Exempt</th>
-                  <th className="th">Effective</th>
-                  {canManage ? <th className="th text-right">Actions</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="tr">
-                    <td className="td">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                            row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
-                          }`}
-                        >
-                          {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
-                        </span>
-                        <div>
-                          <p className="font-medium text-slate-900">
-                            {row.scope === 'class' ? row.className : row.studentName}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="td">
-                      <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
-                    </td>
-                    <td className="td">
-                      <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
-                        {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
-                      </Badge>
-                    </td>
-                    <td className="td text-right font-medium">
-                      {row.isExempt ? (
-                        <span className="text-xs font-semibold text-emerald-600">Exempt</span>
-                      ) : (
-                        <>
-                          <Money value={row.amountPaisa} />
-                          <span className="text-[11px] font-normal text-slate-400">
-                            {row.method === 'class_day' ? ' / day' : ' / month'}
-                          </span>
-                        </>
-                      )}
-                    </td>
-                    <td className="td text-right text-xs text-slate-600">
-                      {row.isExempt ? (
-                        <Badge tone="emerald">Full exemption</Badge>
-                      ) : row.discountPaisa > 0 ? (
-                        <Money value={row.discountPaisa} muted />
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="td text-xs">
-                      {monthLabel(row.effectiveFrom)}
-                      {row.effectiveTo ? ` → ${monthLabel(row.effectiveTo)}` : ' → ongoing'}
-                    </td>
-                    {canManage ? (
-                      <td className="td text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <IconButton
-                            label="Edit contribution structure"
-                            icon={Pencil}
-                            variant="secondary"
-                            onClick={() => {
-                              setEditing(row);
-                              setFormOpen(true);
-                            }}
-                          />
-                          <IconButton
-                            label="Delete contribution structure"
-                            icon={Trash2}
-                            variant="danger"
-                            onClick={() => setDeleting(row)}
-                          />
-                        </div>
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable
+            rows={rows}
+            rowKey={(row) => row.id}
+            columns={structureColumns({
+              canManage,
+              onEdit: openEdit,
+              onDelete: setDeleting,
+            })}
+            renderCard={(row) => (
+              <StructureCard
+                row={row}
+                canManage={canManage}
+                onEdit={() => openEdit(row)}
+                onDelete={() => setDeleting(row)}
+              />
+            )}
+          />
         )}
       </Panel>
 
@@ -639,5 +485,214 @@ export function FeeStructureModal({
         </Field>
       </div>
     </Modal>
+  );
+}
+
+function structureColumns({
+  canManage,
+  onEdit,
+  onDelete,
+}: {
+  canManage: boolean;
+  onEdit: (structure: FeeStructure) => void;
+  onDelete: (structure: FeeStructure) => void;
+}): DataTableColumn<FeeStructure>[] {
+  const columns: DataTableColumn<FeeStructure>[] = [
+    {
+      key: 'appliesTo',
+      header: 'Applies to',
+      primary: true,
+      cell: (row) => (
+        <div className="flex items-center gap-2">
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+              row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+            }`}
+          >
+            {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+          </span>
+          <div>
+            <p className="font-medium text-slate-900">
+              {row.scope === 'class' ? row.className : row.studentName}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'category',
+      header: 'Category',
+      cell: (row) => <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>,
+    },
+    {
+      key: 'method',
+      header: 'Method',
+      cell: (row) => (
+        <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
+          {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      cell: (row) =>
+        row.isExempt ? (
+          <span className="text-xs font-semibold text-emerald-600">Exempt</span>
+        ) : (
+          <span className="font-medium">
+            <Money value={row.amountPaisa} />
+            <span className="text-[11px] font-normal text-slate-400">
+              {row.method === 'class_day' ? ' / day' : ' / month'}
+            </span>
+          </span>
+        ),
+    },
+    {
+      key: 'discount',
+      header: 'Discount / Exempt',
+      align: 'right',
+      showFrom: 'lg',
+      cell: (row) =>
+        row.isExempt ? (
+          <Badge tone="emerald">Full exemption</Badge>
+        ) : row.discountPaisa > 0 ? (
+          <Money value={row.discountPaisa} muted />
+        ) : (
+          <span className="text-slate-400">—</span>
+        ),
+    },
+    {
+      key: 'effective',
+      header: 'Effective',
+      showFrom: 'lg',
+      cell: (row) => (
+        <span className="text-xs text-slate-600">
+          {monthLabel(row.effectiveFrom)}
+          {row.effectiveTo ? ` → ${monthLabel(row.effectiveTo)}` : ' → ongoing'}
+        </span>
+      ),
+    },
+  ];
+
+  if (canManage) {
+    columns.push({
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (row) => (
+        <div className="flex items-center justify-end gap-1">
+          <IconButton
+            label="Edit contribution structure"
+            icon={Pencil}
+            variant="secondary"
+            onClick={() => onEdit(row)}
+          />
+          <IconButton
+            label="Delete contribution structure"
+            icon={Trash2}
+            variant="danger"
+            onClick={() => onDelete(row)}
+          />
+        </div>
+      ),
+    });
+  }
+
+  return columns;
+}
+
+function StructureCard({
+  row,
+  canManage,
+  onEdit,
+  onDelete,
+}: {
+  row: FeeStructure;
+  canManage: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+              row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+            }`}
+          >
+            {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-slate-900">
+              {row.scope === 'class' ? row.className : row.studentName}
+            </p>
+            <p className="truncate text-[11px] text-slate-400">
+              {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
+            </p>
+          </div>
+        </div>
+        {canManage ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <IconButton
+              label="Edit contribution structure"
+              icon={Pencil}
+              variant="secondary"
+              onClick={onEdit}
+            />
+            <IconButton
+              label="Delete contribution structure"
+              icon={Trash2}
+              variant="danger"
+              onClick={onDelete}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Badge tone={CATEGORY_TONES[row.category]}>{CATEGORY_LABELS[row.category]}</Badge>
+        <Badge tone={row.method === 'class_day' ? 'violet' : 'indigo'}>
+          {row.method === 'class_day' ? 'Per class day' : 'Monthly'}
+        </Badge>
+        {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
+      </div>
+
+      <div className="mt-2.5 flex items-end justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
+          <p className="text-sm font-semibold text-slate-900">
+            {row.isExempt ? (
+              <span className="text-emerald-600">Exempt</span>
+            ) : (
+              <>
+                <Money value={row.amountPaisa} />
+                <span className="text-[11px] font-normal text-slate-400">
+                  {row.method === 'class_day' ? ' / day' : ' / month'}
+                </span>
+              </>
+            )}
+          </p>
+          {!row.isExempt && row.discountPaisa > 0 ? (
+            <p className="text-[11px] text-slate-500">
+              Discount <Money value={row.discountPaisa} muted />
+            </p>
+          ) : null}
+        </div>
+        <p className="text-right text-[11px] text-slate-500">
+          {monthLabel(row.effectiveFrom)}
+          <span className="block text-slate-400">
+            {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
+          </span>
+        </p>
+      </div>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatDate, formatMoney, paymentMethodLabel } from '../lib/format';
 import type { Paged } from '../lib/types';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 import {
   Badge,
   Button,
@@ -171,115 +172,12 @@ export default function ReceiptsPage() {
           />
         ) : (
           <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {data.rows.map((receipt) => (
-                <div key={receipt.id} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link
-                        to={`/receipts/${receipt.id}`}
-                        className="font-mono text-sm font-semibold text-indigo-600 hover:underline"
-                      >
-                        {receipt.receiptNo}
-                      </Link>
-                      <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
-                    </div>
-                    <StatusBadge status={receipt.status} />
-                  </div>
-                  <div className="mt-2 flex items-end justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">{receipt.studentName}</p>
-                      <p className="truncate text-[11px] text-slate-400">
-                        {receipt.registrationNo} · {receipt.className}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        {formatDate(receipt.paymentDate)} · {paymentMethodLabel(receipt.method)}
-                      </p>
-                    </div>
-                    <Money value={receipt.amountPaisa} className="shrink-0 text-base font-semibold" />
-                  </div>
-                  <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
-                    <Link to={`/receipts/${receipt.id}`} className="flex-1">
-                      <Button size="sm" variant="ghost" className="w-full" icon={<Search className="h-3.5 w-3.5" />}>
-                        View
-                      </Button>
-                    </Link>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="flex-1"
-                      icon={<Download className="h-3.5 w-3.5" />}
-                      onClick={() => download(receipt)}
-                    >
-                      PDF
-                    </Button>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Receipt</th>
-                    <th className="th">Student</th>
-                    <th className="th">Class</th>
-                    <th className="th">Payment date</th>
-                    <th className="th hidden md:table-cell">Method</th>
-                    <th className="th text-right">Amount</th>
-                    <th className="th">Receipt status</th>
-                    <th className="th hidden lg:table-cell">Payment</th>
-                    <th className="th text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map((receipt) => (
-                    <tr key={receipt.id} className="tr">
-                      <td className="td">
-                        <Link to={`/receipts/${receipt.id}`} className="font-mono text-xs font-medium text-indigo-600 hover:underline">
-                          {receipt.receiptNo}
-                        </Link>
-                        <p className="mt-0.5 font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
-                      </td>
-                      <td className="td">
-                        <p className="font-medium text-slate-900">{receipt.studentName}</p>
-                        <p className="text-[11px] text-slate-400">{receipt.registrationNo}</p>
-                      </td>
-                      <td className="td">{receipt.className}</td>
-                      <td className="td">{formatDate(receipt.paymentDate)}</td>
-                      <td className="td hidden md:table-cell">{paymentMethodLabel(receipt.method)}</td>
-                      <td className="td text-right font-medium">
-                        <Money value={receipt.amountPaisa} />
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={receipt.status} />
-                      </td>
-                      <td className="td hidden lg:table-cell">
-                        <StatusBadge status={receipt.paymentStatus} />
-                      </td>
-                      <td className="td text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link to={`/receipts/${receipt.id}`}>
-                            <Button size="sm" variant="ghost" icon={<Search className="h-3.5 w-3.5" />}>
-                              View
-                            </Button>
-                          </Link>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<Download className="h-3.5 w-3.5" />}
-                            onClick={() => download(receipt)}
-                          >
-                            PDF
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={data.rows}
+              rowKey={(receipt) => receipt.id}
+              columns={receiptColumns({ onDownload: download })}
+              renderCard={(receipt) => <ReceiptCard receipt={receipt} onDownload={download} />}
+            />
             <Pagination
               page={data.page}
               totalPages={data.totalPages}
@@ -354,6 +252,143 @@ export default function ReceiptsPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function receiptColumns({
+  onDownload,
+}: {
+  onDownload: (receipt: ReceiptRow) => void;
+}): DataTableColumn<ReceiptRow>[] {
+  return [
+    {
+      key: 'receipt',
+      header: 'Receipt',
+      primary: true,
+      cell: (receipt) => (
+        <>
+          <Link
+            to={`/receipts/${receipt.id}`}
+            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+          >
+            {receipt.receiptNo}
+          </Link>
+          <p className="mt-0.5 font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
+        </>
+      ),
+    },
+    {
+      key: 'student',
+      header: 'Student',
+      cell: (receipt) => (
+        <>
+          <p className="font-medium text-slate-900">{receipt.studentName}</p>
+          <p className="text-[11px] text-slate-400">{receipt.registrationNo}</p>
+        </>
+      ),
+    },
+    { key: 'class', header: 'Class', cell: (receipt) => receipt.className },
+    { key: 'date', header: 'Payment date', cell: (receipt) => formatDate(receipt.paymentDate) },
+    { key: 'method', header: 'Method', cell: (receipt) => paymentMethodLabel(receipt.method) },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      cell: (receipt) => (
+        <span className="font-medium">
+          <Money value={receipt.amountPaisa} />
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Receipt status',
+      cell: (receipt) => <StatusBadge status={receipt.status} />,
+    },
+    {
+      key: 'paymentStatus',
+      header: 'Payment',
+      showFrom: 'lg',
+      cell: (receipt) => <StatusBadge status={receipt.paymentStatus} />,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      srOnlyHeader: true,
+      cell: (receipt) => (
+        <div className="flex items-center justify-end gap-1">
+          <Link to={`/receipts/${receipt.id}`}>
+            <Button size="sm" variant="ghost" icon={<Search className="h-3.5 w-3.5" />}>
+              View
+            </Button>
+          </Link>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Download className="h-3.5 w-3.5" />}
+            onClick={() => onDownload(receipt)}
+          >
+            PDF
+          </Button>
+        </div>
+      ),
+    },
+  ];
+}
+
+function ReceiptCard({
+  receipt,
+  onDownload,
+}: {
+  receipt: ReceiptRow;
+  onDownload: (receipt: ReceiptRow) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link
+            to={`/receipts/${receipt.id}`}
+            className="font-mono text-sm font-semibold text-indigo-600 hover:underline"
+          >
+            {receipt.receiptNo}
+          </Link>
+          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
+        </div>
+        <StatusBadge status={receipt.status} />
+      </div>
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-slate-900">{receipt.studentName}</p>
+          <p className="truncate text-[11px] text-slate-400">
+            {receipt.registrationNo} · {receipt.className}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            {formatDate(receipt.paymentDate)} · {paymentMethodLabel(receipt.method)}
+          </p>
+        </div>
+        <Money value={receipt.amountPaisa} className="shrink-0 text-base font-semibold" />
+      </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+        <Link to={`/receipts/${receipt.id}`} className="flex-1">
+          <Button size="sm" variant="ghost" className="w-full" icon={<Search className="h-3.5 w-3.5" />}>
+            View
+          </Button>
+        </Link>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="flex-1"
+          icon={<Download className="h-3.5 w-3.5" />}
+          onClick={() => onDownload(receipt)}
+        >
+          PDF
+        </Button>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+      </div>
+    </>
   );
 }
 

@@ -12,7 +12,6 @@ import {
   Pencil,
   Phone,
   RotateCcw,
-  UserRound,
   Wallet,
 } from 'lucide-react';
 import { api, errorDetails, qs, useApi } from '../lib/api';
@@ -26,7 +25,7 @@ import {
   paymentMethodLabel,
   statusLabel,
 } from '../lib/format';
-import type { Payment, StudentDetail } from '../lib/types';
+import type { Enrollment, Obligation, Payment, PromotionRecord, StudentDetail } from '../lib/types';
 import {
   Badge,
   Button,
@@ -49,6 +48,7 @@ import {
   TableSkeleton,
   Textarea,
 } from '../components/ui';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 import StudentFormModal from '../components/StudentFormModal';
 import ExportButtons from '../components/ExportButtons';
 import {
@@ -64,6 +64,324 @@ interface Ledger {
   page: number;
   pageSize: number;
   totalPages: number;
+}
+
+function obligationColumns(currentPeriod: string): DataTableColumn<Obligation>[] {
+  return [
+    {
+      key: 'month',
+      header: 'Month',
+      primary: true,
+      className: 'font-medium',
+      cell: (item) => (
+        <>
+          {monthLabel(item.period)}
+          {item.period === currentPeriod ? (
+            <Badge tone="indigo" className="ml-2">
+              Current
+            </Badge>
+          ) : null}
+        </>
+      ),
+    },
+    { key: 'class', header: 'Class', cell: (item) => item.className },
+    {
+      key: 'method',
+      header: 'Method',
+      cell: (item) => (
+        <Badge tone={item.method === 'class_day' ? 'violet' : 'slate'}>
+          {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      className: 'font-medium',
+      cell: (item) => <Money value={item.amountPaisa} />,
+    },
+    {
+      key: 'basis',
+      header: 'Basis',
+      className: 'text-xs text-slate-500',
+      cell: (item) =>
+        item.detail?.classDays
+          ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
+          : item.detail?.source ?? '—',
+    },
+  ];
+}
+
+function ObligationCard({ item, currentPeriod }: { item: Obligation; currentPeriod: string }) {
+  const current = item.period === currentPeriod;
+  return (
+    <div className={current ? '-mx-4 -my-3 bg-indigo-50/40 px-4 py-3' : undefined}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
+            {current ? <Badge tone="indigo">Current</Badge> : null}
+          </div>
+          <p className="text-[11px] text-slate-400">{item.className}</p>
+        </div>
+        <div className="text-right">
+          <Money value={item.amountPaisa} className="text-sm font-semibold" />
+          <p className="text-[11px] text-slate-400">
+            {item.method === 'class_day' ? 'Class day' : 'Monthly'}
+          </p>
+        </div>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-500">
+        {item.detail?.classDays
+          ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
+          : item.detail?.source ?? '—'}
+      </p>
+    </div>
+  );
+}
+
+function paymentColumns({
+  canReverse,
+  canCorrect,
+  onSelect,
+  onReverse,
+  onCorrect,
+}: {
+  canReverse: boolean;
+  canCorrect: boolean;
+  onSelect: (payment: Payment) => void;
+  onReverse: (payment: Payment) => void;
+  onCorrect: (payment: Payment) => void;
+}): DataTableColumn<Payment>[] {
+  return [
+    {
+      key: 'date',
+      header: 'Date',
+      cell: (payment) => formatDate(payment.paymentDate),
+    },
+    {
+      key: 'transaction',
+      header: 'Transaction',
+      primary: true,
+      cell: (payment) => (
+        <>
+          <button
+            type="button"
+            onClick={() => onSelect(payment)}
+            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+          >
+            {payment.transactionNo}
+          </button>
+          {payment.replacementTransactionNo ? (
+            <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
+          ) : null}
+        </>
+      ),
+    },
+    { key: 'method', header: 'Method', cell: (payment) => paymentMethodLabel(payment.method) },
+    {
+      key: 'collector',
+      header: 'Collector',
+      showFrom: 'xl',
+      className: 'text-xs text-slate-600',
+      cell: (payment) => payment.enteredByName,
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      className: 'font-medium',
+      cell: (payment) => <Money value={payment.amountPaisa} />,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (payment) => <StatusBadge status={payment.status} />,
+    },
+    {
+      key: 'receipt',
+      header: 'Receipt',
+      showFrom: 'lg',
+      cell: (payment) =>
+        payment.receiptId ? (
+          <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
+            {payment.receiptNo}
+          </Link>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (payment) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => onSelect(payment)}>
+            Details
+          </Button>
+          {payment.status === 'posted' && canReverse ? (
+            <IconButton label="Reverse payment" icon={RotateCcw} variant="danger" onClick={() => onReverse(payment)} />
+          ) : null}
+          {payment.status === 'posted' && canCorrect ? (
+            <IconButton label="Correct payment" icon={ArrowLeftRight} variant="secondary" onClick={() => onCorrect(payment)} />
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+}
+
+function PaymentHistoryCard({
+  payment,
+  canReverse,
+  canCorrect,
+  onSelect,
+  onReverse,
+  onCorrect,
+}: {
+  payment: Payment;
+  canReverse: boolean;
+  canCorrect: boolean;
+  onSelect: (payment: Payment) => void;
+  onReverse: (payment: Payment) => void;
+  onCorrect: (payment: Payment) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => onSelect(payment)}
+            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+          >
+            {payment.transactionNo}
+          </button>
+          <p className="text-[11px] text-slate-400">
+            {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)}
+          </p>
+          {payment.replacementTransactionNo ? (
+            <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <Money value={payment.amountPaisa} className="text-sm font-semibold" />
+          <StatusBadge status={payment.status} />
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[11px]">
+          {payment.receiptId ? (
+            <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
+              {payment.receiptNo}
+            </Link>
+          ) : (
+            <span className="text-slate-400">No receipt</span>
+          )}
+          <span className="text-slate-400">· {payment.enteredByName}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="secondary" onClick={() => onSelect(payment)}>
+            Details
+          </Button>
+          {payment.status === 'posted' && canReverse ? (
+            <IconButton label="Reverse payment" icon={RotateCcw} variant="danger" onClick={() => onReverse(payment)} />
+          ) : null}
+          {payment.status === 'posted' && canCorrect ? (
+            <IconButton label="Correct payment" icon={ArrowLeftRight} variant="secondary" onClick={() => onCorrect(payment)} />
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function enrollmentColumns(): DataTableColumn<Enrollment>[] {
+  return [
+    {
+      key: 'session',
+      header: 'Session',
+      primary: true,
+      className: 'font-medium text-slate-900',
+      cell: (entry) => entry.sessionName,
+    },
+    { key: 'class', header: 'Class', cell: (entry) => entry.className },
+    {
+      key: 'enrolled',
+      header: 'Enrolled',
+      className: 'text-xs text-slate-500',
+      cell: (entry) => (
+        <>
+          {formatDate(entry.enrolledOn)}
+          {entry.completedOn ? ` → ${formatDate(entry.completedOn)}` : ' → present'}
+        </>
+      ),
+    },
+    {
+      key: 'outcome',
+      header: 'Outcome',
+      highlight: true,
+      cell: (entry) => <StatusBadge status={entry.outcome ?? entry.status} />,
+    },
+  ];
+}
+
+function promotionColumns(): DataTableColumn<PromotionRecord>[] {
+  return [
+    {
+      key: 'from',
+      header: 'From',
+      primary: true,
+      className: 'text-xs text-slate-600',
+      cell: (record) => (
+        <>
+          <p className="font-medium text-slate-900">{record.fromClassName ?? '—'}</p>
+          {record.fromSessionName}
+        </>
+      ),
+    },
+    {
+      key: 'to',
+      header: 'To',
+      className: 'text-xs text-slate-600',
+      cell: (record) => (
+        <>
+          <p className="font-medium text-slate-900">{record.toClassName ?? '—'}</p>
+          {record.toSessionName}
+        </>
+      ),
+    },
+    {
+      key: 'decision',
+      header: 'Decision',
+      highlight: true,
+      cell: (record) => (
+        <>
+          <StatusBadge status={record.decision} />
+          {record.status === 'reverted' ? (
+            <p className="mt-1 text-[10px] text-slate-400">Reverted</p>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      key: 'applied',
+      header: 'Applied',
+      className: 'text-xs text-slate-500',
+      cell: (record) => (
+        <>
+          {record.appliedAt ? formatDateTime(record.appliedAt) : '—'}
+          {record.appliedByName ? (
+            <p className="text-[10px] text-slate-400">by {record.appliedByName}</p>
+          ) : null}
+        </>
+      ),
+    },
+  ];
 }
 
 export default function StudentDetailPage() {
@@ -261,83 +579,14 @@ export default function StudentDetailPage() {
               description="Contributions appear here once a contribution structure is configured and the student has an active class."
             />
           ) : (
-            <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {[...data.obligations].reverse().map((item) => (
-                <div
-                  key={`${item.period}-${item.classId}`}
-                  className={item.period === data.currentPeriod ? 'bg-indigo-50/40 px-4 py-3' : 'px-4 py-3'}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
-                        {item.period === data.currentPeriod ? <Badge tone="indigo">Current</Badge> : null}
-                      </div>
-                      <p className="text-[11px] text-slate-400">{item.className}</p>
-                    </div>
-                    <div className="text-right">
-                      <Money value={item.amountPaisa} className="text-sm font-semibold" />
-                      <p className="text-[11px] text-slate-400">
-                        {item.method === 'class_day' ? 'Class day' : 'Monthly'}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    {item.detail?.classDays
-                      ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
-                      : item.detail?.source ?? '—'}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden max-h-[420px] overflow-y-auto md:block">
-              <table className="w-full">
-                <thead className="thead sticky top-0">
-                  <tr>
-                    <th className="th">Month</th>
-                    <th className="th">Class</th>
-                    <th className="th">Method</th>
-                    <th className="th text-right">Amount</th>
-                    <th className="th">Basis</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...data.obligations].reverse().map((item) => (
-                    <tr
-                      key={`${item.period}-${item.classId}`}
-                      className={
-                        item.period === data.currentPeriod ? 'tr bg-indigo-50/40' : 'tr'
-                      }
-                    >
-                      <td className="td font-medium">
-                        {monthLabel(item.period)}
-                        {item.period === data.currentPeriod ? (
-                          <Badge tone="indigo" className="ml-2">
-                            Current
-                          </Badge>
-                        ) : null}
-                      </td>
-                      <td className="td">{item.className}</td>
-                      <td className="td">
-                        <Badge tone={item.method === 'class_day' ? 'violet' : 'slate'}>
-                          {item.method === 'class_day' ? 'Class day' : 'Monthly'}
-                        </Badge>
-                      </td>
-                      <td className="td text-right font-medium">
-                        <Money value={item.amountPaisa} />
-                      </td>
-                      <td className="td text-xs text-slate-500">
-                        {item.detail?.classDays
-                          ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
-                          : item.detail?.source ?? '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            </>
+            <DataTable
+              rows={[...data.obligations].reverse()}
+              rowKey={(item) => `${item.period}-${item.classId}`}
+              columns={obligationColumns(data.currentPeriod)}
+              renderCard={(item) => <ObligationCard item={item} currentPeriod={data.currentPeriod} />}
+              rowClassName={(item) => (item.period === data.currentPeriod ? 'bg-indigo-50/40' : undefined)}
+              className="max-h-[420px] overflow-y-auto"
+            />
           )}
         </Panel>
       </div>
@@ -383,123 +632,27 @@ export default function StudentDetailPage() {
           />
         ) : (
           <>
-            <div className="divide-y divide-slate-100 md:hidden">
-              {ledger.data.rows.map((payment) => (
-                <div key={payment.id} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setSelected(payment)}
-                        className="font-mono text-xs font-medium text-indigo-600 hover:underline"
-                      >
-                        {payment.transactionNo}
-                      </button>
-                      <p className="text-[11px] text-slate-400">
-                        {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)}
-                      </p>
-                      {payment.replacementTransactionNo ? (
-                        <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <Money value={payment.amountPaisa} className="text-sm font-semibold" />
-                      <StatusBadge status={payment.status} />
-                    </div>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-[11px]">
-                      {payment.receiptId ? (
-                        <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
-                          {payment.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-slate-400">No receipt</span>
-                      )}
-                      <span className="text-slate-400">· {payment.enteredByName}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="secondary" onClick={() => setSelected(payment)}>
-                        Details
-                      </Button>
-                      {payment.status === 'posted' && has('payments.reverse') ? (
-                        <IconButton label="Reverse payment" icon={RotateCcw} variant="danger" onClick={() => setReversing(payment)} />
-                      ) : null}
-                      {payment.status === 'posted' && has('payments.correct') ? (
-                        <IconButton label="Correct payment" icon={ArrowLeftRight} variant="secondary" onClick={() => setCorrecting(payment)} />
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap hidden md:block">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Date</th>
-                    <th className="th">Transaction</th>
-                    <th className="th hidden md:table-cell">Method</th>
-                    <th className="th hidden xl:table-cell">Collector</th>
-                    <th className="th text-right">Amount</th>
-                    <th className="th">Status</th>
-                    <th className="th hidden lg:table-cell">Receipt</th>
-                    <th className="th text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.data.rows.map((payment) => (
-                    <tr key={payment.id} className="tr">
-                      <td className="td">{formatDate(payment.paymentDate)}</td>
-                      <td className="td">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(payment)}
-                          className="font-mono text-xs font-medium text-indigo-600 hover:underline"
-                        >
-                          {payment.transactionNo}
-                        </button>
-                        {payment.replacementTransactionNo ? (
-                          <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
-                        ) : null}
-                      </td>
-                      <td className="td hidden md:table-cell">{paymentMethodLabel(payment.method)}</td>
-                      <td className="td hidden xl:table-cell text-xs text-slate-600">
-                        {payment.enteredByName}
-                      </td>
-                      <td className="td text-right font-medium">
-                        <Money value={payment.amountPaisa} />
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={payment.status} />
-                      </td>
-                      <td className="td hidden lg:table-cell">
-                        {payment.receiptId ? (
-                          <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
-                            {payment.receiptNo}
-                          </Link>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="td text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => setSelected(payment)}>
-                            Details
-                          </Button>
-                          {payment.status === 'posted' && has('payments.reverse') ? (
-                            <IconButton label="Reverse payment" icon={RotateCcw} variant="danger" onClick={() => setReversing(payment)} />
-                          ) : null}
-                          {payment.status === 'posted' && has('payments.correct') ? (
-                            <IconButton label="Correct payment" icon={ArrowLeftRight} variant="secondary" onClick={() => setCorrecting(payment)} />
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={ledger.data.rows}
+              rowKey={(payment) => payment.id}
+              columns={paymentColumns({
+                canReverse: has('payments.reverse'),
+                canCorrect: has('payments.correct'),
+                onSelect: (payment) => setSelected(payment),
+                onReverse: (payment) => setReversing(payment),
+                onCorrect: (payment) => setCorrecting(payment),
+              })}
+              renderCard={(payment) => (
+                <PaymentHistoryCard
+                  payment={payment}
+                  canReverse={has('payments.reverse')}
+                  canCorrect={has('payments.correct')}
+                  onSelect={(item) => setSelected(item)}
+                  onReverse={(item) => setReversing(item)}
+                  onCorrect={(item) => setCorrecting(item)}
+                />
+              )}
+            />
             <Pagination
               page={ledger.data.page}
               totalPages={ledger.data.totalPages}
@@ -552,33 +705,11 @@ export default function StudentDetailPage() {
               description="Enrolments are recorded per academic session when a student is admitted or promoted."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">Session</th>
-                    <th className="th">Class</th>
-                    <th className="th">Enrolled</th>
-                    <th className="th">Outcome</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.enrollments.map((entry) => (
-                    <tr key={entry.id} className="tr">
-                      <td className="td font-medium text-slate-900">{entry.sessionName}</td>
-                      <td className="td">{entry.className}</td>
-                      <td className="td text-xs text-slate-500">
-                        {formatDate(entry.enrolledOn)}
-                        {entry.completedOn ? ` → ${formatDate(entry.completedOn)}` : ' → present'}
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={entry.outcome ?? entry.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={data.enrollments}
+              rowKey={(entry) => entry.id}
+              columns={enrollmentColumns()}
+            />
           )}
         </Panel>
 
@@ -594,44 +725,11 @@ export default function StudentDetailPage() {
               description="Promotions applied for this student will appear here with the approving user."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="w-full">
-                <thead className="thead">
-                  <tr>
-                    <th className="th">From</th>
-                    <th className="th">To</th>
-                    <th className="th">Decision</th>
-                    <th className="th">Applied</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.promotions.map((record) => (
-                    <tr key={record.id} className="tr">
-                      <td className="td text-xs text-slate-600">
-                        <p className="font-medium text-slate-900">{record.fromClassName ?? '—'}</p>
-                        {record.fromSessionName}
-                      </td>
-                      <td className="td text-xs text-slate-600">
-                        <p className="font-medium text-slate-900">{record.toClassName ?? '—'}</p>
-                        {record.toSessionName}
-                      </td>
-                      <td className="td">
-                        <StatusBadge status={record.decision} />
-                        {record.status === 'reverted' ? (
-                          <p className="mt-1 text-[10px] text-slate-400">Reverted</p>
-                        ) : null}
-                      </td>
-                      <td className="td text-xs text-slate-500">
-                        {record.appliedAt ? formatDateTime(record.appliedAt) : '—'}
-                        {record.appliedByName ? (
-                          <p className="text-[10px] text-slate-400">by {record.appliedByName}</p>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={data.promotions}
+              rowKey={(record) => record.id}
+              columns={promotionColumns()}
+            />
           )}
         </Panel>
       </div>

@@ -12,7 +12,8 @@ import {
 import { qs, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatMoney, formatMoneyShort, monthLabel, percent } from '../lib/format';
-import type { ClassDetail } from '../lib/types';
+import type { ClassDetail, ClassDetailStudent, ClassWisePaymentRow } from '../lib/types';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
 import {
   Badge,
   Button,
@@ -27,6 +28,223 @@ import {
   StatCard,
   StatusBadge,
 } from '../components/ui';
+
+function classStudentColumns(): DataTableColumn<ClassDetailStudent>[] {
+  return [
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (student) => (
+        <>
+          <p className="font-medium text-slate-900">{student.name}</p>
+          <p className="text-[11px] text-slate-400">
+            {student.registrationNo} · s/o {student.fatherName}
+          </p>
+        </>
+      ),
+    },
+    {
+      key: 'monthExpected',
+      header: 'Month expected',
+      align: 'right',
+      cell: (student) => <Money value={student.monthExpectedPaisa} muted />,
+    },
+    {
+      key: 'monthPaid',
+      header: 'Month paid',
+      align: 'right',
+      highlight: true,
+      cell: (student) => <Money value={student.monthPaidPaisa} />,
+    },
+    {
+      key: 'expected',
+      header: 'Billed (lifetime)',
+      align: 'right',
+      cell: (student) => <Money value={student.expectedPaisa} muted />,
+    },
+    {
+      key: 'paid',
+      header: 'Paid (lifetime)',
+      align: 'right',
+      cell: (student) => <Money value={student.paidPaisa} muted />,
+    },
+    {
+      key: 'outstanding',
+      header: 'Remaining',
+      align: 'right',
+      cell: (student) => (
+        <Money
+          value={student.outstandingPaisa}
+          tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (student) => <StatusBadge status={student.paymentStatus} />,
+    },
+    {
+      key: 'open',
+      header: '',
+      align: 'right',
+      cell: () => <ChevronRight className="ml-auto h-4 w-4 text-slate-300" />,
+    },
+  ];
+}
+
+function ClassStudentCard({
+  student,
+  onOpen,
+}: {
+  student: ClassDetailStudent;
+  onOpen: (student: ClassDetailStudent) => void;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen(student);
+        }
+      }}
+      className="block w-full text-left"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">{student.name}</p>
+          <p className="text-[11px] text-slate-400">
+            {student.registrationNo} · s/o {student.fatherName}
+          </p>
+        </div>
+        <StatusBadge status={student.paymentStatus} />
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+        <div>
+          <p className="text-slate-400">Expected</p>
+          <p className="font-medium text-slate-700">
+            <Money value={student.monthExpectedPaisa} muted />
+          </p>
+        </div>
+        <div>
+          <p className="text-slate-400">Paid</p>
+          <p className="font-medium text-slate-900">
+            <Money value={student.monthPaidPaisa} />
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-slate-400">Remaining</p>
+          <p className="font-medium">
+            <Money
+              value={student.outstandingPaisa}
+              tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
+            />
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function classPaymentColumns(): DataTableColumn<ClassWisePaymentRow>[] {
+  return [
+    {
+      key: 'date',
+      header: 'Date',
+      cell: (payment) => formatDate(payment.paymentDate),
+    },
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (payment) => (
+        <>
+          <p className="font-medium text-slate-900">{payment.studentName}</p>
+          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+        </>
+      ),
+    },
+    {
+      key: 'receipt',
+      header: 'Receipt No.',
+      cell: (payment) =>
+        payment.receiptNo ? (
+          <Link
+            to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+            className="link font-mono text-xs"
+          >
+            {payment.receiptNo}
+          </Link>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+    {
+      key: 'transaction',
+      header: 'Transaction No.',
+      className: 'font-mono text-xs text-slate-500',
+      cell: (payment) => payment.transactionNo,
+    },
+    {
+      key: 'method',
+      header: 'Method',
+      cell: (payment) => payment.methodLabel,
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      highlight: true,
+      className: 'font-medium',
+      cell: (payment) => <Money value={payment.amountPaisa} />,
+    },
+    {
+      key: 'remarks',
+      header: 'Remarks',
+      className: 'text-xs text-slate-500',
+      cell: (payment) => payment.remarks ?? '—',
+    },
+  ];
+}
+
+function ClassPaymentCard({ payment }: { payment: ClassWisePaymentRow }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">{payment.studentName}</p>
+          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+        </div>
+        <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+        <span>{formatDate(payment.paymentDate)}</span>
+        <span className="text-slate-300">·</span>
+        <span>{payment.methodLabel}</span>
+        {payment.receiptNo ? (
+          <>
+            <span className="text-slate-300">·</span>
+            <Link
+              to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
+              className="link font-mono text-xs"
+            >
+              {payment.receiptNo}
+            </Link>
+          </>
+        ) : null}
+        <span className="text-slate-300">·</span>
+        <span className="font-mono">{payment.transactionNo}</span>
+      </div>
+      {payment.remarks ? (
+        <p className="mt-1 text-[11px] text-slate-400">{payment.remarks}</p>
+      ) : null}
+    </>
+  );
+}
 
 export default function ClassDetailPage() {
   const { id } = useParams();
@@ -142,107 +360,18 @@ export default function ClassDetailPage() {
         {data.students.length === 0 ? (
           <EmptyState icon={UserRound} title="No students in this class" description="Add students and they will appear here." />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {data.students.map((student) => (
-              <button
-                key={student.id}
-                type="button"
-                onClick={() => navigate(`/students/${student.id}`)}
-                className="block w-full px-4 py-3 text-left transition active:bg-slate-50"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-900">{student.name}</p>
-                    <p className="text-[11px] text-slate-400">
-                      {student.registrationNo} · s/o {student.fatherName}
-                    </p>
-                  </div>
-                  <StatusBadge status={student.paymentStatus} />
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                  <div>
-                    <p className="text-slate-400">Expected</p>
-                    <p className="font-medium text-slate-700">
-                      <Money value={student.monthExpectedPaisa} muted />
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-400">Paid</p>
-                    <p className="font-medium text-slate-900">
-                      <Money value={student.monthPaidPaisa} />
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-slate-400">Remaining</p>
-                    <p className="font-medium">
-                      <Money
-                        value={student.outstandingPaisa}
-                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
-                      />
-                    </p>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Student</th>
-                  <th className="th text-right">Month expected</th>
-                  <th className="th text-right">Month paid</th>
-                  <th className="th text-right">Billed (lifetime)</th>
-                  <th className="th text-right">Paid (lifetime)</th>
-                  <th className="th text-right">Remaining</th>
-                  <th className="th">Status</th>
-                  <th className="th" />
-                </tr>
-              </thead>
-              <tbody>
-                {data.students.map((student) => (
-                  <tr
-                    key={student.id}
-                    className="tr cursor-pointer"
-                    onClick={() => navigate(`/students/${student.id}`)}
-                  >
-                    <td className="td">
-                      <p className="font-medium text-slate-900">{student.name}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {student.registrationNo} · s/o {student.fatherName}
-                      </p>
-                    </td>
-                    <td className="td text-right">
-                      <Money value={student.monthExpectedPaisa} muted />
-                    </td>
-                    <td className="td text-right">
-                      <Money value={student.monthPaidPaisa} />
-                    </td>
-                    <td className="td text-right">
-                      <Money value={student.expectedPaisa} muted />
-                    </td>
-                    <td className="td text-right">
-                      <Money value={student.paidPaisa} muted />
-                    </td>
-                    <td className="td text-right">
-                      <Money
-                        value={student.outstandingPaisa}
-                        tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
-                      />
-                    </td>
-                    <td className="td">
-                      <StatusBadge status={student.paymentStatus} />
-                    </td>
-                    <td className="td text-right">
-                      <ChevronRight className="ml-auto h-4 w-4 text-slate-300" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable
+            rows={data.students}
+            rowKey={(student) => student.id}
+            columns={classStudentColumns()}
+            renderCard={(student) => (
+              <ClassStudentCard
+                student={student}
+                onOpen={(item) => navigate(`/students/${item.id}`)}
+              />
+            )}
+            onRowClick={(student) => navigate(`/students/${student.id}`)}
+          />
         )}
       </Panel>
 
@@ -254,83 +383,12 @@ export default function ClassDetailPage() {
         {monthPayments.length === 0 ? (
           <EmptyState icon={Wallet} title={`No payments recorded in ${monthLabel(data.month)}`} />
         ) : (
-          <>
-          <div className="divide-y divide-slate-100 md:hidden">
-            {monthPayments.map((payment) => (
-              <div key={payment.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-900">{payment.studentName}</p>
-                    <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
-                  </div>
-                  <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                  <span>{formatDate(payment.paymentDate)}</span>
-                  <span className="text-slate-300">·</span>
-                  <span>{payment.methodLabel}</span>
-                  {payment.receiptNo ? (
-                    <>
-                      <span className="text-slate-300">·</span>
-                      <Link
-                        to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-                        className="link font-mono text-xs"
-                      >
-                        {payment.receiptNo}
-                      </Link>
-                    </>
-                  ) : null}
-                  <span className="text-slate-300">·</span>
-                  <span className="font-mono">{payment.transactionNo}</span>
-                </div>
-                {payment.remarks ? (
-                  <p className="mt-1 text-[11px] text-slate-400">{payment.remarks}</p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-          <div className="table-wrap hidden md:block">
-            <table className="w-full">
-              <thead className="thead">
-                <tr>
-                  <th className="th">Date</th>
-                  <th className="th">Student</th>
-                  <th className="th">Receipt No.</th>
-                  <th className="th">Transaction No.</th>
-                  <th className="th">Method</th>
-                  <th className="th text-right">Amount</th>
-                  <th className="th">Remarks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {monthPayments.map((payment) => (
-                  <tr key={payment.id} className="tr">
-                    <td className="td">{formatDate(payment.paymentDate)}</td>
-                    <td className="td">
-                      <p className="font-medium text-slate-900">{payment.studentName}</p>
-                      <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
-                    </td>
-                    <td className="td">
-                      {payment.receiptNo ? (
-                        <Link to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`} className="link font-mono text-xs">
-                          {payment.receiptNo}
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="td font-mono text-xs text-slate-500">{payment.transactionNo}</td>
-                    <td className="td">{payment.methodLabel}</td>
-                    <td className="td text-right font-medium">
-                      <Money value={payment.amountPaisa} />
-                    </td>
-                    <td className="td text-xs text-slate-500">{payment.remarks ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          <DataTable
+            rows={monthPayments}
+            rowKey={(payment) => payment.id}
+            columns={classPaymentColumns()}
+            renderCard={(payment) => <ClassPaymentCard payment={payment} />}
+          />
         )}
       </Panel>
 
