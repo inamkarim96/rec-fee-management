@@ -99,6 +99,10 @@ export default function StudentFormModal({
     setForm((current) => ({ ...current, [key]: value }));
 
   const submit = async () => {
+    if (!form.classId || Number(form.classId) <= 0) {
+      setError('Select a class before saving the student.');
+      return;
+    }
     setSaving(true);
     setError(null);
     const payload: Record<string, unknown> = {

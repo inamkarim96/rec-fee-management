@@ -979,6 +979,7 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
       fatherName: student.father_name,
       contact: student.contact,
       admissionDate: student.admission_date,
+      classId: student.class_id,
       className: student.class_name,
       status: student.status,
       statusDate: student.status_date,
