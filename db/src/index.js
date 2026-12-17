@@ -31,15 +31,45 @@ function shouldUseSsl(config) {
   return false;
 }
 
+// The original Neon database was removed; deployments that still carry its
+// default database name in DATABASE_URL transparently connect to the active one.
+const LEGACY_DATABASE_NAMES = new Map([['neondb', 'rec-fee-management']]);
+
+function normalizeConnectionString(value) {
+  const connectionString = String(value ?? '').trim();
+  if (!connectionString) return connectionString;
+  try {
+    const url = new URL(connectionString);
+    const current = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    const replacement = LEGACY_DATABASE_NAMES.get(current);
+    if (replacement) {
+      url.pathname = `/${replacement}`;
+      return url.toString();
+    }
+  } catch {
+    // Let the pg driver report malformed connection strings.
+  }
+  return connectionString;
+}
+
+function normalizeDatabaseName(value) {
+  const database = String(value ?? '');
+  return LEGACY_DATABASE_NAMES.get(database) ?? database;
+}
+
 export function resolvePgConfig(override = null) {
   if (typeof override === 'string') {
-    const config = { connectionString: override };
+    const config = { connectionString: normalizeConnectionString(override) };
     const ssl = shouldUseSsl(config);
     if (ssl) config.ssl = ssl;
     return config;
   }
   if (override && typeof override === 'object') {
     const config = { ...override };
+    if (config.connectionString) {
+      config.connectionString = normalizeConnectionString(config.connectionString);
+    }
+    if (config.database) config.database = normalizeDatabaseName(config.database);
     const ssl = shouldUseSsl(config);
     if (ssl && config.ssl === undefined) config.ssl = ssl;
     return config;
@@ -47,7 +77,7 @@ export function resolvePgConfig(override = null) {
 
   const connectionString = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || '';
   if (connectionString.trim()) {
-    const config = { connectionString: connectionString.trim() };
+    const config = { connectionString: normalizeConnectionString(connectionString) };
     const ssl = shouldUseSsl(config);
     if (ssl) config.ssl = ssl;
     return config;
@@ -55,7 +85,7 @@ export function resolvePgConfig(override = null) {
 
   const host = process.env.PGHOST || process.env.DB_HOST || 'localhost';
   const port = Number(process.env.PGPORT || process.env.DB_PORT || 5432);
-  const database = process.env.PGDATABASE || process.env.DB_NAME || 'rec_fee';
+  const database = normalizeDatabaseName(process.env.PGDATABASE || process.env.DB_NAME || 'rec_fee');
   const user = process.env.PGUSER || process.env.DB_USER || 'postgres';
   const password = process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '';
 
