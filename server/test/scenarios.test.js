@@ -1997,3 +1997,97 @@ test('39 · Google Auth enforces ADMIN_GMAIL, 4-Gmail cap & Super Admin approval
     else process.env.MAX_GOOGLE_USERS = prevMaxGoogle;
   }
 });
+
+/* -------------------------------------------------------------------------- */
+/* 38 - Automatic registration numbers follow the previous registration       */
+/* -------------------------------------------------------------------------- */
+test('38 - Registration numbers are assigned sequentially in REC-YYYY-NNN format', async () => {
+  const preview = await state.admin.get('/students/next-registration-number');
+  assert.equal(preview.status, 200, preview.text);
+  const previewNo = preview.json.registrationNo;
+  assert.match(previewNo, /^REC-\d{4}-\d{3,}$/);
+
+  const basePayload = {
+    name: 'Auto Number Student',
+    fatherName: 'Auto Father',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+  };
+  const created = await state.admin.post('/students', basePayload);
+  assert.equal(created.status, 201, created.text);
+  assert.equal(created.json.student.registration_no, previewNo);
+
+  const nextPreview = await state.admin.get('/students/next-registration-number');
+  assert.equal(nextPreview.status, 200, nextPreview.text);
+  assert.match(nextPreview.json.registrationNo, /^REC-\d{4}-\d{3,}$/);
+  const prevSeq = Number(previewNo.split('-')[2]);
+  const nextSeq = Number(nextPreview.json.registrationNo.split('-')[2]);
+  assert.equal(nextSeq, prevSeq + 1);
+
+  const concurrent = await Promise.all([
+    state.admin.post('/students', basePayload),
+    state.admin.post('/students', basePayload),
+    state.admin.post('/students', basePayload),
+  ]);
+  for (const result of concurrent) {
+    assert.equal(result.status, 201, result.text);
+    assert.match(result.json.student.registration_no, /^REC-\d{4}-\d{3,}$/);
+  }
+  const numbers = concurrent.map((result) => result.json.student.registration_no);
+  assert.equal(new Set(numbers).size, 3, 'concurrent registrations must be unique');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 39 - Repeated failed logins are blocked and can be unlocked by an admin    */
+/* -------------------------------------------------------------------------- */
+test('39 - Repeated failed logins are temporarily blocked and admin can unlock', async () => {
+  const rolesRes = await state.admin.get('/roles');
+  const accountantRole = rolesRes.json.roles.find((role) => role.name === 'accountant');
+  assert.ok(accountantRole);
+  const username = `locktest${Date.now()}`;
+  const password = 'LockTestPass123!';
+  const created = await state.admin.post('/users', {
+    username,
+    fullName: 'Lockout Test User',
+    password,
+    roleId: accountantRole.id,
+  });
+  assert.equal(created.status, 201, created.text);
+
+  const testIp = '198.51.100.77';
+  const attempt = (pw) => fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': testIp },
+    body: JSON.stringify({ username, password: pw }),
+  });
+
+  for (let i = 0; i < 4; i += 1) {
+    const failed = await attempt('WrongPassword!123');
+    assert.equal(failed.status, 401, `attempt ${i + 1} should be 401`);
+  }
+  const fifth = await attempt('WrongPassword!123');
+  assert.equal(fifth.status, 429);
+  const fifthBody = await fifth.json();
+  assert.equal(fifthBody.error.code, 'ACCOUNT_TEMPORARILY_BLOCKED');
+  assert.ok(fifthBody.error.retryAfterSeconds > 0);
+  assert.ok(fifth.headers.get('retry-after'));
+
+  const blockedCorrect = await attempt(password);
+  assert.equal(blockedCorrect.status, 429);
+  assert.equal((await blockedCorrect.json()).error.code, 'ACCOUNT_TEMPORARILY_BLOCKED');
+
+  const lockedRes = await state.admin.get('/users/login-lockouts?status=locked');
+  assert.equal(lockedRes.status, 200, lockedRes.text);
+  const matching = lockedRes.json.rows.filter((row) => row.keyValue === username.toLowerCase());
+  assert.ok(matching.length >= 1, 'the targeted username should be locked');
+  for (const row of matching) {
+    const unlocked = await state.admin.post(`/users/login-lockouts/${row.id}/unlock`);
+    assert.equal(unlocked.status, 200, unlocked.text);
+  }
+
+  const success = await attempt(password);
+  assert.equal(success.status, 200);
+  const successBody = await success.json();
+  assert.equal(successBody.user.username, username);
+});

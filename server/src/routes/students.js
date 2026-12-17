@@ -132,6 +132,33 @@ async function assertRegistrationFree(db, registrationNo, excludeId = null) {
   }
 }
 
+const MAX_REGISTRATION_SEQUENCE_SQL = `
+  COALESCE((
+    SELECT MAX(registration_no::BIGINT)
+    FROM students
+    WHERE registration_no ~ '^[0-9]{1,18}$'
+  ), 0),
+  COALESCE((
+    SELECT MAX(split_part(registration_no, '-', 3)::BIGINT)
+    FROM students
+    WHERE registration_no ~* '^REC-[0-9]{4}-[0-9]{1,18}$'
+  ), 0)`;
+
+function registrationYear() {
+  return todayPKT().slice(0, 4);
+}
+
+function formatRegistrationNo(sequence, year = registrationYear()) {
+  return `REC-${year}-${String(sequence).padStart(3, '0')}`;
+}
+
+function registrationSequence(registrationNo) {
+  const value = String(registrationNo ?? '').trim();
+  if (/^\d{1,18}$/.test(value)) return BigInt(value).toString();
+  const match = /^REC-[0-9]{4}-([0-9]{1,18})$/i.exec(value);
+  return match ? BigInt(match[1]).toString() : null;
+}
+
 async function assignNextRegistrationNo(db) {
   // Updating the single counter row serializes allocations across concurrent API
   // requests and also accounts for manually numbered students imported later.
@@ -140,17 +167,13 @@ async function assignNextRegistrationNo(db) {
       `UPDATE student_registration_counter
        SET last_number = GREATEST(
          last_number,
-         COALESCE((
-          SELECT MAX(registration_no::BIGINT)
-           FROM students
-           WHERE registration_no ~ '^[0-9]{1,18}$'
-         ), 0)
+         ${MAX_REGISTRATION_SEQUENCE_SQL}
        ) + 1
        WHERE id = 1
        RETURNING last_number`,
     );
     if (!row) throw new HttpError(500, 'REGISTRATION_COUNTER_MISSING', 'Student registration numbering is not initialized.');
-    const registrationNo = String(row.last_number);
+    const registrationNo = formatRegistrationNo(row.last_number);
     const existing = await db.get(
       'SELECT id FROM students WHERE LOWER(registration_no) = LOWER($1)',
       [registrationNo],
@@ -160,7 +183,7 @@ async function assignNextRegistrationNo(db) {
 }
 
 async function syncRegistrationCounter(db, registrationNo) {
-  const numericValue = /^\d{1,18}$/.test(registrationNo) ? BigInt(registrationNo).toString() : null;
+  const numericValue = registrationSequence(registrationNo);
   if (numericValue === null) return;
   await db.run(
     `UPDATE student_registration_counter
@@ -360,7 +383,14 @@ router.post(
     }
     const ts = nowIso();
     const id = await db.transaction(async (tx) => {
-      const registrationNo = await assignNextRegistrationNo(tx);
+      let registrationNo;
+      if (data.registrationNo) {
+        await assertRegistrationFree(tx, data.registrationNo);
+        await syncRegistrationCounter(tx, data.registrationNo);
+        registrationNo = data.registrationNo;
+      } else {
+        registrationNo = await assignNextRegistrationNo(tx);
+      }
       const newId = await insertStudentRecord(tx, { ...data, registrationNo }, req.user, ts);
       await writeAudit(tx, {
         user: req.user,
@@ -632,17 +662,13 @@ router.get(
     const row = await db.get(
       `SELECT GREATEST(
          last_number,
-         COALESCE((
-           SELECT MAX(registration_no::BIGINT)
-           FROM students
-           WHERE registration_no ~ '^[0-9]{1,18}$'
-         ), 0)
+         ${MAX_REGISTRATION_SEQUENCE_SQL}
        ) + 1 AS next_number
        FROM student_registration_counter
        WHERE id = 1`,
     );
     if (!row) throw new HttpError(500, 'REGISTRATION_COUNTER_MISSING', 'Student registration numbering is not initialized.');
-    res.json({ registrationNo: String(row.next_number) });
+    res.json({ registrationNo: formatRegistrationNo(row.next_number) });
   }),
 );
 

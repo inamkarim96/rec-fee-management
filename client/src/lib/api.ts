@@ -14,18 +14,21 @@ export class ApiError extends Error {
   status: number;
   code: string;
   details?: { path: string; message: string }[];
+  retryAfterSeconds?: number;
 
   constructor(
     status: number,
     code: string,
     message: string,
     details?: { path: string; message: string }[],
+    retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -51,6 +54,9 @@ async function toApiError(error: unknown): Promise<ApiError> {
         ? `Request failed with status ${status}.`
         : axiosErr.message || 'Network error. Please check your connection.'),
       body?.error?.details,
+      typeof body?.error?.retryAfterSeconds === 'number'
+        ? body.error.retryAfterSeconds
+        : undefined,
     );
   }
   if (error instanceof Error) {

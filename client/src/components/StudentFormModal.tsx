@@ -175,7 +175,8 @@ export default function StudentFormModal({
             label="Registration number"
             hint={student
               ? 'Permanent student ID. It cannot be changed.'
-              : registrationPreviewError ?? 'Preview of the next global student ID. The server confirms the unique number when you save.'}
+              : registrationPreviewError ??
+                'Assigned automatically from the previous registration. Unique and cannot be changed.'}
             htmlFor="reg-no"
           >
             <Input

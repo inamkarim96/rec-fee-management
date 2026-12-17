@@ -1,11 +1,12 @@
 export const PKT_TIMEZONE = 'Asia/Karachi';
 
 export class HttpError extends Error {
-  constructor(status, code, message, details = undefined) {
+  constructor(status, code, message, details = undefined, retryAfterSeconds = undefined) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 

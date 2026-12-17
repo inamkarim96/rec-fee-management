@@ -64,6 +64,8 @@ interface SettingsShape {
   payment_methods?: PaymentMethodConfig[];
   default_payment_method?: string;
   max_google_users: number;
+  login_max_attempts: number;
+  login_lock_minutes: number;
 }
 
 const FALLBACK_PAYMENT_METHODS: PaymentMethodConfig[] = [
@@ -343,6 +345,50 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
                 <option value="0">Manual only</option>
                 <option value="1">Automatic</option>
               </Select>
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Login security"
+          subtitle="Temporarily block an account or network after repeated failed sign-in attempts"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Failed attempts before block"
+              required
+              hint="Applies per username/email and unauthorized Google sign-in attempts. IP addresses use a 4× higher threshold to avoid locking shared school networks."
+              htmlFor="login-max-attempts"
+            >
+              <Input
+                id="login-max-attempts"
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                value={form.login_max_attempts}
+                onChange={(event) =>
+                  set('login_max_attempts', Math.max(1, Math.floor(Number(event.target.value || 1))))
+                }
+              />
+            </Field>
+            <Field
+              label="Block duration (minutes)"
+              required
+              hint="Repeat blocks escalate automatically, capped at 24 hours."
+              htmlFor="login-lock-minutes"
+            >
+              <Input
+                id="login-lock-minutes"
+                type="number"
+                min="1"
+                max="1440"
+                step="1"
+                value={form.login_lock_minutes}
+                onChange={(event) =>
+                  set('login_lock_minutes', Math.max(1, Math.floor(Number(event.target.value || 1))))
+                }
+              />
             </Field>
           </div>
         </Panel>

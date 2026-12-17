@@ -425,6 +425,36 @@ const migrations = [
         );
     `,
   },
+  {
+    version: 6,
+    sql: `
+      CREATE TABLE IF NOT EXISTS login_lockouts (
+        id SERIAL PRIMARY KEY,
+        key_type TEXT NOT NULL CHECK (key_type IN ('username', 'email', 'ip')),
+        key_value TEXT NOT NULL,
+        failed_count INTEGER NOT NULL DEFAULT 0,
+        first_failed_at TEXT,
+        last_failed_at TEXT,
+        locked_until TEXT,
+        locked_at TEXT,
+        lock_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        UNIQUE (key_type, key_value)
+      );
+      CREATE INDEX IF NOT EXISTS idx_login_lockouts_locked_until
+        ON login_lockouts(locked_until);
+      UPDATE student_registration_counter
+      SET last_number = GREATEST(
+        last_number,
+        COALESCE((
+          SELECT MAX(split_part(registration_no, '-', 3)::BIGINT)
+          FROM students
+          WHERE registration_no ~* '^REC-[0-9]{4}-[0-9]{1,18}$'
+        ), 0)
+      )
+      WHERE id = 1;
+    `,
+  },
 ];
 
 export async function migrate(db) {

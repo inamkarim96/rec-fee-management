@@ -298,25 +298,133 @@ export function clearSessionCookie(res) {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
-/** In-memory login throttle (per username + IP). */
-const loginAttempts = new Map();
-export function checkLoginRateLimit(key) {
+const DEFAULT_LOGIN_MAX_ATTEMPTS = 5;
+const DEFAULT_LOGIN_LOCK_MINUTES = 15;
+const MAX_LOCK_MINUTES = 24 * 60;
+
+export async function loginLockoutPolicy(db) {
+  const rawMax = await getSetting(db, 'login_max_attempts', process.env.LOGIN_MAX_ATTEMPTS ?? String(DEFAULT_LOGIN_MAX_ATTEMPTS));
+  const rawMinutes = await getSetting(db, 'login_lock_minutes', process.env.LOGIN_LOCK_MINUTES ?? String(DEFAULT_LOGIN_LOCK_MINUTES));
+  const maxAttempts = Number.parseInt(rawMax, 10);
+  const lockMinutes = Number.parseInt(rawMinutes, 10);
+  return {
+    maxAttempts: Number.isSafeInteger(maxAttempts) && maxAttempts >= 1 && maxAttempts <= 100 ? maxAttempts : DEFAULT_LOGIN_MAX_ATTEMPTS,
+    lockMinutes: Number.isSafeInteger(lockMinutes) && lockMinutes >= 1 && lockMinutes <= MAX_LOCK_MINUTES ? lockMinutes : DEFAULT_LOGIN_LOCK_MINUTES,
+  };
+}
+
+export function loginLockKeys({ username, email, ip } = {}) {
+  const keys = [];
+  const user = String(username ?? '').trim().toLowerCase();
+  if (user) keys.push({ keyType: 'username', keyValue: user });
+  const normalizedEmail = normalizeEmail(email);
+  if (normalizedEmail) keys.push({ keyType: 'email', keyValue: normalizedEmail });
+  const address = String(ip ?? '').trim().toLowerCase();
+  if (address) keys.push({ keyType: 'ip', keyValue: address });
+  return keys;
+}
+
+function lockedError(retryAfterSeconds) {
+  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  return new HttpError(
+    429,
+    'ACCOUNT_TEMPORARILY_BLOCKED',
+    `Too many failed sign-in attempts. Access is temporarily blocked. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    undefined,
+    retryAfterSeconds,
+  );
+}
+
+export async function assertLoginAllowed(db, keys) {
+  let maxRetry = 0;
   const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || entry.resetAt < now) {
-    loginAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
-    return;
-  }
-  entry.count += 1;
-  if (entry.count > 10) {
-    throw new HttpError(
-      429,
-      'TOO_MANY_ATTEMPTS',
-      'Too many sign-in attempts. Please wait 15 minutes and try again.',
+  for (const key of keys) {
+    const row = await db.get(
+      'SELECT locked_until FROM login_lockouts WHERE key_type = $1 AND key_value = $2',
+      [key.keyType, key.keyValue],
     );
+    if (!row?.locked_until) continue;
+    const until = new Date(row.locked_until).getTime();
+    if (until > now) maxRetry = Math.max(maxRetry, Math.ceil((until - now) / 1000));
+  }
+  if (maxRetry > 0) throw lockedError(maxRetry);
+}
+
+export async function recordLoginFailure(db, keys) {
+  if (!keys.length) return { locked: false };
+  const policy = await loginLockoutPolicy(db);
+  const now = Date.now();
+  const nowText = new Date(now).toISOString();
+  let lockedUntil = null;
+  let locked = false;
+  await db.transaction(async (tx) => {
+    for (const key of keys) {
+      await tx.run(
+        `INSERT INTO login_lockouts
+          (key_type, key_value, failed_count, first_failed_at, last_failed_at, updated_at)
+         VALUES ($1, $2, 0, $3, $3, $3)
+         ON CONFLICT (key_type, key_value) DO NOTHING`,
+        [key.keyType, key.keyValue, nowText],
+      );
+      const row = await tx.get(
+        `SELECT * FROM login_lockouts
+         WHERE key_type = $1 AND key_value = $2 FOR UPDATE`,
+        [key.keyType, key.keyValue],
+      );
+      if (!row) continue;
+      const lockExpired = row.locked_until && new Date(row.locked_until).getTime() <= now;
+      const baseFailed = lockExpired ? 0 : row.failed_count;
+      const failedCount = baseFailed + 1;
+      // A single shared network (school/office NAT) must not lock out every
+      // user after one person's mistakes, so IP locks need a higher threshold.
+      const threshold = key.keyType === 'ip' ? policy.maxAttempts * 4 : policy.maxAttempts;
+      if (failedCount >= threshold) {
+        const nextLockCount = (row.lock_count || 0) + 1;
+        const escalating = policy.lockMinutes * 2 ** Math.min(nextLockCount - 1, 5);
+        const durationMinutes = Math.min(MAX_LOCK_MINUTES, escalating);
+        const until = new Date(now + durationMinutes * 60 * 1000).toISOString();
+        await tx.run(
+          `UPDATE login_lockouts
+           SET failed_count = 0, first_failed_at = $1, last_failed_at = $1,
+               locked_until = $2, locked_at = $1, lock_count = $3, updated_at = $1
+           WHERE id = $4`,
+          [nowText, until, nextLockCount, row.id],
+        );
+        lockedUntil = lockedUntil && lockedUntil > until ? lockedUntil : until;
+        locked = true;
+      } else {
+        await tx.run(
+          `UPDATE login_lockouts
+           SET failed_count = $1,
+               first_failed_at = COALESCE(first_failed_at, $2),
+               last_failed_at = $2,
+               locked_until = NULL,
+               locked_at = NULL,
+               updated_at = $2
+           WHERE id = $3`,
+          [failedCount, nowText, row.id],
+        );
+      }
+    }
+  });
+  if (!locked) return { locked: false };
+  return {
+    locked: true,
+    lockedUntil,
+    retryAfterSeconds: Math.max(1, Math.ceil((new Date(lockedUntil).getTime() - now) / 1000)),
+  };
+}
+
+export async function clearLoginFailures(db, keys) {
+  for (const key of keys) {
+    if (key.keyType === 'ip') continue;
+    await db.run('DELETE FROM login_lockouts WHERE key_type = $1 AND key_value = $2', [
+      key.keyType,
+      key.keyValue,
+    ]);
   }
 }
 
-export function clearLoginRateLimit(key) {
-  loginAttempts.delete(key);
+export function throwLoginLocked(lock) {
+  throw lockedError(lock.retryAfterSeconds || 60);
 }

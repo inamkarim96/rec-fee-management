@@ -2,18 +2,21 @@ import express from 'express';
 import { z } from 'zod';
 import {
   ALL_PERMISSIONS,
-  checkLoginRateLimit,
-  clearLoginRateLimit,
+  assertLoginAllowed,
+  clearLoginFailures,
   clearSessionCookie,
   createSession,
   destroySession,
   findUserById,
   hashPassword,
   isSuperAdminEmail,
+  loginLockKeys,
   normalizeEmail,
+  recordLoginFailure,
   requireAuth,
   SESSION_COOKIE,
   setSessionCookie,
+  throwLoginLocked,
   verifyGoogleIdToken,
   verifyPassword,
 } from '../auth.js';
@@ -33,8 +36,8 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { username, password } = validate(loginSchema, req.body);
-    const key = `${req.ip}:${username.toLowerCase()}`;
-    checkLoginRateLimit(key);
+    const keys = loginLockKeys({ username, ip: req.ip });
+    await assertLoginAllowed(db, keys);
 
     const row = await db.get(
       `SELECT u.*, r.name AS role_name, r.label AS role_label, r.permissions
@@ -44,17 +47,19 @@ router.post(
     );
 
     if (!row || !row.active || !row.password_hash || !verifyPassword(password, row.password_hash)) {
+      const lock = await recordLoginFailure(db, keys);
       await writeAudit(db, {
         user: null,
         action: 'auth.login_failed',
         entityType: 'auth',
         entityId: username,
-        newValues: { username, ip: req.ip },
+        newValues: { username, ip: req.ip, locked: lock.locked, lockedUntil: lock.lockedUntil ?? null },
       });
+      if (lock.locked) throwLoginLocked(lock);
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid username or password.');
     }
 
-    clearLoginRateLimit(key);
+    await clearLoginFailures(db, keys);
     const { token, expires } = await createSession(db, row.id, req.headers['user-agent'] || '');
     await db.run('UPDATE users SET last_login_at = $1 WHERE id = $2', [nowIso(), row.id]);
     setSessionCookie(res, token, expires);
@@ -83,10 +88,20 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const { credential } = validate(googleLoginSchema, req.body);
-    checkLoginRateLimit(`google:${req.ip}`);
+    const ipKeys = loginLockKeys({ ip: req.ip });
+    await assertLoginAllowed(db, ipKeys);
 
-    const profile = await verifyGoogleIdToken(credential);
+    let profile;
+    try {
+      profile = await verifyGoogleIdToken(credential);
+    } catch (err) {
+      const ipLock = await recordLoginFailure(db, ipKeys);
+      if (ipLock.locked) throwLoginLocked(ipLock);
+      throw err;
+    }
     const email = normalizeEmail(profile.email);
+    const identityKeys = loginLockKeys({ email, ip: req.ip });
+    await assertLoginAllowed(db, identityKeys);
     const ts = nowIso();
     let userId = null;
 
@@ -137,13 +152,15 @@ router.post(
         [email],
       );
       if (!row) {
+        const lock = await recordLoginFailure(db, identityKeys);
         await writeAudit(db, {
           user: null,
           action: 'auth.google_login_denied',
           entityType: 'auth',
           entityId: email,
-          newValues: { email, ip: req.ip, reason: 'EMAIL_NOT_AUTHORIZED' },
+          newValues: { email, ip: req.ip, reason: 'EMAIL_NOT_AUTHORIZED', locked: lock.locked, lockedUntil: lock.lockedUntil ?? null },
         });
+        if (lock.locked) throwLoginLocked(lock);
         throw new HttpError(
           403,
           'GOOGLE_EMAIL_NOT_ALLOWED',
@@ -151,6 +168,15 @@ router.post(
         );
       }
       if (!row.active) {
+        const lock = await recordLoginFailure(db, identityKeys);
+        await writeAudit(db, {
+          user: null,
+          action: 'auth.google_login_denied',
+          entityType: 'auth',
+          entityId: email,
+          newValues: { email, ip: req.ip, reason: 'ACCOUNT_DISABLED', locked: lock.locked, lockedUntil: lock.lockedUntil ?? null },
+        });
+        if (lock.locked) throwLoginLocked(lock);
         throw new HttpError(
           403,
           'ACCOUNT_DISABLED',
@@ -168,7 +194,7 @@ router.post(
       userId = row.id;
     }
 
-    clearLoginRateLimit(`google:${req.ip}`);
+    await clearLoginFailures(db, identityKeys);
     const { token, expires } = await createSession(db, userId, req.headers['user-agent'] || '');
     setSessionCookie(res, token, expires);
     const user = await findUserById(db, userId);

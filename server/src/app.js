@@ -173,8 +173,16 @@ export function createApp() {
     if (status >= 500) {
       console.error('[error]', err);
     }
+    if (Number.isFinite(err?.retryAfterSeconds)) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(err.retryAfterSeconds))));
+    }
     res.status(status).json({
-      error: { code, message, ...(details ? { details } : {}) },
+      error: {
+        code,
+        message,
+        ...(details ? { details } : {}),
+        ...(Number.isFinite(err?.retryAfterSeconds) ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+      },
     });
   });
 

@@ -24,6 +24,8 @@ const KEYS = [
   'payment_methods',
   'default_payment_method',
   'max_google_users',
+  'login_max_attempts',
+  'login_lock_minutes',
 ];
 
 const DEFAULTS = {
@@ -41,6 +43,8 @@ const DEFAULTS = {
   payment_methods: JSON.stringify(DEFAULT_PAYMENT_METHODS),
   default_payment_method: 'cash',
   max_google_users: String(process.env.MAX_GOOGLE_USERS || 4),
+  login_max_attempts: String(process.env.LOGIN_MAX_ATTEMPTS || 5),
+  login_lock_minutes: String(process.env.LOGIN_LOCK_MINUTES || 15),
 };
 
 const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
@@ -64,6 +68,14 @@ async function allSettings(db) {
   values.max_google_users = Number.parseInt(values.max_google_users, 10);
   if (!Number.isSafeInteger(values.max_google_users) || values.max_google_users < 1) {
     values.max_google_users = Number(process.env.MAX_GOOGLE_USERS) || 4;
+  }
+  values.login_max_attempts = Number.parseInt(values.login_max_attempts, 10);
+  if (!Number.isSafeInteger(values.login_max_attempts) || values.login_max_attempts < 1) {
+    values.login_max_attempts = Number(process.env.LOGIN_MAX_ATTEMPTS) || 5;
+  }
+  values.login_lock_minutes = Number.parseInt(values.login_lock_minutes, 10);
+  if (!Number.isSafeInteger(values.login_lock_minutes) || values.login_lock_minutes < 1) {
+    values.login_lock_minutes = Number(process.env.LOGIN_LOCK_MINUTES) || 15;
   }
   try {
     values.payment_methods = normalizePaymentMethodsList(values.payment_methods);
@@ -122,6 +134,8 @@ const settingsSchema = z.object({
     .optional(),
   default_payment_method: z.string().trim().min(1).max(30).optional(),
   max_google_users: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  login_max_attempts: z.coerce.number().int().min(1).max(100).optional(),
+  login_lock_minutes: z.coerce.number().int().min(1).max(1440).optional(),
 });
 
 router.put(
@@ -173,7 +187,11 @@ router.put(
         normalized = JSON.stringify(nextMethods);
       } else if (key === 'default_payment_method') {
         normalized = String(value).trim().toLowerCase();
-      } else if (key === 'max_google_users') {
+      } else if (
+        key === 'max_google_users' ||
+        key === 'login_max_attempts' ||
+        key === 'login_lock_minutes'
+      ) {
         normalized = String(Math.floor(Number(value)));
       } else {
         normalized = String(value);

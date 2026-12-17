@@ -58,10 +58,21 @@ interface UsersResponse extends Paged<UserRow> {
   canApproveExtraGmail?: boolean;
 }
 
+interface LockoutRow {
+  id: number;
+  keyType: 'username' | 'email' | 'ip' | string;
+  keyValue: string;
+  failedCount: number;
+  lastFailedAt: string | null;
+  lockedUntil: string | null;
+  lockCount: number;
+  locked: boolean;
+}
+
 export default function UsersPage() {
   const { user } = useAuth();
   const toast = useToast();
-  const [tab, setTab] = useState<'users' | 'roles'>('users');
+  const [tab, setTab] = useState<'users' | 'roles' | 'security'>('users');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('active');
   const debounced = useDebounced(search, 300);
@@ -79,6 +90,9 @@ export default function UsersPage() {
 
   const users = useApi<UsersResponse>(`/users${qs({ search: debounced, status, page, pageSize: 20 })}`);
   const roles = useApi<{ roles: Role[]; permissions: PermissionInfo[] }>('/roles');
+  const lockouts = useApi<{ rows: LockoutRow[] }>(
+    tab === 'security' ? '/users/login-lockouts?status=locked' : null,
+  );
 
   const deactivate = async () => {
     if (!deactivating) return;
@@ -133,9 +147,10 @@ export default function UsersPage() {
           items={[
             { key: 'users', label: 'Users', count: users.data?.total },
             { key: 'roles', label: 'Roles & permissions', count: roles.data?.roles.length },
+            { key: 'security', label: 'Login security', count: lockouts.data?.rows.length },
           ]}
           value={tab}
-          onChange={(value) => setTab(value as 'users' | 'roles')}
+          onChange={(value) => setTab(value as 'users' | 'roles' | 'security')}
         />
       </div>
 
@@ -195,7 +210,7 @@ export default function UsersPage() {
             )}
           </div>
         </>
-      ) : (
+      ) : tab === 'roles' ? (
         <div>
           {roles.loading && !roles.data ? (
             <div className="card p-8 text-center text-sm text-slate-400">Loading roles…</div>
@@ -244,6 +259,14 @@ export default function UsersPage() {
             Administrators always have full access.
           </div>
         </div>
+      ) : (
+        <LoginSecurityPanel
+          rows={lockouts.data?.rows ?? []}
+          loading={lockouts.loading}
+          error={lockouts.error}
+          onRetry={lockouts.refetch}
+          onUnlocked={lockouts.refetch}
+        />
       )}
 
       <UserFormModal
@@ -284,6 +307,88 @@ export default function UsersPage() {
         tone="danger"
         loading={savingDeactivate}
       />
+    </div>
+  );
+}
+
+function LoginSecurityPanel({
+  rows,
+  loading,
+  error,
+  onRetry,
+  onUnlocked,
+}: {
+  rows: LockoutRow[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onUnlocked: () => void;
+}) {
+  const toast = useToast();
+  const [unlockingId, setUnlockingId] = useState<number | null>(null);
+
+  const unlock = async (row: LockoutRow) => {
+    setUnlockingId(row.id);
+    try {
+      await api(`/users/login-lockouts/${row.id}/unlock`, { method: 'POST', body: JSON.stringify({}) });
+      toast.success('Access restored', `${row.keyType}: ${row.keyValue} can sign in again.`);
+      onUnlocked();
+    } catch (err) {
+      toast.error('Could not unlock', errorDetails(err));
+    } finally {
+      setUnlockingId(null);
+    }
+  };
+
+  if (loading && !rows.length) {
+    return <div className="card p-8 text-center text-sm text-slate-400">Loading login security…</div>;
+  }
+  if (error && !rows.length) {
+    return <ErrorState message={error} onRetry={onRetry} />;
+  }
+
+  return (
+    <div>
+      <div className="mb-4 rounded-xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed text-amber-800">
+        Accounts, Gmail addresses and IP addresses are blocked after repeated failed or unauthorized sign-in attempts.
+        Unlock a record to reset its failure counter and allow sign-in again.
+      </div>
+      <div className="card overflow-hidden">
+        {!rows.length ? (
+          <EmptyState
+            icon={ShieldCheck}
+            title="No active blocks"
+            description="There are currently no blocked accounts or networks."
+          />
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {rows.map((row) => (
+              <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="rose">{row.keyType}</Badge>
+                    <span className="truncate font-mono text-sm text-slate-800">{row.keyValue}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Blocked until {row.lockedUntil ? formatDateTime(row.lockedUntil) : '—'}
+                    {' · '}
+                    {row.lockCount} block{row.lockCount === 1 ? '' : 's'}
+                    {row.lastFailedAt ? ` · last attempt ${formatDateTime(row.lastFailedAt)}` : ''}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={unlockingId === row.id}
+                  onClick={() => unlock(row)}
+                >
+                  Unlock
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -571,4 +571,62 @@ router.post(
   }),
 );
 
+function serializeLockout(row) {
+  const lockedUntil = row.locked_until || null;
+  return {
+    id: row.id,
+    keyType: row.key_type,
+    keyValue: row.key_value,
+    failedCount: row.failed_count,
+    firstFailedAt: row.first_failed_at,
+    lastFailedAt: row.last_failed_at,
+    lockedUntil,
+    lockedAt: row.locked_at,
+    lockCount: row.lock_count,
+    locked: Boolean(lockedUntil && new Date(lockedUntil).getTime() > Date.now()),
+  };
+}
+
+router.get(
+  '/users/login-lockouts',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const status = String(req.query.status || 'locked').toLowerCase();
+    const now = nowIso();
+    const rows = status === 'all'
+      ? await db.all(
+          'SELECT * FROM login_lockouts ORDER BY COALESCE(locked_until, last_failed_at) DESC, id DESC LIMIT 200',
+        )
+      : await db.all(
+          `SELECT * FROM login_lockouts
+           WHERE locked_until IS NOT NULL AND locked_until > $1
+           ORDER BY locked_until DESC, id DESC LIMIT 200`,
+          [now],
+        );
+    res.json({ rows: rows.map(serializeLockout) });
+  }),
+);
+
+router.post(
+  '/users/login-lockouts/:id/unlock',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const row = await db.get('SELECT * FROM login_lockouts WHERE id = $1', [id]);
+    if (!row) throw new HttpError(404, 'LOCKOUT_NOT_FOUND', 'Login lockout record not found.');
+    await db.run('DELETE FROM login_lockouts WHERE id = $1', [id]);
+    await writeAudit(db, {
+      user: req.user,
+      action: 'auth.lockout_unlocked',
+      entityType: 'auth',
+      entityId: id,
+      oldValues: serializeLockout(row),
+      reason: 'Unlocked by administrator',
+    });
+    res.json({ ok: true });
+  }),
+);
+
 export default router;

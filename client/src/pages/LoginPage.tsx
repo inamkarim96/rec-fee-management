@@ -9,9 +9,16 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { errorDetails } from '../lib/api';
+import { ApiError, errorDetails } from '../lib/api';
 import { firstAllowedPath } from '../lib/nav';
 import { Button, Field, Input } from '../components/ui';
+
+function formatRetry(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safe / 60);
+  const rest = safe % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
 
 declare global {
   interface Window {
@@ -41,6 +48,35 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [lockedUntil]);
+
+  const lockRemaining = lockedUntil ? Math.max(0, Math.ceil((lockedUntil - nowTick) / 1000)) : 0;
+  useEffect(() => {
+    if (lockedUntil && lockRemaining <= 0) {
+      setLockedUntil(null);
+      setError(null);
+    }
+  }, [lockedUntil, lockRemaining]);
+
+  const handleLoginError = (err: unknown) => {
+    if (
+      err instanceof ApiError &&
+      err.code === 'ACCOUNT_TEMPORARILY_BLOCKED' &&
+      err.retryAfterSeconds
+    ) {
+      setLockedUntil(Date.now() + err.retryAfterSeconds * 1000);
+      setNowTick(Date.now());
+      return;
+    }
+    setError(errorDetails(err));
+  };
 
   useEffect(() => {
     if (!googleClientId || user) return;
@@ -60,7 +96,16 @@ export default function LoginPage() {
             await loginWithGoogle(response.credential);
             navigate('/', { replace: true });
           } catch (err) {
-            setError(errorDetails(err));
+            if (
+              err instanceof ApiError &&
+              err.code === 'ACCOUNT_TEMPORARILY_BLOCKED' &&
+              err.retryAfterSeconds
+            ) {
+              setLockedUntil(Date.now() + err.retryAfterSeconds * 1000);
+              setNowTick(Date.now());
+            } else {
+              setError(errorDetails(err));
+            }
           } finally {
             setLoading(false);
           }
@@ -118,7 +163,7 @@ export default function LoginPage() {
       await login(username.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(errorDetails(err));
+      handleLoginError(err);
     } finally {
       setLoading(false);
     }
@@ -176,7 +221,13 @@ export default function LoginPage() {
               </div>
             </Field>
 
-            <Field label="Password" required htmlFor="login-password" error={error}>
+            {lockRemaining > 0 ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+                Too many failed sign-in attempts. This account or network is temporarily blocked.
+                Try again in <strong>{formatRetry(lockRemaining)}</strong>.
+              </div>
+            ) : null}
+            <Field label="Password" required htmlFor="login-password" error={lockRemaining > 0 ? null : error}>
               <div className="relative">
                 <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
@@ -206,6 +257,7 @@ export default function LoginPage() {
               size="lg"
               className="w-full"
               loading={loading}
+              disabled={lockRemaining > 0}
             >
               Sign in
               {!loading ? <ArrowRight className="h-4 w-4" /> : null}
