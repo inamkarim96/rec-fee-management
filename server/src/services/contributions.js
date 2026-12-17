@@ -1389,10 +1389,12 @@ export async function assertStudentClassAtDate(db, studentId, classId, date) {
   if (!klass) {
     const student = await db.get('SELECT admission_date FROM students WHERE id = $1', [studentId]);
     if (student && date < student.admission_date) {
-      return {
-        ok: false,
-        message: `Payment date is before the student's admission date (${student.admission_date}).`,
-      };
+      // Backdated payments are allowed before admission. No class history can
+      // exist for that date, so trust the class the collector selected.
+      const selected = await db.get('SELECT id, name, code FROM classes WHERE id = $1', [classId]);
+      return selected
+        ? { ok: true, class: selected }
+        : { ok: false, message: 'Class not found.' };
     }
     return { ok: false, message: 'No class assignment found for this student on that date.' };
   }

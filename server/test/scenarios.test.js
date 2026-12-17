@@ -2091,3 +2091,58 @@ test('39 - Repeated failed logins are temporarily blocked and admin can unlock',
   const successBody = await success.json();
   assert.equal(successBody.user.username, username);
 });
+
+/* -------------------------------------------------------------------------- */
+/* 40 - Backdated payments before the admission date are allowed              */
+/* -------------------------------------------------------------------------- */
+test('40 - Payment dated before the student admission date is accepted', async () => {
+  const registrationNo = `BACKDATED-${Date.now()}`;
+  const created = await state.admin.post('/students', {
+    registrationNo,
+    name: 'Backdated Payment Kid',
+    fatherName: 'Backdated Father',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    monthlyFee: '2500.00',
+    transportEnabled: false,
+  });
+  assert.equal(created.status, 201, created.text);
+  const studentId = created.json.student.id;
+
+  const paymentDate = util.addDays(state.today, -3);
+  assert.ok(paymentDate < state.today);
+
+  // A backdated payment (before admission, where no class history exists yet) is
+  // accepted under the class the collector selected.
+  const paid = await state.admin.post('/payments', {
+    studentId,
+    classId: state.class1.id,
+    paymentDate,
+    amount: '500.00',
+    method: 'cash',
+    remarks: 'Backdated payment recorded before admission',
+    idempotencyKey: `scenario-backdated-${Date.now()}`,
+  });
+  assert.equal(paid.status, 201, paid.text);
+  assert.equal(paid.json.payment.paymentDate, paymentDate);
+  assert.ok(paid.json.receipt.receiptNo);
+
+  const detail = await state.admin.get(`/students/${studentId}`);
+  assert.equal(detail.status, 200, detail.text);
+  assert.equal(detail.json.financials.paidPaisa, 50000);
+
+  // Future payment dates remain rejected.
+  assertError(
+    await state.admin.post('/payments', {
+      studentId,
+      classId: state.class1.id,
+      paymentDate: util.addDays(state.today, 1),
+      amount: '500.00',
+      method: 'cash',
+      idempotencyKey: `scenario-future-${Date.now()}`,
+    }),
+    422,
+    'FUTURE_PAYMENT_DATE',
+  );
+});

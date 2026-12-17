@@ -169,13 +169,9 @@ async function validateStudentAndClass(db, { studentId, classId, paymentDate }) 
   if (paymentDate > todayPKT()) {
     throw new HttpError(422, 'FUTURE_PAYMENT_DATE', 'Payment date cannot be in the future.');
   }
-  if (paymentDate < student.admission_date) {
-    throw new HttpError(
-      422,
-      'BEFORE_ADMISSION',
-      `Payment date is before the student's admission date (${student.admission_date}).`,
-    );
-  }
+  // Backdated payments are allowed: a fee (or an earlier installment) can be
+  // recorded with a date before the student's admission date. Only future dates
+  // are rejected.
   const check = await assertStudentClassAtDate(db, studentId, classId, paymentDate);
   if (!check.ok) {
     throw new HttpError(422, 'CLASS_MISMATCH', check.message, {

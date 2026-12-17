@@ -565,7 +565,6 @@ export default function ContributionCollectionPage() {
                   type="date"
                   value={paymentDate}
                   max={bootstrap?.today}
-                  min={financialData?.student.admissionDate}
                   onChange={(event) => setPaymentDate(event.target.value)}
                   disabled={saving}
                 />
