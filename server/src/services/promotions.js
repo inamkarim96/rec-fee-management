@@ -1,7 +1,7 @@
 import { writeAudit } from '../audit.js';
 import { addDays, HttpError, nowIso } from '../util.js';
 import { requireSession, serializeSession, sessionRow } from './sessions.js';
-import { sortSchoolClasses } from '../classOrder.js';
+import { isGraduationClass, sortSchoolClasses } from '../classOrder.js';
 
 /**
  * ============================================================================
@@ -20,6 +20,7 @@ export const PROMOTION_DECISIONS = ['promote', 'repeat', 'graduate', 'withdraw']
 export async function nextClassFor(db, classId) {
   const klass = await db.get('SELECT * FROM classes WHERE id = $1', [Number(classId)]);
   if (!klass) return null;
+  if (isGraduationClass(klass)) return null;
   if (klass.next_class_id) {
     const next = await db.get('SELECT * FROM classes WHERE id = $1', [klass.next_class_id]);
     if (next) return next;
@@ -70,7 +71,7 @@ export async function promotionPreview(db, { fromSessionId, toSessionId }) {
     const next = row.next_class_id
       ? await db.get('SELECT * FROM classes WHERE id = $1', [row.next_class_id])
       : await nextClassFor(db, row.class_id);
-    const final = Boolean(row.is_final) || !next;
+    const final = isGraduationClass({ name: row.class_name, is_final: row.is_final }) || !next;
     const enrolledInTarget = await db.get(
       'SELECT id FROM student_enrollments WHERE student_id = $1 AND session_id = $2',
       [row.student_id, to.id],
@@ -217,7 +218,7 @@ export async function applyPromotions(db, input, user) {
         if (decision === 'repeat') {
           toClass = fromClass;
         } else {
-          if (fromClass?.is_final) {
+          if (isGraduationClass(fromClass)) {
             throw new HttpError(
               422,
               'FINAL_CLASS_GRADUATE',

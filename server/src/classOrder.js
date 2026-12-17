@@ -20,3 +20,7 @@ export function compareSchoolClasses(a, b) {
 export function sortSchoolClasses(classes) {
   return [...classes].sort(compareSchoolClasses);
 }
+
+export function isGraduationClass(klass) {
+  return Boolean(klass?.is_final) || /^hre(?:\s|$)/i.test(String(klass?.name || '').trim());
+}

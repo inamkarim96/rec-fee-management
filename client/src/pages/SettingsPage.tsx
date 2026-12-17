@@ -998,11 +998,13 @@ function PromotionTab() {
 
 function promotionColumns(classes: ClassInfo[]): DataTableColumn<ClassInfo>[] {
   const ordered = sortClassesBySchoolSequence(classes);
+  const isGraduationClass = (row: ClassInfo) => row.isFinal || /^hre(?:\s|$)/i.test(row.name.trim());
   const resolveNext = (row: ClassInfo) => {
-    const explicit = classes.find((c) => c.id === row.nextClassId) ?? null;
+    const final = isGraduationClass(row);
+    const explicit = final ? null : classes.find((c) => c.id === row.nextClassId) ?? null;
     const index = ordered.findIndex((c) => c.id === row.id);
     const auto = index >= 0 ? ordered[index + 1] : null;
-    return { explicit, next: explicit ?? (row.isFinal ? null : auto ?? null) };
+    return { explicit, next: explicit ?? (final ? null : auto ?? null) };
   };
 
   return [
@@ -1017,7 +1019,7 @@ function promotionColumns(classes: ClassInfo[]): DataTableColumn<ClassInfo>[] {
       header: 'Promotes to',
       cell: (row) => {
         const { next } = resolveNext(row);
-        if (row.isFinal) return <Badge tone="violet">Graduation</Badge>;
+        if (isGraduationClass(row)) return <Badge tone="violet">Graduation</Badge>;
         if (next) {
           return (
             <span className="inline-flex items-center gap-1 text-sm text-slate-700">
@@ -1033,7 +1035,7 @@ function promotionColumns(classes: ClassInfo[]): DataTableColumn<ClassInfo>[] {
       header: 'Rule',
       cell: (row) => (
         <span className="text-xs text-slate-500">
-          {row.isFinal
+          {isGraduationClass(row)
             ? 'Final class — mark eligible for graduation'
             : resolveNext(row).explicit
               ? 'Explicit next class'
