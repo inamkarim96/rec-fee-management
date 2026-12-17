@@ -2,6 +2,26 @@ export function cx(...values: (string | false | null | undefined)[]): string {
   return values.filter(Boolean).join(' ');
 }
 
+export function sortClassesBySchoolSequence<T extends { name: string; sortOrder?: number }>(
+  classes: T[],
+): T[] {
+  const position = (name: string) => {
+    const normalized = name.trim().toLowerCase().replace(/[\s-]+/g, ' ');
+    const kg = /^kg\s*([12])$/.exec(normalized);
+    if (kg) return Number(kg[1]) - 1;
+    const grade = /^(?:class|primary)\s*(\d+)$/.exec(normalized);
+    if (grade) return 1 + Number(grade[1]);
+    if (/^hre(?:\s|$)/.test(normalized)) return 12;
+    return 100;
+  };
+  return [...classes].sort((a, b) => {
+    const rank = position(a.name) - position(b.name);
+    if (rank !== 0) return rank;
+    const order = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    return order || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
 export function formatMoney(paisa: number | null | undefined, symbol = true): string {
   const value = Number(paisa ?? 0) / 100;
   const formatted = new Intl.NumberFormat('en-PK', {

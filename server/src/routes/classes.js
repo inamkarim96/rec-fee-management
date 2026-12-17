@@ -15,6 +15,7 @@ import {
 } from '../util.js';
 import { ensureAllObligations } from '../services/contributions.js';
 import { buildClassDetail } from '../services/reports.js';
+import { sortSchoolClasses } from '../classOrder.js';
 
 const router = express.Router();
 
@@ -27,7 +28,7 @@ router.get(
     const today = todayPKT();
     const period = currentPeriodPKT();
     const activeOnly = req.query.activeOnly === '1' || req.query.activeOnly === 'true';
-    const rows = (
+    const rows = sortSchoolClasses((
       await db.all(
         `SELECT c.*,
            (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id AND s.status = 'active') AS total_students,
@@ -45,7 +46,8 @@ router.get(
          ORDER BY c.sort_order, c.name`,
         [monthStart(period), monthEnd(period), today],
       )
-    ).map((c) => ({
+    ));
+    const serializedRows = rows.map((c) => ({
       id: c.id,
       name: c.name,
       code: c.code,
@@ -63,7 +65,7 @@ router.get(
       outstandingPaisa: Math.max(0, c.overall_expected - c.overall_collection),
       createdAt: c.created_at,
     }));
-    res.json({ rows, today, month: period });
+    res.json({ rows: serializedRows, today, month: period });
   }),
 );
 

@@ -5,6 +5,7 @@ import { asyncHandler, currentPeriodPKT, getSetting, todayPKT } from '../util.js
 import { currentSession, listSessions, serializeSession } from '../services/sessions.js';
 import { getActivePaymentMethods, getDefaultPaymentMethod, getPaymentMethods } from '../services/paymentMethods.js';
 import { serializeVan } from './vans.js';
+import { sortSchoolClasses } from '../classOrder.js';
 
 const router = express.Router();
 
@@ -30,9 +31,9 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const rows = await db.all(
-      'SELECT id, name, code, active, sort_order, next_class_id, is_final FROM classes ORDER BY sort_order, name',
-    );
+    const rows = sortSchoolClasses(await db.all(
+      'SELECT id, name, code, active, sort_order, next_class_id, is_final FROM classes',
+    ));
     const classes = rows.map((c) => ({
       id: c.id,
       name: c.name,

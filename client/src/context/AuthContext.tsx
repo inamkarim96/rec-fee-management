@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from '../lib/api';
-import { setPaymentMethodLabels } from '../lib/format';
+import { setPaymentMethodLabels, sortClassesBySchoolSequence } from '../lib/format';
 import type { Bootstrap, User } from '../lib/types';
 
 interface AuthContextValue {
@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadBootstrap = useCallback(async () => {
     const data = await api<Bootstrap>('/meta/bootstrap');
-    setBootstrap(data);
+    setBootstrap({ ...data, classes: sortClassesBySchoolSequence(data.classes) });
     setPaymentMethodLabels(data.allPaymentMethods ?? data.paymentMethods);
     if (data.orgName) setOrgName(data.orgName);
     return data;

@@ -1,6 +1,7 @@
 import { writeAudit } from '../audit.js';
 import { addDays, HttpError, nowIso } from '../util.js';
 import { requireSession, serializeSession, sessionRow } from './sessions.js';
+import { sortSchoolClasses } from '../classOrder.js';
 
 /**
  * ============================================================================
@@ -23,14 +24,9 @@ export async function nextClassFor(db, classId) {
     const next = await db.get('SELECT * FROM classes WHERE id = $1', [klass.next_class_id]);
     if (next) return next;
   }
-  return (
-    (await db.get(
-      `SELECT * FROM classes
-       WHERE (sort_order > $1) OR (sort_order = $2 AND id > $3)
-       ORDER BY sort_order ASC, id ASC LIMIT 1`,
-      [klass.sort_order, klass.sort_order, klass.id],
-    )) ?? null
-  );
+  const ordered = sortSchoolClasses(await db.all('SELECT * FROM classes'));
+  const index = ordered.findIndex((item) => Number(item.id) === Number(klass.id));
+  return index >= 0 ? ordered[index + 1] ?? null : null;
 }
 
 async function alreadyPromoted(db, studentId, toSessionId) {

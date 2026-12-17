@@ -23,7 +23,7 @@ import {
 import { api, errorDetails, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatDateTime, monthLabel } from '../lib/format';
+import { formatDate, formatDateTime, monthLabel, sortClassesBySchoolSequence } from '../lib/format';
 import type { AcademicSession, ClassInfo, PaymentMethodConfig, PermissionInfo, VanInfo } from '../lib/types';
 import {
   Badge,
@@ -997,11 +997,11 @@ function PromotionTab() {
 }
 
 function promotionColumns(classes: ClassInfo[]): DataTableColumn<ClassInfo>[] {
+  const ordered = sortClassesBySchoolSequence(classes);
   const resolveNext = (row: ClassInfo) => {
     const explicit = classes.find((c) => c.id === row.nextClassId) ?? null;
-    const auto = classes.find(
-      (c) => c.sortOrder > row.sortOrder || (c.sortOrder === row.sortOrder && c.id > row.id),
-    );
+    const index = ordered.findIndex((c) => c.id === row.id);
+    const auto = index >= 0 ? ordered[index + 1] : null;
     return { explicit, next: explicit ?? (row.isFinal ? null : auto ?? null) };
   };
 
