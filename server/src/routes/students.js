@@ -142,19 +142,22 @@ const MAX_REGISTRATION_SEQUENCE_SQL = `
     SELECT MAX(split_part(registration_no, '-', 3)::BIGINT)
     FROM students
     WHERE registration_no ~* '^REC-[0-9]{4}-[0-9]{1,18}$'
+  ), 0),
+  COALESCE((
+    SELECT MAX(substring(registration_no from 4)::BIGINT)
+    FROM students
+    WHERE registration_no ~* '^STU[0-9]{1,18}$'
   ), 0)`;
 
-function registrationYear() {
-  return todayPKT().slice(0, 4);
-}
-
-function formatRegistrationNo(sequence, year = registrationYear()) {
-  return `REC-${year}-${String(sequence).padStart(3, '0')}`;
+function formatRegistrationNo(sequence) {
+  return `STU${String(sequence).padStart(3, '0')}`;
 }
 
 function registrationSequence(registrationNo) {
   const value = String(registrationNo ?? '').trim();
   if (/^\d{1,18}$/.test(value)) return BigInt(value).toString();
+  const stuMatch = /^STU-?([0-9]{1,18})$/i.exec(value);
+  if (stuMatch) return BigInt(stuMatch[1]).toString();
   const match = /^REC-[0-9]{4}-([0-9]{1,18})$/i.exec(value);
   return match ? BigInt(match[1]).toString() : null;
 }

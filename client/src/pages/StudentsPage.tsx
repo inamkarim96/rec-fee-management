@@ -853,7 +853,7 @@ function ImportStudentsModal({
   const downloadTemplate = () => {
     const rows = [
       ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly Contribution', 'Transport Contribution', 'Transport Enabled', 'Status'],
-      ['REC-2027-001', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', '500', '200', 'yes', 'active'],
+      ['STU105', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', '500', '200', 'yes', 'active'],
     ];
     const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

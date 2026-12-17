@@ -2001,11 +2001,11 @@ test('39 · Google Auth enforces ADMIN_GMAIL, 4-Gmail cap & Super Admin approval
 /* -------------------------------------------------------------------------- */
 /* 38 - Automatic registration numbers follow the previous registration       */
 /* -------------------------------------------------------------------------- */
-test('38 - Registration numbers are assigned sequentially in REC-YYYY-NNN format', async () => {
+test('38 - Registration numbers are assigned sequentially in STU### format', async () => {
   const preview = await state.admin.get('/students/next-registration-number');
   assert.equal(preview.status, 200, preview.text);
   const previewNo = preview.json.registrationNo;
-  assert.match(previewNo, /^REC-\d{4}-\d{3,}$/);
+  assert.match(previewNo, /^STU\d{3,}$/);
 
   const basePayload = {
     name: 'Auto Number Student',
@@ -2020,9 +2020,9 @@ test('38 - Registration numbers are assigned sequentially in REC-YYYY-NNN format
 
   const nextPreview = await state.admin.get('/students/next-registration-number');
   assert.equal(nextPreview.status, 200, nextPreview.text);
-  assert.match(nextPreview.json.registrationNo, /^REC-\d{4}-\d{3,}$/);
-  const prevSeq = Number(previewNo.split('-')[2]);
-  const nextSeq = Number(nextPreview.json.registrationNo.split('-')[2]);
+  assert.match(nextPreview.json.registrationNo, /^STU\d{3,}$/);
+  const prevSeq = Number(previewNo.replace(/^STU/i, ''));
+  const nextSeq = Number(nextPreview.json.registrationNo.replace(/^STU/i, ''));
   assert.equal(nextSeq, prevSeq + 1);
 
   const concurrent = await Promise.all([
@@ -2032,7 +2032,7 @@ test('38 - Registration numbers are assigned sequentially in REC-YYYY-NNN format
   ]);
   for (const result of concurrent) {
     assert.equal(result.status, 201, result.text);
-    assert.match(result.json.student.registration_no, /^REC-\d{4}-\d{3,}$/);
+    assert.match(result.json.student.registration_no, /^STU\d{3,}$/);
   }
   const numbers = concurrent.map((result) => result.json.student.registration_no);
   assert.equal(new Set(numbers).size, 3, 'concurrent registrations must be unique');
