@@ -35,7 +35,14 @@ import { sessionForPeriod } from './sessions.js';
 export const FEE_CATEGORIES = ['tuition', 'transport', 'other'];
 export const PRORATION_POLICIES = ['full_month', 'daily'];
 
-export async function classAtDate(db, studentId, date) {
+export async function classAtDate(db, studentId, date, ctx = null) {
+  if (ctx) {
+    const rows = ctx.histories.get(studentId) ?? [];
+    const match = rows.find(
+      (h) => h.start_date <= date && (h.end_date === null || h.end_date > date),
+    );
+    return match ? (ctx.classes.get(match.class_id) ?? null) : null;
+  }
   return (
     (await db.get(
       `SELECT c.id, c.name, c.code
@@ -50,8 +57,16 @@ export async function classAtDate(db, studentId, date) {
   );
 }
 
-async function lastKnownClassForPeriod(db, student, period) {
+async function lastKnownClassForPeriod(db, student, period, ctx = null) {
   const end = monthEnd(period);
+  if (ctx) {
+    const current = await classAtDate(db, student.id, end, ctx);
+    if (current) return current;
+    const rows = ctx.histories.get(student.id) ?? [];
+    const latest = rows.find((h) => h.start_date <= end);
+    if (latest) return ctx.classes.get(latest.class_id) ?? null;
+    return student.class_id ? (ctx.classes.get(student.class_id) ?? null) : null;
+  }
   const current = await classAtDate(db, student.id, end);
   if (current) return current;
   return (
@@ -81,7 +96,131 @@ function mapRule(row, source) {
   };
 }
 
-export async function resolveRuleByScope(db, { scope, studentId, classId, category, period }) {
+function ruleByScopeFromContext(ctx, { scope, studentId, classId, category, period }) {
+  const key =
+    scope === 'student'
+      ? `student:${studentId}:${category}`
+      : scope === 'class'
+        ? `class:${classId}:${category}`
+        : null;
+  if (!key) return null;
+  const rows = ctx.feeStructuresByKey.get(key);
+  if (!rows) return null;
+  for (const row of rows) {
+    if (row.effective_from <= period && (!row.effective_to || row.effective_to >= period)) {
+      return mapRule(row, scope);
+    }
+  }
+  return null;
+}
+
+async function settingValue(db, key, fallback, ctx) {
+  if (ctx) return ctx.settings.has(key) ? ctx.settings.get(key) : fallback;
+  return getSetting(db, key, fallback);
+}
+
+function sessionFromContext(ctx, period) {
+  const date = monthStart(period);
+  const matching = ctx.sessions.find((s) => s.start_date <= date && s.end_date >= date);
+  if (matching) return matching;
+  return ctx.sessions.find((s) => Number(s.is_current) === 1) ?? null;
+}
+
+/**
+ * Load every shared lookup used while computing obligations. on the serverless
+ * Vercel deployment each remote query costs real latency, so resolving rules,
+ * settings, sessions and class days from memory avoids thousands of round trips.
+ */
+async function loadObligationContext(db, studentIds = null) {
+  const historyPromise =
+    studentIds && studentIds.length
+      ? db.all(
+          `SELECT id, student_id, class_id, start_date, end_date
+           FROM student_class_history
+           WHERE student_id = ANY($1::int[])
+           ORDER BY student_id, start_date DESC, id DESC`,
+          [studentIds],
+        )
+      : db.all(
+          `SELECT id, student_id, class_id, start_date, end_date
+           FROM student_class_history
+           ORDER BY student_id, start_date DESC, id DESC`,
+        );
+
+  const [
+    settingRows,
+    sessionRows,
+    classRows,
+    historyRows,
+    structureRows,
+    vanRows,
+    classDayRows,
+  ] = await Promise.all([
+    db.all('SELECT key, value FROM system_settings'),
+    db.all('SELECT * FROM academic_sessions ORDER BY is_current DESC, start_date DESC, id DESC'),
+    db.all('SELECT id, name, code FROM classes'),
+    historyPromise,
+    db.all('SELECT * FROM fee_structures ORDER BY id'),
+    db.all('SELECT id, code, name, monthly_fee_paisa FROM transport_vans'),
+    db.all(
+      `SELECT class_id, substr(date, 1, 7) AS period, COUNT(*) AS c
+       FROM scheduled_class_dates
+       GROUP BY class_id, substr(date, 1, 7)`,
+    ),
+  ]);
+
+  const histories = new Map();
+  for (const row of historyRows) {
+    if (!histories.has(row.student_id)) histories.set(row.student_id, []);
+    histories.get(row.student_id).push(row);
+  }
+  for (const rows of histories.values()) {
+    rows.sort((a, b) =>
+      a.start_date === b.start_date ? b.id - a.id : a.start_date < b.start_date ? 1 : -1,
+    );
+  }
+
+  const feeStructuresByKey = new Map();
+  for (const row of structureRows) {
+    const key =
+      row.scope === 'student'
+        ? `student:${row.student_id}:${row.category}`
+        : row.scope === 'class'
+          ? `class:${row.class_id}:${row.category}`
+          : null;
+    if (!key) continue;
+    if (!feeStructuresByKey.has(key)) feeStructuresByKey.set(key, []);
+    feeStructuresByKey.get(key).push(row);
+  }
+  for (const rows of feeStructuresByKey.values()) {
+    rows.sort((a, b) =>
+      a.effective_from === b.effective_from
+        ? b.id - a.id
+        : a.effective_from < b.effective_from
+          ? 1
+          : -1,
+    );
+  }
+
+  return {
+    settings: new Map(settingRows.map((row) => [row.key, row.value])),
+    sessions: sessionRows,
+    classes: new Map(classRows.map((row) => [row.id, row])),
+    histories,
+    feeStructuresByKey,
+    vans: new Map(vanRows.map((row) => [row.id, row])),
+    classDayCounts: new Map(
+      classDayRows.map((row) => [`${row.class_id}:${row.period}`, Number(row.c) || 0]),
+    ),
+  };
+}
+
+export async function resolveRuleByScope(
+  db,
+  { scope, studentId, classId, category, period },
+  ctx = null,
+) {
+  if (ctx) return ruleByScopeFromContext(ctx, { scope, studentId, classId, category, period });
   if (scope === 'student' && studentId) {
     const row = await db.get(
       `SELECT * FROM fee_structures
@@ -164,7 +303,8 @@ export async function feeConfigFor(db, student, classId, period) {
   return null;
 }
 
-export async function classDayCount(db, classId, period) {
+export async function classDayCount(db, classId, period, ctx = null) {
+  if (ctx) return ctx.classDayCounts.get(`${classId}:${period}`) ?? 0;
   const row = await db.get(
     `SELECT COUNT(*) AS c FROM scheduled_class_dates
      WHERE class_id = $1 AND date BETWEEN $2 AND $3`,
@@ -193,8 +333,8 @@ function daysBetweenInclusive(start, end) {
   return Math.floor((b - a) / 86400000) + 1;
 }
 
-export async function prorationFor(db, student, period) {
-  const policy = await getSetting(db, 'proration_policy', 'full_month');
+export async function prorationFor(db, student, period, ctx = null) {
+  const policy = await settingValue(db, 'proration_policy', 'full_month', ctx);
   if (policy !== 'daily') return null;
   const start = monthStart(period);
   const end = monthEnd(period);
@@ -227,14 +367,23 @@ function applyProration(amount, proration) {
   return Math.round(amount * proration.factor);
 }
 
-async function tuitionResolution(db, student, classId, period) {
+async function tuitionResolution(db, student, classId, period, ctx = null) {
   const rule =
-    (await resolveRuleByScope(db, {
-      scope: 'student',
-      studentId: student.id,
-      category: 'tuition',
-      period,
-    })) ?? (await resolveRuleByScope(db, { scope: 'class', classId, category: 'tuition', period }));
+    (await resolveRuleByScope(
+      db,
+      {
+        scope: 'student',
+        studentId: student.id,
+        category: 'tuition',
+        period,
+      },
+      ctx,
+    )) ??
+    (await resolveRuleByScope(
+      db,
+      { scope: 'class', classId, category: 'tuition', period },
+      ctx,
+    ));
   if (rule) {
     return {
       method: rule.method,
@@ -266,7 +415,7 @@ async function tuitionResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  const fallback = Number(await getSetting(db, 'default_tuition_fee_paisa', '0')) || 0;
+  const fallback = Number(await settingValue(db, 'default_tuition_fee_paisa', '0', ctx)) || 0;
   return {
     method: 'monthly',
     ratePaisa: fallback,
@@ -277,7 +426,7 @@ async function tuitionResolution(db, student, classId, period) {
   };
 }
 
-async function transportResolution(db, student, classId, period) {
+async function transportResolution(db, student, classId, period, ctx = null) {
   // Strict opt-in: students who do not use transport never receive a transport charge.
   if (Number(student.transport_enabled) !== 1) {
     return {
@@ -289,12 +438,16 @@ async function transportResolution(db, student, classId, period) {
       structureId: null,
     };
   }
-  const studentRule = await resolveRuleByScope(db, {
-    scope: 'student',
-    studentId: student.id,
-    category: 'transport',
-    period,
-  });
+  const studentRule = await resolveRuleByScope(
+    db,
+    {
+      scope: 'student',
+      studentId: student.id,
+      category: 'transport',
+      period,
+    },
+    ctx,
+  );
   if (studentRule) {
     return {
       applicable: true,
@@ -317,10 +470,12 @@ async function transportResolution(db, student, classId, period) {
     };
   }
   if (student.van_id) {
-    const van = await db.get(
-      'SELECT id, code, name, monthly_fee_paisa FROM transport_vans WHERE id = $1',
-      [student.van_id],
-    );
+    const van = ctx
+      ? ctx.vans.get(student.van_id)
+      : await db.get(
+          'SELECT id, code, name, monthly_fee_paisa FROM transport_vans WHERE id = $1',
+          [student.van_id],
+        );
     if (van && Number(van.monthly_fee_paisa) > 0) {
       return {
         applicable: true,
@@ -335,12 +490,16 @@ async function transportResolution(db, student, classId, period) {
       };
     }
   }
-  const classRule = await resolveRuleByScope(db, {
-    scope: 'class',
-    classId,
-    category: 'transport',
-    period,
-  });
+  const classRule = await resolveRuleByScope(
+    db,
+    {
+      scope: 'class',
+      classId,
+      category: 'transport',
+      period,
+    },
+    ctx,
+  );
   if (classRule) {
     return {
       applicable: true,
@@ -351,8 +510,10 @@ async function transportResolution(db, student, classId, period) {
       structureId: classRule.id,
     };
   }
-  const rawFallback = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
-  const fallbackFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
+  const rawFallback = Number(await settingValue(db, 'default_transport_fee_paisa', '0', ctx)) || 0;
+  const fallbackFrom = String(
+    (await settingValue(db, 'default_transport_effective_from', '', ctx)) || '',
+  );
   const fallback = rawFallback > 0 && (!fallbackFrom || period >= fallbackFrom) ? rawFallback : 0;
   return {
     applicable: fallback > 0,
@@ -364,14 +525,23 @@ async function transportResolution(db, student, classId, period) {
   };
 }
 
-async function otherResolution(db, student, classId, period) {
+async function otherResolution(db, student, classId, period, ctx = null) {
   const rule =
-    (await resolveRuleByScope(db, {
-      scope: 'student',
-      studentId: student.id,
-      category: 'other',
-      period,
-    })) ?? (await resolveRuleByScope(db, { scope: 'class', classId, category: 'other', period }));
+    (await resolveRuleByScope(
+      db,
+      {
+        scope: 'student',
+        studentId: student.id,
+        category: 'other',
+        period,
+      },
+      ctx,
+    )) ??
+    (await resolveRuleByScope(
+      db,
+      { scope: 'class', classId, category: 'other', period },
+      ctx,
+    ));
   if (!rule) {
     return {
       applicable: false,
@@ -397,15 +567,15 @@ async function otherResolution(db, student, classId, period) {
  * Resolve all contribution components for a student/class/period.
  * The returned amountPaisa always equals tuition + transport + other - discount.
  */
-export async function feeComponentsFor(db, student, classId, period) {
-  const tuition = await tuitionResolution(db, student, classId, period);
-  const transport = await transportResolution(db, student, classId, period);
-  const other = await otherResolution(db, student, classId, period);
+export async function feeComponentsFor(db, student, classId, period, ctx = null) {
+  const tuition = await tuitionResolution(db, student, classId, period, ctx);
+  const transport = await transportResolution(db, student, classId, period, ctx);
+  const other = await otherResolution(db, student, classId, period, ctx);
 
   let tuitionPaisa = tuition.ratePaisa;
   let classDays = null;
   if (tuition.method === 'class_day') {
-    classDays = await classDayCount(db, classId, period);
+    classDays = await classDayCount(db, classId, period, ctx);
     if (classDays === 0) tuitionPaisa = 0;
     else tuitionPaisa = tuition.ratePaisa * classDays;
   }
@@ -420,7 +590,7 @@ export async function feeComponentsFor(db, student, classId, period) {
   if (other.applicable && !other.isExempt) discountPaisa += other.discountPaisa;
   discountPaisa = Math.min(discountPaisa, gross);
 
-  const proration = await prorationFor(db, student, period);
+  const proration = await prorationFor(db, student, period, ctx);
   if (proration && proration.factor < 1) {
     tuitionPaisa = applyProration(tuitionPaisa, proration);
     transportPaisa = applyProration(transportPaisa, proration);
@@ -428,7 +598,7 @@ export async function feeComponentsFor(db, student, classId, period) {
     discountPaisa = applyProration(discountPaisa, proration);
   }
   const amountPaisa = Math.max(0, tuitionPaisa + transportPaisa + otherPaisa - discountPaisa);
-  const session = await sessionForPeriod(db, period);
+  const session = ctx ? sessionFromContext(ctx, period) : await sessionForPeriod(db, period);
   return {
     method: tuition.method,
     amountPaisa,
@@ -471,16 +641,16 @@ export async function feeComponentsFor(db, student, classId, period) {
   };
 }
 
-export async function computeObligationsForStudent(db, student) {
+export async function computeObligationsForStudent(db, student, ctx = null) {
   const cutoff = cutoffPeriodFor(student);
   const admissionPeriod = periodOf(student.admission_date);
   if (admissionPeriod > cutoff) return { cutoff, obligations: [] };
 
   const obligations = [];
   for (const period of periodsBetween(admissionPeriod, cutoff)) {
-    const klass = await lastKnownClassForPeriod(db, student, period);
+    const klass = await lastKnownClassForPeriod(db, student, period, ctx);
     if (!klass) continue;
-    const config = await feeComponentsFor(db, student, klass.id, period);
+    const config = await feeComponentsFor(db, student, klass.id, period, ctx);
     if (config.amountPaisa <= 0) continue;
     obligations.push({
       period,
@@ -600,24 +770,187 @@ async function obligationsNeedRebuild(db, student, cutoff) {
 }
 
 export async function ensureAllObligations(db) {
-  // Single round-trip: previously this issued one query per student, which made
-  // every students/report request take ~1 minute on a remote database.
+  const currentPeriod = currentPeriodPKT();
+  // One query loads the student state. The actual rebuild is computed in memory
+  // from a shared snapshot and written in batches; the previous implementation
+  // ran several queries per student, which timed out on Vercel/Neon.
+  //
+  // has_charge_potential lets us skip students who cannot owe anything under the
+  // current configuration (for example non-transport students on a transport-only
+  // deployment). Without it, those students would be recomputed on every request
+  // because they legitimately have no obligation rows.
   const students = await db.all(
-    `SELECT s.id, s.admission_date, s.status, s.status_date, s.obligations_stale,
-            s.obligations_through,
-            EXISTS (SELECT 1 FROM fee_obligations o WHERE o.student_id = s.id) AS has_obligations
+    `SELECT s.*,
+            EXISTS (SELECT 1 FROM fee_obligations o WHERE o.student_id = s.id) AS has_obligations,
+            (
+              EXISTS (
+                SELECT 1 FROM fee_structures fs
+                WHERE fs.is_exempt = 0
+                  AND fs.effective_from <= $1
+                  AND (fs.effective_to IS NULL OR fs.effective_to >= substr(s.admission_date, 1, 7))
+                  AND (fs.category <> 'transport' OR s.transport_enabled = 1)
+                  AND (
+                    (fs.scope = 'student' AND fs.student_id = s.id)
+                    OR (
+                      fs.scope = 'class'
+                      AND (
+                        fs.class_id = s.class_id
+                        OR EXISTS (
+                          SELECT 1 FROM student_class_history h
+                          WHERE h.student_id = s.id AND h.class_id = fs.class_id
+                        )
+                      )
+                    )
+                  )
+              )
+              OR (s.fee_method = 'monthly' AND COALESCE(s.monthly_fee_paisa, 0) > 0)
+              OR (s.fee_method = 'class_day' AND COALESCE(s.class_day_rate_paisa, 0) > 0)
+              OR EXISTS (
+                SELECT 1 FROM system_settings
+                WHERE key = 'default_tuition_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+              )
+              OR (
+                s.transport_enabled = 1
+                AND (
+                  COALESCE(s.transport_fee_paisa, 0) > 0
+                  OR EXISTS (
+                    SELECT 1 FROM transport_vans v
+                    WHERE v.id = s.van_id AND v.monthly_fee_paisa > 0
+                  )
+                  OR EXISTS (
+                    SELECT 1 FROM system_settings
+                    WHERE key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                  )
+                )
+              )
+            ) AS has_charge_potential
      FROM students s`,
+    [currentPeriod],
   );
-  for (const s of students) {
-    const cutoff = cutoffPeriodFor(s);
-    const needsRebuild =
-      Boolean(s.obligations_stale) ||
-      s.obligations_through !== cutoff ||
-      (periodOf(s.admission_date) <= cutoff && !s.has_obligations);
-    if (needsRebuild) {
-      await rebuildStudentObligations(db, s.id);
+
+  const candidates = [];
+  for (const student of students) {
+    const cutoff = cutoffPeriodFor(student);
+    const flagNeedsUpdate =
+      Boolean(student.obligations_stale) || student.obligations_through !== cutoff;
+    const missingButBillable =
+      periodOf(student.admission_date) <= cutoff &&
+      !student.has_obligations &&
+      Boolean(student.has_charge_potential);
+    if (flagNeedsUpdate || missingButBillable) {
+      candidates.push({ student, cutoff, flagNeedsUpdate });
     }
   }
+  if (!candidates.length) return;
+
+  const studentIds = candidates.map((candidate) => candidate.student.id);
+  const [ctx, existingRows] = await Promise.all([
+    loadObligationContext(db, studentIds),
+    db.all('SELECT * FROM fee_obligations WHERE student_id = ANY($1::int[])', [studentIds]),
+  ]);
+
+  const existingByStudent = new Map();
+  for (const row of existingRows) {
+    if (!existingByStudent.has(row.student_id)) existingByStudent.set(row.student_id, []);
+    existingByStudent.get(row.student_id).push(row);
+  }
+
+  const ts = nowIso();
+  const upsertRows = [];
+  const deletePairs = [];
+  const updateByCutoff = new Map();
+
+  for (const { student, cutoff, flagNeedsUpdate } of candidates) {
+    const { obligations } = await computeObligationsForStudent(db, student, ctx);
+    const existing = existingByStudent.get(student.id) ?? [];
+    const existingByPeriod = new Map(existing.map((row) => [row.period, row]));
+    const keep = new Set(obligations.map((o) => o.period));
+
+    for (const o of obligations) {
+      // Historical months that already have an obligation stay frozen.
+      if (o.period < currentPeriod && existingByPeriod.has(o.period)) continue;
+      upsertRows.push([
+        student.id,
+        o.classId,
+        o.period,
+        o.method,
+        o.amountPaisa,
+        JSON.stringify(o.detail),
+        ts,
+        o.sessionId,
+        o.tuitionPaisa,
+        o.transportPaisa,
+        o.otherPaisa,
+        o.discountPaisa,
+        o.detail?.proration ? JSON.stringify(o.detail.proration) : null,
+      ]);
+    }
+
+    for (const row of existing) {
+      if (!keep.has(row.period)) deletePairs.push([student.id, row.period]);
+    }
+
+    if (flagNeedsUpdate) {
+      if (!updateByCutoff.has(cutoff)) updateByCutoff.set(cutoff, []);
+      updateByCutoff.get(cutoff).push(student.id);
+    }
+  }
+
+  if (!upsertRows.length && !deletePairs.length && !updateByCutoff.size) return;
+
+  await db.transaction(async (tx) => {
+    const DELETE_CHUNK = 1000;
+    for (let i = 0; i < deletePairs.length; i += DELETE_CHUNK) {
+      const chunk = deletePairs.slice(i, i + DELETE_CHUNK);
+      const params = [];
+      const tuples = chunk.map(([studentId, period]) => {
+        params.push(studentId, period);
+        return `($${params.length - 1}, $${params.length})`;
+      });
+      await tx.run(
+        `DELETE FROM fee_obligations WHERE (student_id, period) IN (${tuples.join(', ')})`,
+        params,
+      );
+    }
+
+    const UPSERT_CHUNK = 500;
+    for (let i = 0; i < upsertRows.length; i += UPSERT_CHUNK) {
+      const chunk = upsertRows.slice(i, i + UPSERT_CHUNK);
+      const params = [];
+      const tuples = chunk.map((row) => {
+        const start = params.length;
+        params.push(...row);
+        return `(${row.map((_, index) => `$${start + index + 1}`).join(', ')})`;
+      });
+      await tx.run(
+        `INSERT INTO fee_obligations
+           (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
+            session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
+         VALUES ${tuples.join(', ')}
+         ON CONFLICT (student_id, period) DO UPDATE SET
+           class_id = excluded.class_id,
+           method = excluded.method,
+           amount_due_paisa = excluded.amount_due_paisa,
+           detail = excluded.detail,
+           generated_at = excluded.generated_at,
+           session_id = excluded.session_id,
+           tuition_paisa = excluded.tuition_paisa,
+           transport_paisa = excluded.transport_paisa,
+           other_paisa = excluded.other_paisa,
+           discount_paisa = excluded.discount_paisa,
+           proration = excluded.proration`,
+        params,
+      );
+    }
+
+    for (const [cutoff, ids] of updateByCutoff) {
+      await tx.run(
+        `UPDATE students SET obligations_stale = 0, obligations_through = $1, updated_at = $2
+         WHERE id = ANY($3::int[])`,
+        [cutoff, ts, ids],
+      );
+    }
+  });
 }
 
 export async function markClassObligationsStale(db, classId) {

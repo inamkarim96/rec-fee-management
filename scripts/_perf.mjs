@@ -1,0 +1,14 @@
+﻿import { getDb, ensureDbReady } from '../server/src/db.js';
+import { ensureAllObligations } from '../server/src/services/contributions.js';
+import { buildDashboardOverview } from '../server/src/services/reports.js';
+const db = await ensureDbReady();
+let t = Date.now();
+await ensureAllObligations(db);
+console.log('ensureAllObligations', Date.now() - t + 'ms');
+t = Date.now();
+const overview = await buildDashboardOverview(db, { date: '2026-12-17', month: '2026-12' });
+console.log('buildDashboardOverview', Date.now() - t + 'ms');
+console.log(JSON.stringify({ kpis: overview.kpis, classCards: overview.classCards.length, recent: overview.recentPayments.length }));
+const rows = await db.all("SELECT COUNT(*)::int c, COUNT(*) FILTER (WHERE obligations_stale=1)::int stale FROM students");
+console.log('students', JSON.stringify(rows));
+await db.close();
