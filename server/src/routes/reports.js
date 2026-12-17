@@ -41,6 +41,83 @@ function formatOf(req) {
   return format;
 }
 
+function paidStudentsOnly(report) {
+  const rows = report.rows.filter((row) => row.status === 'PAID' || row.status === 'OVERPAID');
+  const byClass = new Map();
+  for (const row of rows) {
+    const item = byClass.get(row.classId) ?? {
+      classId: row.classId,
+      className: row.className,
+      classSort: row.classSort,
+      active: true,
+      totalStudents: 0,
+      activeStudents: 0,
+      studentsPaid: 0,
+      studentsPartial: 0,
+      studentsNoPayment: 0,
+      transactions: 0,
+      collectionPaisa: 0,
+      expectedPaisa: 0,
+      outstandingPaisa: 0,
+      overpaidPaisa: 0,
+      tuitionExpectedPaisa: 0,
+      transportExpectedPaisa: 0,
+      otherExpectedPaisa: 0,
+      discountPaisa: 0,
+    };
+    item.totalStudents += 1;
+    item.activeStudents += 1;
+    item.studentsPaid += 1;
+    item.transactions += row.paymentCount;
+    item.collectionPaisa += row.monthPaidPaisa;
+    item.expectedPaisa += row.monthExpectedPaisa;
+    item.outstandingPaisa += row.outstandingPaisa;
+    item.tuitionExpectedPaisa += row.tuitionExpectedPaisa;
+    item.transportExpectedPaisa += row.transportExpectedPaisa;
+    item.otherExpectedPaisa += row.otherExpectedPaisa;
+    item.discountPaisa += row.discountPaisa;
+    byClass.set(row.classId, item);
+  }
+  const total = (key) => rows.reduce((sum, row) => sum + Number(row[key] || 0), 0);
+  const collection = total('monthPaidPaisa');
+  const expected = total('monthExpectedPaisa');
+  const summary = {
+    ...report.summary,
+    totalStudents: rows.length,
+    activeStudents: rows.length,
+    studentsPaid: rows.length,
+    studentsPartial: 0,
+    studentsNoPayment: 0,
+    totalTransactions: total('paymentCount'),
+    totalCollectionPaisa: collection,
+    totalExpectedPaisa: expected,
+    totalOutstandingPaisa: total('outstandingPaisa'),
+    totalOverpaidPaisa: rows.reduce((sum, row) => sum + Math.max(0, row.overallPaidPaisa - row.overallExpectedPaisa), 0),
+    collectionRate: expected > 0 ? Math.round((collection / expected) * 10000) / 100 : 0,
+    tuitionExpectedPaisa: total('tuitionExpectedPaisa'),
+    transportExpectedPaisa: total('transportExpectedPaisa'),
+    otherExpectedPaisa: total('otherExpectedPaisa'),
+    discountPaisa: total('discountPaisa'),
+  };
+  return {
+    ...report,
+    title: `${report.title} — Fully Paid Students Only`,
+    filters: { ...report.filters, studentScope: 'Fully paid students only' },
+    summary,
+    rows,
+    classSummary: [...byClass.values()].sort((a, b) => a.classSort - b.classSort || a.className.localeCompare(b.className)),
+    grandTotal: {
+      totalStudents: rows.length,
+      studentsPaid: rows.length,
+      transactions: summary.totalTransactions,
+      collectionPaisa: collection,
+      expectedPaisa: expected,
+      outstandingPaisa: summary.totalOutstandingPaisa,
+    },
+    grandTotalPaisa: collection,
+  };
+}
+
 async function respond(req, res, report, format) {
   if (format === 'json') {
     res.json(report);
@@ -125,13 +202,17 @@ router.get(
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month (YYYY-MM).');
     }
-    const report = await buildMonthlyReport(db, {
+    let report = await buildMonthlyReport(db, {
       month,
       classId: req.query.classId ? Number(req.query.classId) : undefined,
       search: req.query.search || undefined,
       sessionId: req.query.sessionId ? Number(req.query.sessionId) : undefined,
     });
-    await respond(req, res, report, formatOf(req));
+    const format = formatOf(req);
+    if (format !== 'json' && String(req.query.studentScope || '') === 'paid') {
+      report = paidStudentsOnly(report);
+    }
+    await respond(req, res, report, format);
   }),
 );
 

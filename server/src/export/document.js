@@ -139,6 +139,9 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Class', value: report.filters.className },
       { label: 'Contribution Period', value: `${dateLabel(report.from)} to ${dateLabel(report.to)}` },
     );
+    if (report.filters.studentScope) {
+      meta.push({ label: 'Student Scope', value: report.filters.studentScope });
+    }
     summary.push(
       { label: 'Students in Report', value: String(report.summary.totalStudents) },
       { label: 'Students Paid', value: String(report.summary.studentsPaid) },

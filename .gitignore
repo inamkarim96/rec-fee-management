@@ -11,3 +11,5 @@ server/data/
 *.log
 .DS_Store
 Thumbs.db
+.student-roster-import.csv
+.sample-student-roster.csv

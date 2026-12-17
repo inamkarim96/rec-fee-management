@@ -64,6 +64,7 @@ export default function MonthlyReportPage() {
             params={params}
             filename={`monthly-report-${month}`}
             disabled={!data}
+            askMonthlyStudentScope
           />
         }
       />
