@@ -11,6 +11,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  PencilLine,
   Users,
   Wallet,
   ArrowUpCircle,
@@ -52,6 +53,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Finance',
     items: [
       { to: '/collect', label: 'Quick Contribution Collection', icon: Wallet, permission: 'payments.create' },
+      { to: '/quick-updates', label: 'Quick Updates', icon: PencilLine, permission: 'students.view' },
       { to: '/receipts', label: 'Receipts', icon: ReceiptText, permission: 'receipts.view' },
       { to: '/contributions', label: 'Contribution Structure', icon: SlidersHorizontal, permission: 'fees.view' },
     ],

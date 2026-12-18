@@ -384,10 +384,11 @@ export async function reversePayment(db, paymentId, reason, user) {
   }
   const ts = nowIso();
   await db.transaction(async (tx) => {
-    await tx.run(`UPDATE payments SET status = 'reversed', reversed_at = $1 WHERE id = $2`, [
+    const updated = await tx.run(`UPDATE payments SET status = 'reversed', reversed_at = $1 WHERE id = $2 AND status = 'posted'`, [
       ts,
       paymentId,
     ]);
+    if (!updated.rowCount) throw new HttpError(409, 'PAYMENT_NOT_REVERSIBLE', 'This payment has already been updated. Refresh the records.');
     await tx.run(
       `INSERT INTO payment_reversals (payment_id, reason, reversed_by, created_at)
        VALUES ($1, $2, $3, $4)`,
@@ -447,10 +448,11 @@ export async function correctPayment(db, paymentId, input, reason, user) {
   ]);
   const ts = nowIso();
   const created = await db.transaction(async (tx) => {
-    await tx.run(`UPDATE payments SET status = 'corrected', reversed_at = $1 WHERE id = $2`, [
+    const updated = await tx.run(`UPDATE payments SET status = 'corrected', reversed_at = $1 WHERE id = $2 AND status = 'posted'`, [
       ts,
       paymentId,
     ]);
+    if (!updated.rowCount) throw new HttpError(409, 'PAYMENT_NOT_CORRECTABLE', 'This payment has already been updated. Refresh the records.');
     await voidReceipt(tx, paymentId, `Corrected: ${reason}`, user);
     const newPayment = await insertPaymentCore(
       tx,
@@ -567,7 +569,7 @@ export async function listPayments(db, filters = {}) {
 }
 
 export async function paymentLedgerForStudent(db, studentId, filters = {}) {
-  const { from, to, month, year, page = 1, pageSize = 50 } = filters;
+  const { from, to, month, year, sessionId, page = 1, pageSize = 50 } = filters;
   const where = [];
   const params = [];
   const ph = (value) => {
@@ -579,14 +581,19 @@ export async function paymentLedgerForStudent(db, studentId, filters = {}) {
   if (to) where.push(`p.payment_date <= ${ph(to)}`);
   if (month) where.push(`substr(p.payment_date, 1, 7) = ${ph(month)}`);
   if (year) where.push(`substr(p.payment_date, 1, 4) = ${ph(String(year))}`);
+  if (sessionId === 'none') where.push('p.session_id IS NULL');
+  else if (sessionId) where.push(`p.session_id = ${ph(Number(sessionId))}`);
   const clause = `WHERE ${where.join(' AND ')}`;
   const total = (await db.get(`SELECT COUNT(*) AS c FROM payments p ${clause}`, params)).c;
   const labelMap = methodLabelMap(await getPaymentMethods(db));
   const rows = (
     await db.all(
       `SELECT p.*, r.id AS receipt_id, r.receipt_no, r.status AS receipt_status,
-              sess.name AS session_name, u.full_name AS entered_by_name
+              sess.name AS session_name, u.full_name AS entered_by_name,
+              s.name AS student_name, s.registration_no, s.father_name, c.name AS class_name
        FROM payments p
+       JOIN students s ON s.id = p.student_id
+       JOIN classes c ON c.id = p.class_id
        LEFT JOIN receipts r ON r.payment_id = p.id
        LEFT JOIN academic_sessions sess ON sess.id = p.session_id
        JOIN users u ON u.id = p.entered_by

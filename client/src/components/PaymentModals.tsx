@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -187,6 +187,7 @@ export function ReversePaymentModal({
   const toast = useToast();
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -287,6 +288,9 @@ export function CorrectPaymentModal({
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [sessionConfirmed, setSessionConfirmed] = useState(false);
+  const correctionKey = useRef('');
 
   useEffect(() => {
     if (!open || !payment) return;
@@ -298,7 +302,15 @@ export function CorrectPaymentModal({
     setReason('');
     setError(null);
     setDuplicate(null);
+    setReviewing(false);
+    setSessionConfirmed(false);
+    correctionKey.current = `correction-${payment.id}-${window.crypto.randomUUID()}`;
   }, [open, payment]);
+
+  const targetSession = bootstrap?.sessions.find(
+    (session) => session.startDate <= paymentDate && session.endDate >= paymentDate,
+  );
+  const sessionChanged = Boolean(payment && (targetSession?.id ?? null) !== (payment.sessionId ?? null));
 
   const submit = async (confirmDuplicate = false) => {
     if (!payment) return;
@@ -319,7 +331,7 @@ export function CorrectPaymentModal({
           method,
           reference: reference.trim() || null,
           remarks: remarks.trim() || null,
-          idempotencyKey: `correction-${payment.id}-${window.crypto.randomUUID()}`,
+          idempotencyKey: correctionKey.current,
           reason: reason.trim(),
           confirmDuplicate,
         }),
@@ -349,20 +361,55 @@ export function CorrectPaymentModal({
       size="md"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+          <Button variant="secondary" onClick={() => {
+            if (reviewing) { setReviewing(false); setSessionConfirmed(false); setDuplicate(null); setError(null); }
+            else onClose();
+          }} disabled={saving}>
+            {reviewing ? 'Back' : 'Cancel'}
           </Button>
           <Button
             variant={duplicate ? 'danger' : 'primary'}
-            onClick={() => submit(Boolean(duplicate))}
+            disabled={reviewing && sessionChanged && !sessionConfirmed}
+            onClick={() => {
+              if (reviewing) return submit(Boolean(duplicate));
+              if (reason.trim().length < 5) { setError('Please provide a detailed reason (at least 5 characters).'); return; }
+              if (!paymentDate || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+                setError('Enter a valid payment date and amount.'); return;
+              }
+              setError(null);
+              setReviewing(true);
+            }}
             loading={saving}
           >
-            {duplicate ? 'Confirm & correct' : 'Correct payment'}
+            {reviewing ? (duplicate ? 'Confirm duplicate & correct' : 'Confirm correction') : 'Review correction'}
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
+      {reviewing && payment ? <div className="space-y-4 text-sm">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 p-3">
+            <p className="mb-2 font-semibold text-slate-900">Original</p>
+            <p>{formatDate(payment.paymentDate)} · <Money value={payment.amountPaisa} /></p>
+            <p>{payment.methodLabel} · {payment.sessionName ?? 'No session'}</p>
+            <p className="break-words text-slate-500">{payment.reference || 'No reference'} · {payment.remarks || 'No remarks'}</p>
+          </div>
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
+            <p className="mb-2 font-semibold text-slate-900">Corrected</p>
+            <p>{formatDate(paymentDate)} · <Money value={Math.round(Number(amount) * 100)} /></p>
+            <p>{bootstrap?.paymentMethods.find((item) => item.value === method)?.label ?? paymentMethodLabel(method)} · {targetSession?.name ?? 'No session'}</p>
+            <p className="break-words text-slate-500">{reference || 'No reference'} · {remarks || 'No remarks'}</p>
+          </div>
+        </div>
+        <p><strong>Reason:</strong> {reason}</p>
+        {sessionChanged ? <label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-amber-900">
+          <input type="checkbox" checked={sessionConfirmed} onChange={(event) => setSessionConfirmed(event.target.checked)} />
+          Confirm that this correction changes the academic session.
+        </label> : null}
+        {duplicate ? <p className="text-amber-700">A similar payment exists. Confirm only if this is a separate payment.</p> : null}
+        {error ? <p className="text-rose-600">{error}</p> : null}
+        <p className="text-xs text-slate-500">The original receipt will be voided and a replacement will be issued.</p>
+      </div> : <div className="space-y-4">
         {duplicate ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -450,7 +497,7 @@ export function CorrectPaymentModal({
           The original payment will be marked <Badge tone="amber">Corrected</Badge> and its receipt
           voided. A new payment and receipt are created and linked for full traceability.
         </div>
-      </div>
+      </div>}
     </Modal>
   );
 }

@@ -455,6 +455,23 @@ const migrations = [
       WHERE id = 1;
     `,
   },
+  {
+    version: 7,
+    sql: `
+      CREATE TABLE IF NOT EXISTS student_transport_history (
+        id SERIAL PRIMARY KEY,
+        student_id INTEGER NOT NULL REFERENCES students(id),
+        effective_period TEXT NOT NULL,
+        enabled INTEGER NOT NULL,
+        van_id INTEGER REFERENCES transport_vans(id),
+        fee_paisa INTEGER,
+        reason TEXT,
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        UNIQUE (student_id, effective_period)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db) {

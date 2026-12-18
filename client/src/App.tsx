@@ -13,6 +13,7 @@ import SessionsPage from './pages/SessionsPage';
 import SessionDetailPage from './pages/SessionDetailPage';
 import PromotionsPage from './pages/PromotionsPage';
 import ContributionCollectionPage from './pages/ContributionCollectionPage';
+import QuickUpdatesPage from './pages/QuickUpdatesPage';
 import ContributionStructurePage from './pages/ContributionStructurePage';
 import DailyReportPage from './pages/DailyReportPage';
 import MonthlyReportPage from './pages/MonthlyReportPage';
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="students" element={<StudentsPage />} />
             <Route path="students/:id" element={<StudentDetailPage />} />
             <Route path="transport" element={<StudentsPage transportOnly />} />
+            <Route path="quick-updates" element={<QuickUpdatesPage />} />
           </Route>
 
           <Route element={<RequirePermission permission="classes.view" />}>

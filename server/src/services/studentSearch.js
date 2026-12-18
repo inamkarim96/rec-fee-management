@@ -116,6 +116,7 @@ export async function searchStudentOptions(
     sessionId = null,
     activeSessionOnly = false,
     transportOnly = false,
+    includeInactive = false,
     limit = 30,
   } = {},
 ) {
@@ -123,7 +124,7 @@ export async function searchStudentOptions(
     sessionId || (activeSessionOnly ? ((await currentSession(db))?.id ?? null) : null);
   const cappedLimit = Math.min(60, Math.max(1, Number(limit) || 30));
 
-  const where = ["s.status = 'active'"];
+  const where = includeInactive ? ['1 = 1'] : ["s.status = 'active'"];
   const params = [];
   const placeholder = (value) => {
     params.push(value);

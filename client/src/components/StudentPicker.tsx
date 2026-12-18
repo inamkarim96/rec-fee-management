@@ -72,6 +72,7 @@ export default function StudentPicker({
   fatherName,
   activeSessionOnly = false,
   transportOnly = false,
+  includeInactive = false,
   disabled,
   placeholder = 'Type student name, registration no, or father’s name…',
   autoFocus,
@@ -85,6 +86,7 @@ export default function StudentPicker({
   fatherName?: string;
   activeSessionOnly?: boolean;
   transportOnly?: boolean;
+  includeInactive?: boolean;
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -113,6 +115,7 @@ export default function StudentPicker({
     if (sessionId) params.set('sessionId', String(sessionId));
     if (activeSessionOnly) params.set('activeSessionOnly', '1');
     if (transportOnly) params.set('transportOnly', '1');
+    if (includeInactive) params.set('includeInactive', '1');
     params.set('limit', '30');
     api<{ rows: RawOption[] }>(`/students/options?${params}`, {
       signal: controller.signal,
@@ -129,7 +132,7 @@ export default function StudentPicker({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [debouncedSearch, debouncedFather, open, classId, sessionId, activeSessionOnly, transportOnly, disabled]);
+  }, [debouncedSearch, debouncedFather, open, classId, sessionId, activeSessionOnly, transportOnly, includeInactive, disabled]);
 
   useEffect(() => {
     if (focusKey > 0 && !disabled) {

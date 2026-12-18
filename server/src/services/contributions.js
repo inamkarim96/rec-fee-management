@@ -155,6 +155,7 @@ async function loadObligationContext(db, studentIds = null) {
     structureRows,
     vanRows,
     classDayRows,
+    transportRows,
   ] = await Promise.all([
     db.all('SELECT key, value FROM system_settings'),
     db.all('SELECT * FROM academic_sessions ORDER BY is_current DESC, start_date DESC, id DESC'),
@@ -167,7 +168,19 @@ async function loadObligationContext(db, studentIds = null) {
        FROM scheduled_class_dates
        GROUP BY class_id, substr(date, 1, 7)`,
     ),
+    db.all(
+      `SELECT * FROM student_transport_history
+       ${studentIds?.length ? 'WHERE student_id = ANY($1::int[])' : ''}
+       ORDER BY effective_period DESC`,
+      studentIds?.length ? [studentIds] : [],
+    ),
   ]);
+
+  const transportHistory = new Map();
+  for (const row of transportRows) {
+    if (!transportHistory.has(row.student_id)) transportHistory.set(row.student_id, []);
+    transportHistory.get(row.student_id).push(row);
+  }
 
   const histories = new Map();
   for (const row of historyRows) {
@@ -207,6 +220,7 @@ async function loadObligationContext(db, studentIds = null) {
     sessions: sessionRows,
     classes: new Map(classRows.map((row) => [row.id, row])),
     histories,
+    transportHistory,
     feeStructuresByKey,
     vans: new Map(vanRows.map((row) => [row.id, row])),
     classDayCounts: new Map(
@@ -427,6 +441,17 @@ async function tuitionResolution(db, student, classId, period, ctx = null) {
 }
 
 async function transportResolution(db, student, classId, period, ctx = null) {
+  const change = ctx
+    ? (ctx.transportHistory.get(student.id) ?? []).find((row) => row.effective_period <= period)
+    : await db.get(
+        `SELECT enabled, van_id, fee_paisa FROM student_transport_history
+         WHERE student_id = $1 AND effective_period <= $2
+         ORDER BY effective_period DESC LIMIT 1`,
+        [student.id, period],
+      );
+  if (change) {
+    student = { ...student, transport_enabled: change.enabled, van_id: change.van_id, transport_fee_paisa: change.fee_paisa };
+  }
   // Strict opt-in: students who do not use transport never receive a transport charge.
   if (Number(student.transport_enabled) !== 1) {
     return {
@@ -724,7 +749,7 @@ export async function rebuildStudentObligations(db, studentId, { force = false }
       );
     }
     for (const row of existing) {
-      if (!keep.has(row.period)) {
+      if (row.period >= currentPeriod && !keep.has(row.period)) {
         await tx.run('DELETE FROM fee_obligations WHERE student_id = $1 AND period = $2', [
           studentId,
           row.period,
@@ -887,7 +912,7 @@ export async function ensureAllObligations(db) {
     }
 
     for (const row of existing) {
-      if (!keep.has(row.period)) deletePairs.push([student.id, row.period]);
+      if (row.period >= currentPeriod && !keep.has(row.period)) deletePairs.push([student.id, row.period]);
     }
 
     if (flagNeedsUpdate) {

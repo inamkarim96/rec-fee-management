@@ -70,6 +70,8 @@ const studentBase = z.object({
 
 const studentUpdate = studentBase.omit({ registrationNo: true }).partial().extend({
   classEffectiveDate: dateField.optional(),
+  reason: z.string().trim().max(500).optional(),
+  transportEffectivePeriod: z.string().optional(),
 });
 
 function parseOptionalMoney(value) {
@@ -256,6 +258,7 @@ async function handleStudentOptions(req, res) {
     sessionId: req.query.sessionId ? Number(req.query.sessionId) : null,
     activeSessionOnly: req.query.activeSessionOnly === '1' || req.query.activeSessionOnly === 'true',
     transportOnly: req.query.transportOnly === '1' || req.query.transportOnly === 'true',
+    includeInactive: req.query.includeInactive === '1' || req.query.includeInactive === 'true',
     limit: req.query.limit ? Number(req.query.limit) : 30,
   });
   res.json({ rows });
@@ -749,6 +752,12 @@ router.put(
           ? old.van_id
           : data.vanId;
     const vanChanged = nextVanId !== old.van_id;
+    const transportChanged =
+      nextTransportEnabled !== old.transport_enabled || vanChanged ||
+      (transportFee !== undefined && transportFee !== old.transport_fee_paisa);
+    if (transportChanged && data.transportEffectivePeriod && data.transportEffectivePeriod !== currentPeriodPKT()) {
+      throw new HttpError(409, 'PERIOD_CHANGED', 'The current month has changed. Refresh and review the transport update again.');
+    }
     const feeChanged =
       (data.feeMethod !== undefined && data.feeMethod !== old.fee_method) ||
       (monthlyFee !== undefined && monthlyFee !== old.monthly_fee_paisa) ||
@@ -806,6 +815,35 @@ router.put(
           id,
         ],
       );
+      if (transportChanged) {
+        // Capture the previous configuration before recording the current month's
+        // change, so rebuilding an older month uses its original transport settings.
+        await tx.run(
+          `INSERT INTO student_transport_history
+             (student_id, effective_period, enabled, van_id, fee_paisa, reason, created_by, created_at)
+           VALUES ($1, '0000-01', $2, $3, $4, 'Previous transport configuration', $5, $6)
+           ON CONFLICT (student_id, effective_period) DO NOTHING`,
+          [id, old.transport_enabled, old.van_id ?? null, old.transport_fee_paisa ?? null, req.user.id, ts],
+        );
+        await tx.run(
+          `INSERT INTO student_transport_history
+             (student_id, effective_period, enabled, van_id, fee_paisa, reason, created_by, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (student_id, effective_period) DO UPDATE SET
+             enabled = EXCLUDED.enabled, van_id = EXCLUDED.van_id, fee_paisa = EXCLUDED.fee_paisa,
+             reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, created_at = EXCLUDED.created_at`,
+          [id, currentPeriodPKT(), nextTransportEnabled, nextVanId ?? null,
+            transportFee === undefined ? old.transport_fee_paisa : transportFee,
+            req.body?.reason || null, req.user.id, ts],
+        );
+        await writeAudit(tx, {
+          user: req.user, action: 'student.transport.update', entityType: 'student', entityId: id,
+          oldValues: { enabled: Boolean(old.transport_enabled), vanId: old.van_id ?? null, feePaisa: old.transport_fee_paisa ?? null },
+          newValues: { effectivePeriod: currentPeriodPKT(), enabled: Boolean(nextTransportEnabled), vanId: nextVanId ?? null,
+            feePaisa: transportFee === undefined ? old.transport_fee_paisa : transportFee },
+          reason: req.body?.reason || null,
+        });
+      }
       if (admissionChanged) {
         const earliest = await tx.get(
           `SELECT id FROM student_class_history WHERE student_id = $1
@@ -1128,6 +1166,7 @@ router.get(
       to: req.query.to || undefined,
       month: req.query.month || undefined,
       year: req.query.year || undefined,
+      sessionId: req.query.sessionId === 'none' ? 'none' : req.query.sessionId ? Number(req.query.sessionId) : undefined,
       page,
       pageSize,
     });
