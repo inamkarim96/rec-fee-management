@@ -150,7 +150,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Transactions', value: String(report.summary.totalTransactions) },
       { label: 'Monthly Collection', value: money(report.summary.totalCollectionPaisa) },
       { label: 'Expected Contributions', value: money(report.summary.totalExpectedPaisa) },
-      { label: 'Outstanding (as of month end)', value: money(report.summary.totalOutstandingPaisa) },
       { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
     );
     tables.push({
@@ -171,7 +170,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         },
         { key: 'monthPaidPaisa', label: 'Paid', width: 58, type: 'money', align: 'right' },
         { key: 'monthExpectedPaisa', label: 'Expected', width: 55, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Outstanding', width: 62, type: 'money', align: 'right' },
         { key: 'status', label: 'Status', width: 32, type: 'status' },
       ],
       rows: [...report.rows].sort(
@@ -184,7 +182,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         studentName: 'Grand Total',
         monthPaidPaisa: report.summary.totalCollectionPaisa,
         monthExpectedPaisa: report.summary.totalExpectedPaisa,
-        outstandingPaisa: report.summary.totalOutstandingPaisa,
       },
     });
     const dayWiseGroups = new Map();
@@ -235,7 +232,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         { key: 'transactions', label: 'Txns', width: 38, type: 'number', align: 'right' },
         { key: 'collectionPaisa', label: 'Collection', width: 70, type: 'money', align: 'right' },
         { key: 'expectedPaisa', label: 'Expected', width: 65, type: 'money', align: 'right' },
-        { key: 'outstandingPaisa', label: 'Outstanding', width: 78, type: 'money', align: 'right' },
       ],
       rows: report.classSummary,
       totals: {
@@ -247,7 +243,6 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         transactions: report.summary.totalTransactions,
         collectionPaisa: report.summary.totalCollectionPaisa,
         expectedPaisa: report.summary.totalExpectedPaisa,
-        outstandingPaisa: report.summary.totalOutstandingPaisa,
       },
     });
   } else if (report.kind === 'class-wise') {

@@ -23,7 +23,7 @@ import {
 import { getPaymentMethods } from '../services/paymentMethods.js';
 import { buildReportDocument } from '../export/document.js';
 import { renderReportPdf } from '../export/pdf.js';
-import { renderReportExcel, renderReportCsv } from '../export/excel.js';
+import { renderReportExcel } from '../export/excel.js';
 
 const router = express.Router();
 
@@ -35,8 +35,8 @@ function ensureExport(req) {
 
 function formatOf(req) {
   const format = String(req.query.format || 'json').toLowerCase();
-  if (!['json', 'pdf', 'excel', 'csv'].includes(format)) {
-    throw new HttpError(422, 'INVALID_FORMAT', 'Format must be json, pdf, excel or csv.');
+  if (!['json', 'pdf', 'excel'].includes(format)) {
+    throw new HttpError(422, 'INVALID_FORMAT', 'Format must be json, pdf or excel.');
   }
   return format;
 }
@@ -160,10 +160,6 @@ async function respond(req, res, report, format) {
     res.send(Buffer.from(buffer));
     return;
   }
-  const csv = renderReportCsv(model);
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${base}.csv"`);
-  res.send(csv);
 }
 
 router.get(

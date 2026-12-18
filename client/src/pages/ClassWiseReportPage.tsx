@@ -352,7 +352,7 @@ export default function ClassWiseReportPage() {
           {data.paymentGroups && (data.paymentGroups.byDay.length > 0 || data.paymentGroups.byMonth.length > 0) ? (
             <Panel
               title={groupBy === 'day' ? 'Collections by day' : 'Collections by month'}
-              subtitle="Each payment is listed with the student's name, so the same view is exported to PDF, Excel and CSV."
+              subtitle="Each payment is listed with the student's name in PDF and Excel exports."
               action={
                 <div className="no-print inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                   <button

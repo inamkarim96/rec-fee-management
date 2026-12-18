@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { FileSpreadsheet, FileText, Printer, Sheet } from 'lucide-react';
+import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { downloadFile, errorDetails, qs } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Button, Modal } from './ui';
 
-type ExportFormat = 'pdf' | 'excel' | 'csv';
+type ExportFormat = 'pdf' | 'excel';
 
 export default function ExportButtons({
   path,
@@ -78,16 +78,6 @@ export default function ExportButtons({
         onClick={() => chooseFormat('excel')}
       >
         Excel
-      </Button>
-      <Button
-        variant="secondary"
-        size={size}
-        disabled={disabled || Boolean(busy)}
-        loading={busy === 'csv'}
-        icon={<Sheet className="h-3.5 w-3.5" />}
-        onClick={() => chooseFormat('csv')}
-      >
-        CSV
       </Button>
       <Button
         variant="secondary"
