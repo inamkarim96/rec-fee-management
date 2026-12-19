@@ -131,9 +131,9 @@ export default function UsersPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
         <span>
-            Only the administrator can manage accounts and Google Sign-In access. The Super Admin sets the Gmail account
-            limit in <strong>Settings</strong>. New staff accounts can be granted or restricted permissions in the{' '}
-            <strong>Roles &amp; permissions</strong> tab.
+            Administrators and the Super Admin always have full access. The Super Admin can promote another member to
+            Administrator and can grant <strong>Manage users &amp; role permissions</strong> to other roles so they can
+            manage accounts and permissions.
         </span>
         {users.data?.maxGoogleUsers != null ? (
           <Badge tone={(users.data.googleUsersCount ?? 0) >= users.data.maxGoogleUsers ? 'amber' : 'indigo'}>
@@ -190,6 +190,7 @@ export default function UsersPage() {
                   rowKey={(row) => row.id}
                   columns={userColumns({
                     currentUserId: user?.id ?? null,
+                    canManageAdmins: Boolean(user?.isSuperAdmin),
                     onEdit: (row) => {
                       setEditing(row);
                       setFormOpen(true);
@@ -256,7 +257,8 @@ export default function UsersPage() {
             <strong className="text-slate-700">Correction and reversal rights</strong> are controlled here.
             Grant <span className="font-mono text-[11px]">payments.reverse</span> or{' '}
             <span className="font-mono text-[11px]">payments.correct</span> to a role to allow those actions.
-            Administrators always have full access.
+            Administrators always have full access. Only the Super Admin can grant{' '}
+            <span className="font-mono text-[11px]">users.manage</span> or assign the Administrator role.
           </div>
         </div>
       ) : (
@@ -395,11 +397,13 @@ function LoginSecurityPanel({
 
 function userColumns({
   currentUserId,
+  canManageAdmins,
   onEdit,
   onReset,
   onDeactivate,
 }: {
   currentUserId: number | null;
+  canManageAdmins: boolean;
   onEdit: (row: UserRow) => void;
   onReset: (row: UserRow) => void;
   onDeactivate: (row: UserRow) => void;
@@ -473,15 +477,24 @@ function userColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
-      cell: (row) => (
+      cell: (row) => {
+        const protectedAdmin = row.role === 'admin' && !canManageAdmins && row.id !== currentUserId;
+        return (
         <div className="flex items-center justify-end gap-1">
-          <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
-          <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => onReset(row)} />
-          {row.id !== currentUserId && row.active && !row.isSuperAdmin ? (
-            <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => onDeactivate(row)} />
-          ) : null}
+          {!protectedAdmin ? (
+            <>
+              <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
+              <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => onReset(row)} />
+              {row.id !== currentUserId && row.active && !row.isSuperAdmin ? (
+                <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => onDeactivate(row)} />
+              ) : null}
+            </>
+          ) : (
+            <span className="pr-1 text-[11px] text-slate-400">Super Admin only</span>
+          )}
         </div>
-      ),
+        );
+      },
     },
   ];
 }
@@ -510,6 +523,7 @@ function UserFormModal({
   onSaved: () => void;
 }) {
   const toast = useToast();
+  const { user: currentUser } = useAuth();
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -519,8 +533,9 @@ function UserFormModal({
   const [superAdminApproved, setSuperAdminApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const canAssignAdmin = Boolean(currentUser?.isSuperAdmin);
   const selectableRoles = roles.filter(
-    (role) => role.name !== 'admin' || user?.role === 'admin',
+    (role) => role.name !== 'admin' || canAssignAdmin || user?.role === 'admin',
   );
 
   useEffect(() => {
@@ -533,6 +548,7 @@ function UserFormModal({
       String(
         user?.roleId ??
           selectableRoles.find((role) => role.name === 'accountant')?.id ??
+          selectableRoles.find((role) => role.name !== 'admin')?.id ??
           selectableRoles[0]?.id ??
           '',
       ),
@@ -790,6 +806,9 @@ function RolePermissionsModal({
   onSaved: () => void;
 }) {
   const toast = useToast();
+  const { user: currentUser } = useAuth();
+  const canGrantUserManagement = Boolean(currentUser?.isSuperAdmin);
+  const isLockedKey = (key: string) => key === 'users.manage' && !canGrantUserManagement;
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -811,6 +830,7 @@ function RolePermissionsModal({
   }, [permissions]);
 
   const toggle = (key: string) => {
+    if (isLockedKey(key)) return;
     setChecked((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
@@ -865,14 +885,46 @@ function RolePermissionsModal({
             permissions selected
           </p>
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set(permissions.map((p) => p.key)))}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setChecked((current) => {
+                  const next = new Set(current);
+                  for (const permission of permissions) {
+                    if (!isLockedKey(permission.key)) next.add(permission.key);
+                  }
+                  return next;
+                })
+              }
+            >
               Select all
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setChecked((current) => {
+                  const next = new Set<string>();
+                  for (const permission of permissions) {
+                    if (isLockedKey(permission.key) && current.has(permission.key)) {
+                      next.add(permission.key);
+                    }
+                  }
+                  return next;
+                })
+              }
+            >
               Clear all
             </Button>
           </div>
         </div>
+        {!canGrantUserManagement ? (
+          <p className="rounded-xl border border-amber-100 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-800">
+            Only the Super Admin can grant or remove{' '}
+            <span className="font-mono text-[11px]">users.manage</span>.
+          </p>
+        ) : null}
 
         {groups.map(([group, list]) => (
           <div key={group}>
@@ -885,6 +937,7 @@ function RolePermissionsModal({
                   setChecked((current) => {
                     const next = new Set(current);
                     for (const permission of list) {
+                      if (isLockedKey(permission.key)) continue;
                       if (allChecked) next.delete(permission.key);
                       else next.add(permission.key);
                     }
@@ -899,16 +952,20 @@ function RolePermissionsModal({
             <div className="grid gap-2 sm:grid-cols-2">
               {list.map((permission) => {
                 const isChecked = checked.has(permission.key);
+                const locked = isLockedKey(permission.key);
                 return (
                   <button
                     key={permission.key}
                     type="button"
                     onClick={() => toggle(permission.key)}
+                    disabled={locked}
+                    title={locked ? 'Only the Super Admin can change this permission' : undefined}
                     className={cx(
                       'flex items-start gap-2.5 rounded-xl border p-3 text-left transition',
                       isChecked
                         ? 'border-indigo-200 bg-indigo-50/60'
                         : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50',
+                      locked && 'cursor-not-allowed opacity-60 hover:border-slate-200 hover:bg-transparent',
                     )}
                   >
                     <span
@@ -922,6 +979,9 @@ function RolePermissionsModal({
                     <span>
                       <span className="block text-[13px] font-medium text-slate-800">{permission.label}</span>
                       <span className="mt-0.5 block font-mono text-[10px] text-slate-400">{permission.key}</span>
+                      {locked ? (
+                        <span className="mt-0.5 block text-[10px] font-medium text-amber-700">Super Admin only</span>
+                      ) : null}
                     </span>
                   </button>
                 );

@@ -2146,3 +2146,286 @@ test('40 - Payment dated before the student admission date is accepted', async (
     'FUTURE_PAYMENT_DATE',
   );
 });
+
+/* -------------------------------------------------------------------------- */
+/* 41 - Super Admin can promote Administrators and delegate user management    */
+/* -------------------------------------------------------------------------- */
+test('41 · Super Admin can promote a member to Administrator and grant users.manage', async () => {
+  const prevAdminGmail = process.env.ADMIN_GMAIL;
+  delete process.env.ADMIN_GMAIL;
+  const createdIds = [];
+  let accountantRole = null;
+  try {
+    const rolesRes = await state.admin.get('/roles');
+    assert.equal(rolesRes.status, 200, rolesRes.text);
+    accountantRole = rolesRes.json.roles.find((role) => role.name === 'accountant');
+    const adminRole = rolesRes.json.roles.find((role) => role.name === 'admin');
+    assert.ok(accountantRole && adminRole);
+    const originalPermissions = [...accountantRole.permissions];
+
+    const stamp = Date.now();
+    const delegateName = `delegate_${stamp}`;
+    const targetName = `promote_${stamp}`;
+    const password = 'DelegatePass123!';
+
+    const delegate = await state.admin.post('/users', {
+      username: delegateName,
+      fullName: 'Delegated Manager',
+      password,
+      roleId: accountantRole.id,
+    });
+    assert.equal(delegate.status, 201, delegate.text);
+    createdIds.push(delegate.json.id);
+
+    const target = await state.admin.post('/users', {
+      username: targetName,
+      fullName: 'Future Administrator',
+      password,
+      roleId: accountantRole.id,
+    });
+    assert.equal(target.status, 201, target.text);
+    createdIds.push(target.json.id);
+
+    const delegateLogin = await loginAs(delegateName, password);
+    assert.equal(delegateLogin.status, 200);
+    const delegateClient = makeClient(delegateLogin.cookie);
+
+    // Without users.manage, a staff member cannot list users or roles.
+    assertError(await delegateClient.get('/users'), 403, 'FORBIDDEN');
+    assertError(await delegateClient.get('/roles'), 403, 'FORBIDDEN');
+
+    // Super Admin grants users.manage to the role.
+    const grant = await state.admin.put(`/roles/${accountantRole.id}/permissions`, {
+      permissions: [...originalPermissions, 'users.manage'],
+    });
+    assert.equal(grant.status, 200, grant.text);
+    assert.ok(grant.json.permissions.includes('users.manage'));
+
+    const delegateUsers = await delegateClient.get('/users');
+    assert.equal(delegateUsers.status, 200, delegateUsers.text);
+    const delegateRoles = await delegateClient.get('/roles');
+    assert.equal(delegateRoles.status, 200, delegateRoles.text);
+
+    // Delegated managers can edit ordinary role permissions...
+    const delegateEdit = await delegateClient.put(`/roles/${accountantRole.id}/permissions`, {
+      permissions: [...originalPermissions, 'users.manage', 'payments.correct'],
+    });
+    assert.equal(delegateEdit.status, 200, delegateEdit.text);
+
+    // ...but cannot grant/revoke users.manage or assign the Administrator role.
+    assertError(
+      await delegateClient.put(`/roles/${accountantRole.id}/permissions`, {
+        permissions: originalPermissions,
+      }),
+      403,
+      'SUPER_ADMIN_REQUIRED',
+    );
+    assertError(
+      await delegateClient.put(`/users/${target.json.id}`, { roleId: adminRole.id }),
+      403,
+      'SUPER_ADMIN_REQUIRED',
+    );
+
+    // Super Admin restores the role and delegate loses user-management access.
+    const restore = await state.admin.put(`/roles/${accountantRole.id}/permissions`, {
+      permissions: originalPermissions,
+    });
+    assert.equal(restore.status, 200, restore.text);
+    assertError(await delegateClient.get('/users'), 403, 'FORBIDDEN');
+
+    // With ADMIN_GMAIL configured, a local Administrator who is not the
+    // configured Super Admin still cannot assign Administrator or grant users.manage.
+    process.env.ADMIN_GMAIL = 'superadmin@school.test';
+    assertError(
+      await state.admin.put(`/users/${target.json.id}`, { roleId: adminRole.id }),
+      403,
+      'SUPER_ADMIN_REQUIRED',
+    );
+    assertError(
+      await state.admin.put(`/roles/${accountantRole.id}/permissions`, {
+        permissions: [...originalPermissions, 'users.manage'],
+      }),
+      403,
+      'SUPER_ADMIN_REQUIRED',
+    );
+    delete process.env.ADMIN_GMAIL;
+
+    // Super Admin promotes a member to Administrator -> full write access.
+    const promote = await state.admin.put(`/users/${target.json.id}`, { roleId: adminRole.id });
+    assert.equal(promote.status, 200, promote.text);
+    assert.equal(promote.json.role, 'admin');
+
+    const targetLogin = await loginAs(targetName, password);
+    assert.equal(targetLogin.status, 200);
+    const targetClient = makeClient(targetLogin.cookie);
+    const me = await targetClient.get('/auth/me');
+    assert.equal(me.status, 200, me.text);
+    assert.equal(me.json.user.role, 'admin');
+    assert.ok(me.json.user.permissions.includes('users.manage'));
+    assert.ok(me.json.user.permissions.includes('payments.reverse'));
+    assert.ok(me.json.user.permissions.includes('settings.manage'));
+    assert.equal((await targetClient.get('/users')).status, 200);
+    assert.equal((await targetClient.get('/roles')).status, 200);
+
+    // Clean up: demote and deactivate the temporary accounts.
+    const demote = await state.admin.put(`/users/${target.json.id}`, {
+      roleId: accountantRole.id,
+      active: false,
+    });
+    assert.equal(demote.status, 200, demote.text);
+  } finally {
+    if (prevAdminGmail === undefined) delete process.env.ADMIN_GMAIL;
+    else process.env.ADMIN_GMAIL = prevAdminGmail;
+    if (accountantRole) {
+      const rolesRes = await state.admin.get('/roles');
+      const accountant = rolesRes.json?.roles?.find((role) => role.name === 'accountant');
+      if (accountant) {
+        await state.admin.put(`/users/${createdIds[1] ?? 0}`, { roleId: accountant.id, active: false }).catch(() => {});
+      }
+    }
+    for (const id of createdIds) {
+      await state.admin.del(`/users/${id}`).catch(() => {});
+    }
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* 42 - Super Admin can revert an accidental same-day class change             */
+/* -------------------------------------------------------------------------- */
+test('42 - Super Admin can revert an accidental same-day class change only to the previous class', async () => {
+  const prevAdminGmail = process.env.ADMIN_GMAIL;
+  delete process.env.ADMIN_GMAIL;
+  try {
+    const admissionDate = util.addDays(state.today, -10);
+    const created = await state.admin.post('/students', {
+      name: 'Revert Test Student',
+      fatherName: 'Revert Father',
+      admissionDate,
+      classId: state.class1.id,
+      feeMethod: 'monthly',
+      monthlyFee: '2000.00',
+      transportEnabled: false,
+    });
+    assert.equal(created.status, 201, created.text);
+    const studentId = created.json.student.id;
+
+    // A normal class change effective today succeeds when the current class
+    // started on an earlier date.
+    const changed = await state.admin.put(`/students/${studentId}`, {
+      classId: state.class2.id,
+      classEffectiveDate: state.today,
+      reason: 'Accidental class change',
+    });
+    assert.equal(changed.status, 200, changed.text);
+
+    let detail = await state.admin.get(`/students/${studentId}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.json.student.classId, state.class2.id);
+    assert.equal(detail.json.classHistory.length, 2);
+    let openEntry = detail.json.classHistory.find((entry) => !entry.endDate);
+    const previousEntry = detail.json.classHistory.find((entry) => entry.endDate === state.today);
+    assert.ok(openEntry && previousEntry);
+    assert.equal(openEntry.classId, state.class2.id);
+    assert.equal(openEntry.startDate, state.today);
+    assert.equal(previousEntry.classId, state.class1.id);
+    assert.equal(previousEntry.endDate, state.today);
+
+    // Staff with students.manage but without Super Admin rights cannot revert,
+    // either through the student edit or the transfer endpoint.
+    assertError(
+      await state.accountant.put(`/students/${studentId}`, {
+        classId: state.class1.id,
+        classEffectiveDate: state.today,
+      }),
+      422,
+      'INVALID_TRANSFER_DATE',
+    );
+    assertError(
+      await state.accountant.post(`/students/${studentId}/transfer`, {
+        classId: state.class1.id,
+        date: state.today,
+        reason: 'Attempted staff revert',
+      }),
+      422,
+      'INVALID_TRANSFER_DATE',
+    );
+
+    // An Administrator who is not the configured Super Admin cannot revert.
+    process.env.ADMIN_GMAIL = 'superadmin@school.test';
+    assertError(
+      await state.admin.put(`/students/${studentId}`, {
+        classId: state.class1.id,
+        classEffectiveDate: state.today,
+        reason: 'Attempted non-super-admin revert',
+      }),
+      422,
+      'INVALID_TRANSFER_DATE',
+    );
+    delete process.env.ADMIN_GMAIL;
+
+    // Even the Super Admin cannot move to a class other than the immediately
+    // previous class on the same day.
+    assertError(
+      await state.admin.put(`/students/${studentId}`, {
+        classId: state.class9.id,
+        classEffectiveDate: state.today,
+        reason: 'Not the previous class',
+      }),
+      422,
+      'INVALID_TRANSFER_DATE',
+    );
+
+    // Super Admin reverts the same-day change back to the previous class.
+    const reverted = await state.admin.put(`/students/${studentId}`, {
+      classId: state.class1.id,
+      classEffectiveDate: state.today,
+      reason: 'Undo accidental class change',
+    });
+    assert.equal(reverted.status, 200, reverted.text);
+
+    detail = await state.admin.get(`/students/${studentId}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.json.student.classId, state.class1.id);
+    assert.equal(detail.json.classHistory.length, 1);
+    assert.equal(detail.json.classHistory[0].classId, state.class1.id);
+    assert.equal(detail.json.classHistory[0].startDate, admissionDate);
+    assert.equal(detail.json.classHistory[0].endDate, null);
+    const enrollment = detail.json.enrollments.find((entry) => entry.status === 'enrolled');
+    assert.ok(enrollment, 'revert should keep an enrolled session row');
+    assert.equal(enrollment.classId, state.class1.id);
+
+    const audit = await state.admin.get(
+      `/audit?action=student.class_revert&entityId=${studentId}`,
+    );
+    assert.equal(audit.status, 200, audit.text);
+    assert.equal(audit.json.rows.length, 1);
+    assert.equal(audit.json.rows[0].oldValues.classId, state.class2.id);
+    assert.equal(audit.json.rows[0].newValues.classId, state.class1.id);
+    assert.equal(audit.json.rows[0].reason, 'Undo accidental class change');
+
+    // The transfer endpoint follows the same revert rules.
+    const changedAgain = await state.admin.post(`/students/${studentId}/transfer`, {
+      classId: state.class2.id,
+      date: state.today,
+      reason: 'Second accidental class change',
+    });
+    assert.equal(changedAgain.status, 200, changedAgain.text);
+    const revertedViaTransfer = await state.admin.post(`/students/${studentId}/transfer`, {
+      classId: state.class1.id,
+      date: state.today,
+      reason: 'Undo via transfer endpoint',
+    });
+    assert.equal(revertedViaTransfer.status, 200, revertedViaTransfer.text);
+
+    detail = await state.admin.get(`/students/${studentId}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.json.student.classId, state.class1.id);
+    assert.equal(detail.json.classHistory.length, 1);
+    assert.equal(detail.json.classHistory[0].classId, state.class1.id);
+    assert.equal(detail.json.classHistory[0].startDate, admissionDate);
+    assert.equal(detail.json.classHistory[0].endDate, null);
+  } finally {
+    if (prevAdminGmail === undefined) delete process.env.ADMIN_GMAIL;
+    else process.env.ADMIN_GMAIL = prevAdminGmail;
+  }
+});

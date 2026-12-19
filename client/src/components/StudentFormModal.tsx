@@ -3,7 +3,7 @@ import { CalendarDays, Info } from 'lucide-react';
 import { api, errorDetails } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import type { Student } from '../lib/types';
+import type { ClassHistoryRow, Student } from '../lib/types';
 import { Button, Field, Input, Modal, Select, Textarea } from './ui';
 
 interface FormState {
@@ -49,16 +49,18 @@ export default function StudentFormModal({
   open,
   onClose,
   student,
+  classHistory,
   onSaved,
   defaultClassId,
 }: {
   open: boolean;
   onClose: () => void;
   student?: Student | null;
+  classHistory?: ClassHistoryRow[];
   onSaved: (message: string) => void;
   defaultClassId?: number | null;
 }) {
-  const { bootstrap } = useAuth();
+  const { bootstrap, user } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState<FormState>(() => toForm(null, bootstrap?.today ?? ''));
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +146,26 @@ export default function StudentFormModal({
   };
 
   const classChanged = Boolean(student && form.classId && Number(form.classId) !== student.classId);
+  const currentClassEntry = [...(classHistory ?? [])].reverse().find((entry) => !entry.endDate);
+  const previousClassEntry = [...(classHistory ?? [])]
+    .filter((entry) => entry.endDate)
+    .sort(
+      (a, b) =>
+        String(b.endDate).localeCompare(String(a.endDate)) ||
+        String(b.startDate).localeCompare(String(a.startDate)),
+    )[0];
+  const isSameDayClassRevert = Boolean(
+    classChanged &&
+      user?.isSuperAdmin &&
+      student &&
+      bootstrap?.today &&
+      currentClassEntry &&
+      previousClassEntry &&
+      currentClassEntry.classId === student.classId &&
+      currentClassEntry.startDate === bootstrap.today &&
+      previousClassEntry.endDate === bootstrap.today &&
+      previousClassEntry.classId === Number(form.classId),
+  );
 
   return (
     <Modal
@@ -259,10 +281,18 @@ export default function StudentFormModal({
         {classChanged ? (
           <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>
-              Changing the class creates a class history entry effective today. Contribution obligations will be
-              recalculated from that date.
-            </p>
+            {isSameDayClassRevert ? (
+              <p>
+                <strong>Super Admin revert:</strong> today&apos;s class change will be undone and{' '}
+                {previousClassEntry?.className} will be restored as the current class period. Contribution
+                obligations will be recalculated from that date.
+              </p>
+            ) : (
+              <p>
+                Changing the class creates a class history entry effective today. Contribution obligations will be
+                recalculated from that date.
+              </p>
+            )}
           </div>
         ) : null}
 

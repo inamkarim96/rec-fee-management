@@ -1,7 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import ExcelJS from 'exceljs';
-import { requirePermission } from '../auth.js';
+import { isSuperAdmin, requirePermission } from '../auth.js';
 import { writeAudit } from '../audit.js';
 import { getDb } from '../db.js';
 import {
@@ -78,6 +78,30 @@ function parseOptionalMoney(value) {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
   return parseMoneyToPaisa(value);
+}
+
+/**
+ * A Super Admin may undo an accidental class change made today, but only by
+ * returning to the immediately previous class from the same-day open entry.
+ */
+async function findSameDayClassRevert(db, { studentId, open, targetClassId, transferDate, user }) {
+  if (!open || !isSuperAdmin(user)) return null;
+  const today = todayPKT();
+  if (transferDate !== today || open.start_date !== transferDate) return null;
+  const previous = await db.get(
+    `SELECT * FROM student_class_history
+     WHERE student_id = $1 AND end_date = $2 AND id <> $3
+     ORDER BY start_date DESC, id DESC LIMIT 1`,
+    [studentId, transferDate, open.id],
+  );
+  if (!previous || previous.class_id !== targetClassId) return null;
+  return previous;
+}
+
+async function restorePreviousClass(tx, { studentId, open, previous, classId, date }) {
+  await tx.run('DELETE FROM student_class_history WHERE id = $1', [open.id]);
+  await tx.run('UPDATE student_class_history SET end_date = NULL WHERE id = $1', [previous.id]);
+  await ensureEnrollmentForDate(tx, studentId, classId, date);
 }
 
 function studentSnapshot(s) {
@@ -860,35 +884,64 @@ router.put(
       if (classChanged) {
         const open = await tx.get(
           `SELECT * FROM student_class_history WHERE student_id = $1 AND end_date IS NULL
-           ORDER BY start_date DESC LIMIT 1`,
+           ORDER BY start_date DESC, id DESC LIMIT 1`,
           [id],
         );
-        if (open && transferDate <= open.start_date) {
-          throw new HttpError(
-            422,
-            'INVALID_TRANSFER_DATE',
-            `Class change date must be after the current class start date (${open.start_date}).`,
+        const revertFrom =
+          open && transferDate <= open.start_date
+            ? await findSameDayClassRevert(tx, {
+                studentId: id,
+                open,
+                targetClassId: data.classId,
+                transferDate,
+                user: req.user,
+              })
+            : null;
+        if (revertFrom) {
+          await restorePreviousClass(tx, {
+            studentId: id,
+            open,
+            previous: revertFrom,
+            classId: data.classId,
+            date: transferDate,
+          });
+          await writeAudit(tx, {
+            user: req.user,
+            action: 'student.class_revert',
+            entityType: 'student',
+            entityId: id,
+            oldValues: { classId: open.class_id, classStartDate: open.start_date },
+            newValues: { classId: data.classId, restoredClassStartDate: revertFrom.start_date },
+            reason: req.body?.reason || 'Super Admin reverted an accidental same-day class change',
+          });
+        } else {
+          if (open && transferDate <= open.start_date) {
+            throw new HttpError(
+              422,
+              'INVALID_TRANSFER_DATE',
+              `Class change date must be after the current class start date (${open.start_date}).`,
+            );
+          }
+          await tx.run(
+            `UPDATE student_class_history SET end_date = $1
+             WHERE student_id = $2 AND end_date IS NULL`,
+            [transferDate, id],
           );
+          await tx.run(
+            `INSERT INTO student_class_history
+              (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+             VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+            [
+              id,
+              data.classId,
+              transferDate,
+              req.body?.reason || 'Class updated via student edit',
+              req.user.id,
+              ts,
+            ],
+          );
+          await ensureEnrollmentForDate(tx, id, data.classId, transferDate);
         }
-        await tx.run(
-          `UPDATE student_class_history SET end_date = $1
-           WHERE student_id = $2 AND end_date IS NULL`,
-          [transferDate, id],
-        );
-        await tx.run(
-          `INSERT INTO student_class_history
-            (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
-          [
-            id,
-            data.classId,
-            transferDate,
-            req.body?.reason || 'Class updated via student edit',
-            req.user.id,
-            ts,
-          ],
-        );
-        await ensureEnrollmentForDate(tx, id, data.classId, transferDate);
       }
       if (statusChanged) {
         if (nextStatus === 'active') {
@@ -945,10 +998,20 @@ router.post(
     await requireClass(db, data.classId, { mustBeActive: true });
     const open = await db.get(
       `SELECT * FROM student_class_history WHERE student_id = $1 AND end_date IS NULL
-       ORDER BY start_date DESC LIMIT 1`,
+       ORDER BY start_date DESC, id DESC LIMIT 1`,
       [id],
     );
-    if (open && data.date <= open.start_date) {
+    const revertFrom =
+      open && data.date <= open.start_date
+        ? await findSameDayClassRevert(db, {
+            studentId: id,
+            open,
+            targetClassId: data.classId,
+            transferDate: data.date,
+            user: req.user,
+          })
+        : null;
+    if (open && data.date <= open.start_date && !revertFrom) {
       throw new HttpError(
         422,
         'INVALID_TRANSFER_DATE',
@@ -957,28 +1020,42 @@ router.post(
     }
     const ts = nowIso();
     await db.transaction(async (tx) => {
-      await tx.run(
-        `UPDATE student_class_history SET end_date = $1 WHERE student_id = $2 AND end_date IS NULL`,
-        [data.date, id],
-      );
-      await tx.run(
-        `INSERT INTO student_class_history
-          (student_id, class_id, start_date, end_date, reason, created_by, created_at)
-         VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
-        [id, data.classId, data.date, data.reason, req.user.id, ts],
-      );
+      if (revertFrom) {
+        await restorePreviousClass(tx, {
+          studentId: id,
+          open,
+          previous: revertFrom,
+          classId: data.classId,
+          date: data.date,
+        });
+      } else {
+        await tx.run(
+          `UPDATE student_class_history SET end_date = $1 WHERE student_id = $2 AND end_date IS NULL`,
+          [data.date, id],
+        );
+        await tx.run(
+          `INSERT INTO student_class_history
+            (student_id, class_id, start_date, end_date, reason, created_by, created_at)
+           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+          [id, data.classId, data.date, data.reason, req.user.id, ts],
+        );
+        await ensureEnrollmentForDate(tx, id, data.classId, data.date);
+      }
       await tx.run(
         `UPDATE students SET class_id = $1, obligations_stale = 1, updated_at = $2 WHERE id = $3`,
         [data.classId, ts, id],
       );
-      await ensureEnrollmentForDate(tx, id, data.classId, data.date);
       await writeAudit(tx, {
         user: req.user,
-        action: 'student.transfer',
+        action: revertFrom ? 'student.class_revert' : 'student.transfer',
         entityType: 'student',
         entityId: id,
         oldValues: { classId: student.class_id },
-        newValues: { classId: data.classId, effectiveDate: data.date },
+        newValues: {
+          classId: data.classId,
+          effectiveDate: data.date,
+          ...(revertFrom ? { restoredClassStartDate: revertFrom.start_date } : {}),
+        },
         reason: data.reason,
       });
     });

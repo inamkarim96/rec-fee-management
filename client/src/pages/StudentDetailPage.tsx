@@ -749,6 +749,7 @@ export default function StudentDetailPage() {
         open={editOpen}
         onClose={() => setEditOpen(false)}
         student={student}
+        classHistory={data.classHistory}
         onSaved={refreshAll}
       />
 

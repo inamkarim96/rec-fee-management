@@ -117,10 +117,6 @@ const rolePermissionsSchema = z.object({
     .refine(
       (list) => list.every((p) => ALL_PERMISSION_KEYS.includes(p)),
       'One or more permissions are invalid.',
-    )
-    .refine(
-      (list) => !list.includes('users.manage'),
-      'User management is reserved for the administrator account.',
     ),
 });
 
@@ -141,8 +137,21 @@ router.put(
     }
     const data = validate(rolePermissionsSchema, req.body);
     const oldPermissions = parsePermissions(role.permissions);
+    const nextPermissions = [...new Set(data.permissions)];
+    // Delegated user managers can edit role permissions, but only the configured
+    // Super Admin can grant or revoke user-management access itself.
+    if (
+      oldPermissions.includes('users.manage') !== nextPermissions.includes('users.manage') &&
+      !isSuperAdmin(req.user)
+    ) {
+      throw new HttpError(
+        403,
+        'SUPER_ADMIN_REQUIRED',
+        'Only the Super Admin can grant or remove the "Manage users & role permissions" permission.',
+      );
+    }
     await db.run('UPDATE roles SET permissions = $1 WHERE id = $2', [
-      JSON.stringify([...new Set(data.permissions)]),
+      JSON.stringify(nextPermissions),
       id,
     ]);
     await writeAudit(db, {
@@ -151,9 +160,9 @@ router.put(
       entityType: 'role',
       entityId: id,
       oldValues: { permissions: oldPermissions },
-      newValues: { permissions: [...new Set(data.permissions)] },
+      newValues: { permissions: nextPermissions },
     });
-    res.json({ ok: true, permissions: [...new Set(data.permissions)] });
+    res.json({ ok: true, permissions: nextPermissions });
   }),
 );
 
@@ -245,8 +254,12 @@ router.post(
     }
     const role = await db.get('SELECT * FROM roles WHERE id = $1', [data.roleId]);
     if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
-    if (role.name === 'admin') {
-      throw new HttpError(422, 'ADMIN_USER_CREATION_DISABLED', 'Additional administrator accounts cannot be created.');
+    if (role.name === 'admin' && !isSuperAdmin(req.user)) {
+      throw new HttpError(
+        403,
+        'SUPER_ADMIN_REQUIRED',
+        'Only the Super Admin can assign the Administrator role.',
+      );
     }
     const duplicate = await db.get('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [
       data.username,
@@ -358,6 +371,14 @@ router.put(
     const newActive = data.active === undefined ? old.active : data.active;
     const nextEmail = data.email === undefined ? old.email : normalizeEmail(data.email);
 
+    if (old.role === 'admin' && id !== req.user.id && !isSuperAdmin(req.user)) {
+      throw new HttpError(
+        403,
+        'SUPER_ADMIN_REQUIRED',
+        'Only the Super Admin can modify an Administrator account.',
+      );
+    }
+
     if (isSuperAdminEmail(old.email)) {
       if (!newActive || newRoleId !== old.roleId || nextEmail !== old.email) {
         throw new HttpError(
@@ -371,8 +392,12 @@ router.put(
     if (newRoleId !== old.roleId) {
       const role = await db.get('SELECT name FROM roles WHERE id = $1', [newRoleId]);
       if (!role) throw new HttpError(404, 'ROLE_NOT_FOUND', 'Role not found.');
-      if (role.name === 'admin' && old.role !== 'admin') {
-        throw new HttpError(422, 'ADMIN_USER_CREATION_DISABLED', 'Additional administrator accounts cannot be created.');
+      if (role.name === 'admin' && !isSuperAdmin(req.user)) {
+        throw new HttpError(
+          403,
+          'SUPER_ADMIN_REQUIRED',
+          'Only the Super Admin can assign the Administrator role.',
+        );
       }
     }
     if (data.roleId) {
@@ -514,6 +539,13 @@ router.delete(
     if (id === req.user.id) {
       throw new HttpError(422, 'SELF_LOCKOUT', 'You cannot deactivate your own account.');
     }
+    if (old.role === 'admin' && !isSuperAdmin(req.user)) {
+      throw new HttpError(
+        403,
+        'SUPER_ADMIN_REQUIRED',
+        'Only the Super Admin can deactivate an Administrator account.',
+      );
+    }
     if (isSuperAdminEmail(old.email)) {
       throw new HttpError(
         422,
@@ -551,6 +583,13 @@ router.post(
     const id = Number(req.params.id);
     const old = await userRow(db, id);
     if (!old) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
+    if (old.role === 'admin' && id !== req.user.id && !isSuperAdmin(req.user)) {
+      throw new HttpError(
+        403,
+        'SUPER_ADMIN_REQUIRED',
+        'Only the Super Admin can reset an Administrator password.',
+      );
+    }
     const data = validate(resetPasswordSchema, req.body);
     const nextProvider = old.email ? 'both' : 'local';
     await db.run(
