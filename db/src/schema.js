@@ -472,6 +472,34 @@ const migrations = [
       );
     `,
   },
+  {
+    version: 8,
+    sql: `
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_trgm') THEN
+          BEGIN
+            EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_trgm';
+          EXCEPTION WHEN OTHERS THEN
+            NULL;
+          END;
+        END IF;
+      END;
+      $$;
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_students_name_trgm ON students USING gin (name gin_trgm_ops)';
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_students_reg_trgm ON students USING gin (registration_no gin_trgm_ops)';
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_students_father_trgm ON students USING gin (father_name gin_trgm_ops)';
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_classes_name_trgm ON classes USING gin (name gin_trgm_ops)';
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_payments_txn_trgm ON payments USING gin (transaction_no gin_trgm_ops)';
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_receipts_no_trgm ON receipts USING gin (receipt_no gin_trgm_ops)';
+        END IF;
+      END;
+      $$;
+    `,
+  },
 ];
 
 export async function migrate(db) {

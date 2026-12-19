@@ -1653,26 +1653,30 @@ export async function buildClassDetail(db, classId, { date, month }) {
 
 export async function globalSearch(db, q) {
   const term = `%${q}%`;
-  const students = await db.all(
-    `SELECT s.id, s.registration_no, s.name, s.father_name, s.status, c.name AS class_name
-     FROM students s LEFT JOIN classes c ON c.id = s.class_id
-     WHERE s.name ILIKE $1 OR s.registration_no ILIKE $2 OR s.father_name ILIKE $3
-     ORDER BY s.name LIMIT 6`,
-    [term, term, term],
-  );
-  const payments = await db.all(
-    `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.status,
-            s.name AS student_name, s.registration_no, r.receipt_no
-     FROM payments p JOIN students s ON s.id = p.student_id
-     LEFT JOIN receipts r ON r.payment_id = p.id
-     WHERE p.transaction_no ILIKE $1 OR r.receipt_no ILIKE $2
-     ORDER BY p.id DESC LIMIT 6`,
-    [term, term],
-  );
-  const classes = await db.all(
-    `SELECT id, name, active FROM classes WHERE name ILIKE $1 ORDER BY sort_order LIMIT 5`,
-    [term],
-  );
+  // Trigram GIN indexes accelerate these leading-wildcard ILIKE searches.
+  // Run the three independent lookups in parallel.
+  const [students, payments, classes] = await Promise.all([
+    db.all(
+      `SELECT s.id, s.registration_no, s.name, s.father_name, s.status, c.name AS class_name
+       FROM students s LEFT JOIN classes c ON c.id = s.class_id
+       WHERE s.name ILIKE $1 OR s.registration_no ILIKE $2 OR s.father_name ILIKE $3
+       ORDER BY s.name LIMIT 6`,
+      [term, term, term],
+    ),
+    db.all(
+      `SELECT p.id, p.transaction_no, p.payment_date, p.amount_paisa, p.status,
+              s.name AS student_name, s.registration_no, r.receipt_no
+       FROM payments p JOIN students s ON s.id = p.student_id
+       LEFT JOIN receipts r ON r.payment_id = p.id
+       WHERE p.transaction_no ILIKE $1 OR r.receipt_no ILIKE $2
+       ORDER BY p.id DESC LIMIT 6`,
+      [term, term],
+    ),
+    db.all(
+      `SELECT id, name, active FROM classes WHERE name ILIKE $1 ORDER BY sort_order LIMIT 5`,
+      [term],
+    ),
+  ]);
   return {
     query: q,
     students: students.map((s) => ({

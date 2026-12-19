@@ -11,13 +11,12 @@ import {
   Download,
   GraduationCap,
   ReceiptText,
-  RotateCcw,
   Search,
   UserRound,
   Wallet,
   X,
 } from 'lucide-react';
-import { api, ApiError, downloadFile, errorDetails, useApi } from '../lib/api';
+import { api, ApiError, downloadFile, errorDetails, qs, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -32,6 +31,8 @@ import {
 import type {
   ClassInfo,
   FinancialsResponse,
+  Paged,
+  Payment,
   PaymentCreateResult,
 } from '../lib/types';
 import {
@@ -237,7 +238,7 @@ export default function ContributionCollectionPage() {
   const [fatherFilter, setFatherFilter] = useState('');
   // Quick collection is used for transport fee collection, so the student search
   // starts limited to transport riders. The toggle below can still widen it.
-  const [transportOnly, setTransportOnly] = useState(true);
+  const [transportOnly, setTransportOnly] = useState(false);
   const [paymentDate, setPaymentDate] = useState(bootstrap?.today ?? '');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
@@ -256,6 +257,7 @@ export default function ContributionCollectionPage() {
   const [duplicate, setDuplicate] = useState<{ message: string; payload: Record<string, unknown> } | null>(null);
   const [preloading, setPreloading] = useState(Boolean(initialStudentId));
   const [studentFocusKey, setStudentFocusKey] = useState(0);
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const idempotencyRef = useRef(`pay-${window.crypto.randomUUID()}`);
   const lastStudentRef = useRef<number | null>(null);
@@ -327,6 +329,13 @@ export default function ContributionCollectionPage() {
     };
   }, [initialStudentId, selected]);
 
+  const recentCollections = useApi<Paged<Payment>>(
+    has('payments.create') && paymentDate
+      ? `/payments${qs({ date: paymentDate, page: 1, pageSize: 8 })}`
+      : null,
+    [paymentDate, historyVersion],
+  );
+
   const { data: financialData, loading: financialLoading, refetch: refetchFinancials } =
     useApi<FinancialsResponse>(
       selected && paymentDate
@@ -364,15 +373,29 @@ export default function ContributionCollectionPage() {
     setReference('');
     setRemarks('');
     setEditingTransport(false);
+    setTransportEnabledDraft(false);
+    setTransportVanDraft('');
+    setTransportFeeDraft('');
     setPendingConfirm(null);
+    setDuplicate(null);
     lastStudentRef.current = null;
     idempotencyRef.current = `pay-${window.crypto.randomUUID()}`;
     if (!keepClassAndDate) {
       setSelectedClassId(null);
-      setTransportOnly(true);
+      setTransportOnly(false);
       setMethod('cash');
       setPaymentDate(bootstrap?.today ?? '');
     }
+    setStudentFocusKey((k) => k + 1);
+  };
+
+  const handleClassChange = (classId: number | null) => {
+    setSelectedClassId(classId);
+    setSelected(null);
+    setFatherFilter('');
+    setAmount('');
+    setError(null);
+    lastStudentRef.current = null;
     setStudentFocusKey((k) => k + 1);
   };
 
@@ -412,24 +435,6 @@ export default function ContributionCollectionPage() {
     }
   };
 
-  const reselectPreviousStudent = async () => {
-    if (!result) return;
-    const p = result.payment;
-    setResult(null);
-    setError(null);
-    setSelectedClassId(p.classId);
-    setSelected({
-      id: p.studentId,
-      registrationNo: p.registrationNo,
-      name: p.studentName,
-      fatherName: p.fatherName,
-      status: 'active',
-      classId: p.classId,
-      className: p.className,
-    });
-    lastStudentRef.current = null;
-  };
-
   const executePayment = async (payload: Record<string, unknown>) => {
     setSaving(true);
     setError(null);
@@ -441,11 +446,12 @@ export default function ContributionCollectionPage() {
       setResult(created);
       setDuplicate(null);
       setPendingConfirm(null);
+      setHistoryVersion((version) => version + 1);
       toast.success(
         created.duplicate ? 'Payment already recorded' : 'Payment recorded',
         `${created.payment.transactionNo} · ${created.receipt.receiptNo} · ${formatMoney(created.payment.amountPaisa)}`,
       );
-      // Fast continuous entry: keep class & payment date, clear student & amount, focus search.
+      // Clear the entry screen for the next collection while keeping date/class ready.
       prepareNextEntry(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'POSSIBLE_DUPLICATE') {
@@ -461,12 +467,12 @@ export default function ContributionCollectionPage() {
   };
 
   const submit = async (confirmDuplicate = false) => {
-    if (!selectedClassId) {
-      setError('Select a class first.');
-      return;
-    }
     if (!selected) {
       setError('Search and select a student from the suggestions.');
+      return;
+    }
+    if (!selected.classId && !financialData?.classOnDate?.id && !selectedClassId) {
+      setError('This student has no class assigned. Select a class first.');
       return;
     }
     if (!paymentDate) {
@@ -514,17 +520,13 @@ export default function ContributionCollectionPage() {
       <PageHeader
         eyebrow="Contribution collection"
         title="Quick Contribution Collection"
-        subtitle="Select a class, search by student name or registration number, verify balance, and record payment in seconds."
+        subtitle="Search any student by name or registration number, verify balance, and record payment in seconds."
       />
 
       {result ? (
         <SuccessPanel
           result={result}
-          onNextStudent={() => {
-            setResult(null);
-            setStudentFocusKey((k) => k + 1);
-          }}
-          onSameStudent={reselectPreviousStudent}
+          onDismiss={() => setResult(null)}
         />
       ) : null}
 
@@ -537,7 +539,7 @@ export default function ContributionCollectionPage() {
               ? `Ready to record payment for ${selected.name} (${selected.registrationNo})`
               : selectedClassId
                 ? 'Type a student name, registration no, or father’s name'
-                : 'Select a class and search for a student'
+                : 'Search all students by name or registration number'
           }
           action={
             <div className="flex items-center gap-2">
@@ -553,7 +555,47 @@ export default function ContributionCollectionPage() {
           }
         >
           <div className="min-w-0 space-y-4">
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <details className="rounded-xl border border-slate-200 p-3 sm:hidden">
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                Class, date &amp; father details
+              </summary>
+              <div className="mt-3 space-y-3">
+                <Field
+                  label="Payment date"
+                  required
+                  htmlFor="mobile-payment-date"
+                  hint={fullDayDateLabel(paymentDate) || 'Defaults to today'}
+                >
+                  <Input
+                    id="mobile-payment-date"
+                    type="date"
+                    value={paymentDate}
+                    max={bootstrap?.today}
+                    onChange={(event) => setPaymentDate(event.target.value)}
+                    disabled={saving}
+                  />
+                </Field>
+                <Field label="Class filter" htmlFor="mobile-collection-class" hint="Optional">
+                  <SearchableClassSelect
+                    classes={activeClasses}
+                    value={selectedClassId}
+                    onChange={handleClassChange}
+                    disabled={saving}
+                  />
+                </Field>
+                <Field label="Father’s name" htmlFor="mobile-father-filter" hint="Optional filter">
+                  <Input
+                    id="mobile-father-filter"
+                    value={fatherFilter}
+                    onChange={(event) => setFatherFilter(event.target.value)}
+                    placeholder="Optional father’s name…"
+                    disabled={saving || Boolean(selected)}
+                  />
+                </Field>
+              </div>
+            </details>
+
+            <div className="hidden min-w-0 gap-4 sm:grid sm:grid-cols-2">
               <Field
                 label="Payment date"
                 required
@@ -570,19 +612,11 @@ export default function ContributionCollectionPage() {
                 />
               </Field>
 
-              <Field label="Class" required htmlFor="collection-class">
+              <Field label="Class filter" htmlFor="collection-class">
                 <SearchableClassSelect
                   classes={activeClasses}
                   value={selectedClassId}
-                  onChange={(classId) => {
-                    setSelectedClassId(classId);
-                    setSelected(null);
-                    setFatherFilter('');
-                    setAmount('');
-                    setError(null);
-                    lastStudentRef.current = null;
-                    setStudentFocusKey((k) => k + 1);
-                  }}
+                  onChange={handleClassChange}
                   disabled={saving}
                 />
               </Field>
@@ -600,7 +634,7 @@ export default function ContributionCollectionPage() {
                       ? transportOnly
                         ? 'Only transport students are listed — by name, reg. no, or father’s name'
                         : 'Search by name, reg. no, or father’s name'
-                      : 'Select a class above to search students'
+                      : 'Tap to search all students by name or registration number'
                 }
               >
                 <StudentPicker
@@ -620,15 +654,15 @@ export default function ContributionCollectionPage() {
                   fatherName={fatherFilter}
                   activeSessionOnly
                   transportOnly={transportOnly}
-                  disabled={saving || !selectedClassId}
-                  autoFocus={Boolean(selectedClassId)}
+                  disabled={saving}
+                  autoFocus
                   focusKey={studentFocusKey}
                   placeholder={
                     selectedClassId
                       ? transportOnly
                         ? 'Search transport students…'
                         : 'Type student name or registration no…'
-                      : 'Select a class first'
+                      : 'Type student name or registration no…'
                   }
                 />
               </Field>
@@ -637,18 +671,19 @@ export default function ContributionCollectionPage() {
                 label="Father’s name"
                 htmlFor="father-filter"
                 hint="Optional filter"
+                className="hidden sm:block"
               >
                 <Input
                   id="father-filter"
                   value={fatherFilter}
                   onChange={(event) => setFatherFilter(event.target.value)}
                   placeholder="Optional father’s name…"
-                  disabled={saving || !selectedClassId || Boolean(selected)}
+                  disabled={saving || Boolean(selected)}
                 />
               </Field>
             </div>
 
-            {selectedClassId && !selected ? (
+            {!selected ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
                 <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-700">
                   <input
@@ -661,7 +696,11 @@ export default function ContributionCollectionPage() {
                   Transport students only
                 </label>
                 <span className="text-[11px] text-slate-400">
-                  {transportOnly ? 'Listing only students who opted in to transport' : 'Showing all active students in class'}
+                  {transportOnly
+                    ? 'Listing only students who opted in to transport'
+                    : selectedClassId
+                      ? 'Showing all active students in the selected class'
+                      : 'Showing all active students'}
                 </span>
               </div>
             ) : null}
@@ -1008,7 +1047,18 @@ export default function ContributionCollectionPage() {
               </div>
             ) : null}
 
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <details className="rounded-xl border border-slate-200 p-3 sm:hidden">
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">More payment details</summary>
+              <div className="mt-3 space-y-3">
+                <Field label="Reference (optional)" htmlFor="mobile-payment-reference">
+                  <Input id="mobile-payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Cheque / bank transaction ref" disabled={saving} />
+                </Field>
+                <Field label="Remarks (optional)" htmlFor="mobile-payment-remarks">
+                  <Input id="mobile-payment-remarks" value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Optional remarks" disabled={saving} />
+                </Field>
+              </div>
+            </details>
+            <div className="hidden min-w-0 gap-4 sm:grid sm:grid-cols-2">
               <Field label="Reference (optional)" htmlFor="payment-reference">
                 <Input
                   id="payment-reference"
@@ -1049,7 +1099,10 @@ export default function ContributionCollectionPage() {
               <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
                 <Button
                   variant="secondary"
-                  onClick={() => prepareNextEntry(false)}
+                  onClick={() => {
+                    setResult(null);
+                    prepareNextEntry(false);
+                  }}
                   disabled={saving}
                   className="w-full sm:w-auto"
                 >
@@ -1060,7 +1113,7 @@ export default function ContributionCollectionPage() {
                   size="lg"
                   onClick={() => submit(false)}
                   loading={saving}
-                  disabled={!selected || !selectedClassId}
+                  disabled={!selected}
                   className="w-full sm:w-auto"
                   icon={<Wallet className="h-4 w-4" />}
                 >
@@ -1072,10 +1125,81 @@ export default function ContributionCollectionPage() {
         </Panel>
 
         <div className="space-y-5">
+          <Panel
+            title="Recent collections"
+            subtitle={
+              paymentDate
+                ? `Payments recorded on ${formatDate(paymentDate)}`
+                : 'Latest recorded payments'
+            }
+            action={
+              has('receipts.view') ? (
+                <Link
+                  to="/receipts"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                >
+                  All receipts <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : null
+            }
+            noPadding
+          >
+            {recentCollections.loading && !recentCollections.data ? (
+              <p className="px-5 py-6 text-center text-sm text-slate-400">
+                Loading recent collections…
+              </p>
+            ) : recentCollections.error ? (
+              <p className="px-5 py-6 text-center text-sm text-rose-500">
+                {recentCollections.error}
+              </p>
+            ) : recentCollections.data && recentCollections.data.rows.length > 0 ? (
+              <div className="divide-y divide-slate-100">
+                {recentCollections.data.rows.map((payment) => (
+                  <div
+                    key={payment.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800">
+                        {payment.studentName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        <span className="font-mono">{payment.registrationNo}</span> ·{' '}
+                        {payment.className} · {formatDateTime(payment.createdAt)}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-slate-400">
+                        {payment.transactionNo}
+                        {payment.receiptNo ? ` · ${payment.receiptNo}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <Money value={payment.amountPaisa} className="text-sm" />
+                        <StatusBadge status={payment.status} />
+                      </div>
+                      {payment.receiptId && has('receipts.view') ? (
+                        <Link
+                          to={`/receipts/${payment.receiptId}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                        >
+                          <ReceiptText className="h-3 w-3" /> Receipt
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="px-5 py-6 text-center text-sm text-slate-400">
+                No payments recorded{paymentDate ? ` on ${formatDate(paymentDate)}` : ''} yet.
+              </p>
+            )}
+          </Panel>
+
           {!selected ? (
             <Panel
               title="Student contribution summary"
-              subtitle="Select a class and student to auto-fill contribution details"
+              subtitle="Search a student to auto-fill contribution details"
             >
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
@@ -1083,8 +1207,8 @@ export default function ContributionCollectionPage() {
                 </span>
                 <p className="mt-3 text-sm font-medium text-slate-700">No student selected</p>
                 <p className="mt-1 max-w-xs text-xs text-slate-400">
-                  Choose a class and start typing a name, registration number, or father&apos;s name.
-                  All contribution details load automatically on selection.
+                  Start typing a name, registration number, or father&apos;s name. Class is optional
+                  and contribution details load automatically on selection.
                 </p>
               </div>
             </Panel>
@@ -1306,15 +1430,20 @@ export default function ContributionCollectionPage() {
 
 function SuccessPanel({
   result,
-  onNextStudent,
-  onSameStudent,
+  onDismiss,
 }: {
   result: PaymentCreateResult;
-  onNextStudent: () => void;
-  onSameStudent: () => void;
+  onDismiss: () => void;
 }) {
   const toast = useToast();
   const { payment, receipt } = result;
+
+  // Keep the receipt confirmation brief; it also stays available in Recent collections.
+  useEffect(() => {
+    const timer = window.setTimeout(onDismiss, 15_000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
 
   const download = async () => {
     try {
@@ -1325,85 +1454,48 @@ function SuccessPanel({
   };
 
   return (
-    <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-            <CheckCircle2 className="h-6 w-6" />
+    <div className="mb-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 shadow-sm sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <CheckCircle2 className="h-4 w-4" />
           </span>
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900">
-              {result.duplicate ? 'Payment already recorded' : 'Payment recorded successfully'}
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-700">
-              {payment.studentName} ({payment.registrationNo}) · {payment.className} ·{' '}
-              <strong>{formatMoney(payment.amountPaisa)}</strong>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900">
+              {result.duplicate ? 'Payment already recorded' : 'Payment recorded'}
+              <span className="ml-1.5 font-normal text-slate-600">
+                {payment.studentName} ({payment.registrationNo}) · {formatMoney(payment.amountPaisa)}
+              </span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Transaction <span className="font-mono font-medium">{payment.transactionNo}</span> ·
-              Receipt <span className="font-mono font-medium">{receipt.receiptNo}</span> · Collector:{' '}
-              {payment.enteredByName} · Entered {formatDateTime(payment.createdAt)}
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              <span className="font-mono">{payment.transactionNo}</span> · Receipt{' '}
+              <span className="font-mono">{receipt.receiptNo}</span> ·{' '}
+              {paymentMethodLabel(payment.method)} · {formatDate(payment.paymentDate)}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Download className="h-3.5 w-3.5" />}
-            onClick={download}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            to={`/receipts/${receipt.id}`}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
           >
-            Receipt PDF
-          </Button>
-          <Link to={`/receipts/${receipt.id}`}>
-            <Button variant="secondary" size="sm" icon={<ReceiptText className="h-3.5 w-3.5" />}>
-              View receipt
-            </Button>
+            <ReceiptText className="h-3.5 w-3.5" /> Receipt
           </Link>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw className="h-3.5 w-3.5" />}
-            onClick={onSameStudent}
+          <button
+            type="button"
+            onClick={download}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
           >
-            Another for {payment.studentName.split(' ')[0]}
-          </Button>
-          <Button variant="primary" size="sm" onClick={onNextStudent}>
-            Next student
-          </Button>
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-3 border-t border-emerald-100 pt-4 text-sm sm:grid-cols-4">
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-            Payment date
-          </p>
-          <p className="font-medium text-slate-900">{formatDate(payment.paymentDate)}</p>
-        </div>
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Method</p>
-          <p className="font-medium text-slate-800">{paymentMethodLabel(payment.method)}</p>
-        </div>
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-            Remaining balance
-          </p>
-          <p
-            className={`font-semibold ${
-              receipt.snapshot.remainingBalancePaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
-            }`}
+            <Download className="h-3.5 w-3.5" /> PDF
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss receipt confirmation"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-600"
           >
-            {formatMoney(Math.max(0, receipt.snapshot.remainingBalancePaisa))}
-          </p>
-        </div>
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-            Ready for next
-          </p>
-          <p className="text-xs font-medium text-emerald-700">
-            Student search focused — start typing
-          </p>
+            <X className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>

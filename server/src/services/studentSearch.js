@@ -1,5 +1,4 @@
 import { currentSession } from './sessions.js';
-import { getSetting } from '../util.js';
 
 function normalizeText(value) {
   return String(value || '')
@@ -102,10 +101,28 @@ function scoreField(rawTarget, rawQuery) {
   return 0;
 }
 
+function escapeLike(value) {
+  return String(value).replace(/[\\%_]/g, '\\$&');
+}
+
+const trigramSupportCache = new WeakMap();
+
+async function databaseHasTrigram(db) {
+  let pending = trigramSupportCache.get(db);
+  if (!pending) {
+    pending = db
+      .get("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') AS ok")
+      .then((row) => Boolean(row?.ok))
+      .catch(() => false);
+    trigramSupportCache.set(db, pending);
+  }
+  return pending;
+}
+
 /**
- * Intelligent student search for Quick Contribution Collection and StudentPicker.
- * Filters active students in the selected class/session and ranks matches across
- * name, registration number, and father's name with spacing and spelling tolerance.
+ * Fast student search for Quick Contribution Collection and StudentPicker.
+ * Narrow candidates in PostgreSQL first (using trigram indexes when available),
+ * then apply spelling/phonetic ranking in JavaScript to a small result set.
  */
 export async function searchStudentOptions(
   db,
@@ -124,7 +141,7 @@ export async function searchStudentOptions(
     sessionId || (activeSessionOnly ? ((await currentSession(db))?.id ?? null) : null);
   const cappedLimit = Math.min(60, Math.max(1, Number(limit) || 30));
 
-  const where = includeInactive ? ['1 = 1'] : ["s.status = 'active'"];
+  const where = [includeInactive ? '1 = 1' : "s.status = 'active'"];
   const params = [];
   const placeholder = (value) => {
     params.push(value);
@@ -146,8 +163,7 @@ export async function searchStudentOptions(
     displayClassId = 'COALESCE(e.class_id, s.class_id)';
     sessionSelect = 'sess.id AS session_id, sess.name AS session_name';
   } else {
-    sessionJoin =
-      "LEFT JOIN academic_sessions sess ON sess.is_current = 1";
+    sessionJoin = 'LEFT JOIN academic_sessions sess ON sess.is_current = 1';
     sessionSelect = 'sess.id AS session_id, sess.name AS session_name';
   }
 
@@ -158,26 +174,89 @@ export async function searchStudentOptions(
     where.push('s.transport_enabled = 1');
   }
 
-  const candidates = await db.all(
-    `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
-            s.transport_enabled, s.transport_fee_paisa, s.van_id,
-            tv.code AS van_code, tv.name AS van_name,
-            ${displayClassId} AS class_id, c.name AS class_name,
-            ${sessionSelect}
-     FROM students s
-     ${sessionJoin}
-     LEFT JOIN classes c ON c.id = ${displayClassId}
-     LEFT JOIN transport_vans tv ON tv.id = s.van_id
-     WHERE ${where.join(' AND ')}
-     ORDER BY LOWER(s.name)`,
-    params,
-  );
-
   const qSearch = String(search || '').trim();
   const qFather = String(fatherName || '').trim();
+  const hasQuery = Boolean(qSearch || qFather);
+  const useTrigram =
+    (qSearch.length >= 3 || qFather.length >= 3) && (await databaseHasTrigram(db));
+  const candidateLimit = hasQuery
+    ? Math.min(500, Math.max(160, cappedLimit * 8))
+    : cappedLimit;
 
-  if (!qSearch && !qFather) {
-    return candidates.slice(0, cappedLimit);
+  const buildQuery = (applyTextFilter) => {
+    const queryParams = [...params];
+    const filters = [...where];
+
+    if (applyTextFilter && qSearch) {
+      const likeParam = `$${queryParams.push(`%${escapeLike(qSearch)}%`)}`;
+      const ors = [
+        `s.name ILIKE ${likeParam}`,
+        `s.registration_no ILIKE ${likeParam}`,
+        `s.father_name ILIKE ${likeParam}`,
+      ];
+      const tokens = qSearch.split(/\s+/).filter((token) => token.length >= 2);
+      for (const token of tokens) {
+        if (token.toLowerCase() === qSearch.toLowerCase()) continue;
+        const tokenParam = `$${queryParams.push(`%${escapeLike(token)}%`)}`;
+        ors.push(
+          `s.name ILIKE ${tokenParam}`,
+          `s.registration_no ILIKE ${tokenParam}`,
+          `s.father_name ILIKE ${tokenParam}`,
+        );
+      }
+      if (useTrigram && qSearch.length >= 3) {
+        const rawParam = `$${queryParams.push(qSearch)}`;
+        ors.push(
+          `s.name % ${rawParam}`,
+          `s.registration_no % ${rawParam}`,
+          `s.father_name % ${rawParam}`,
+        );
+      }
+      filters.push(`(${ors.join(' OR ')})`);
+    }
+
+    if (applyTextFilter && qFather) {
+      const fatherLike = `$${queryParams.push(`%${escapeLike(qFather)}%`)}`;
+      const ors = [`s.father_name ILIKE ${fatherLike}`];
+      if (useTrigram && qFather.length >= 3) {
+        const rawParam = `$${queryParams.push(qFather)}`;
+        ors.push(`s.father_name % ${rawParam}`);
+      }
+      filters.push(`(${ors.join(' OR ')})`);
+    }
+
+    return { queryParams, filters };
+  };
+
+  const fetchCandidates = async (applyTextFilter) => {
+    const { queryParams, filters } = buildQuery(applyTextFilter);
+    return db.all(
+      `SELECT s.id, s.registration_no, s.name, s.father_name, s.status,
+              s.transport_enabled, s.transport_fee_paisa, s.van_id,
+              tv.code AS van_code, tv.name AS van_name,
+              ${displayClassId} AS class_id, c.name AS class_name,
+              ${sessionSelect}
+       FROM students s
+       ${sessionJoin}
+       LEFT JOIN classes c ON c.id = ${displayClassId}
+       LEFT JOIN transport_vans tv ON tv.id = s.van_id
+       WHERE ${filters.join(' AND ')}
+       ORDER BY LOWER(s.name)
+       LIMIT ${candidateLimit}`,
+      queryParams,
+    );
+  };
+
+  if (!hasQuery) {
+    return fetchCandidates(false);
+  }
+
+  let candidates = await fetchCandidates(true);
+  // If the indexed prefilter finds nothing, fall back to the fuzzy scorer over
+  // the scoped candidate pool. This keeps typo tolerance reliable even when
+  // pg_trgm is unavailable.
+  if (!candidates.length) {
+    candidates = await fetchCandidates(false);
   }
 
   const scored = [];

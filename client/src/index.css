@@ -181,6 +181,15 @@
     padding-top: 0.75rem;
     padding-bottom: 1rem;
   }
+
+  body.student-search-open .mobile-app-header,
+  body.student-search-open .mobile-bottom-nav {
+    display: none;
+  }
+
+  body.student-search-open {
+    overflow: hidden;
+  }
 }
 
 @media (min-width: 1024px) {
