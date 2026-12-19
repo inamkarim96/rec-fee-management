@@ -133,7 +133,7 @@ export default function DashboardPage() {
           tone="emerald"
         />
         <StatCard
-          label="Outstanding balance"
+          label={`${monthLabel(data.month)} outstanding`}
           value={<Money value={k.outstandingPaisa} tone={k.outstandingPaisa > 0 ? 'negative' : 'default'} />}
           sub={`Net of ${formatMoney(k.overpaidPaisa)} overpayment`}
           icon={AlertCircle}

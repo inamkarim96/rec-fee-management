@@ -625,6 +625,7 @@ export default function ContributionCollectionPage() {
             <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
               <Field
                 label="Student search"
+                className="min-w-0"
                 required
                 htmlFor="student-autocomplete"
                 hint={

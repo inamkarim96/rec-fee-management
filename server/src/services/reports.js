@@ -1027,7 +1027,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   const allFilter = sessionParam ? ` AND session_id = $${allParams.push(sessionParam)}` : '';
   const expectedParams = [];
   const expectedFilter = sessionParam ? ` AND session_id = $${expectedParams.push(sessionParam)}` : '';
-  const balanceParams = sessionParam ? [sessionParam, sessionParam] : [];
+  const balanceParams = sessionParam ? [period, start, end, sessionParam] : [period, start, end];
   const promotedParams = sessionParam ? [sessionParam] : [];
   const promotedFilter = sessionParam ? ' AND to_session_id = $1' : '';
   const vanObsParams = [period];
@@ -1109,9 +1109,9 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
        FROM (
          SELECT s.id,
            COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations o
-             WHERE o.student_id = s.id${sessionParam ? ' AND o.session_id = $1' : ''}), 0) AS expected,
+             WHERE o.student_id = s.id AND o.period = $1${sessionParam ? ' AND o.session_id = $4' : ''}), 0) AS expected,
            COALESCE((SELECT SUM(amount_paisa) FROM payments p
-             WHERE p.student_id = s.id AND p.status = 'posted'${sessionParam ? ' AND p.session_id = $2' : ''}), 0) AS paid
+             WHERE p.student_id = s.id AND p.status = 'posted' AND p.payment_date BETWEEN $2 AND $3${sessionParam ? ' AND p.session_id = $4' : ''}), 0) AS paid
          FROM students s
          WHERE s.status = 'active' AND s.transport_enabled = 1
        ) AS balances`,
@@ -1302,7 +1302,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
         overallCollectionPaisa: allPaid,
         monthExpectedPaisa: exp,
         overallExpectedPaisa: allExp,
-        outstandingPaisa: Math.max(0, allExp - allPaid),
+        outstandingPaisa: Math.max(0, exp - paid),
         monthTransactions: monthPayByClass.get(c.id)?.transactions ?? 0,
       };
     })
