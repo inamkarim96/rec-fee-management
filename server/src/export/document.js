@@ -10,6 +10,11 @@ const STATUS_LABELS = {
   posted: 'Posted',
   reversed: 'Reversed',
   corrected: 'Corrected',
+  active: 'Active',
+  inactive: 'Inactive',
+  transferred: 'Transferred',
+  graduated: 'Graduated',
+  withdrawn: 'Withdrawn',
 };
 
 function statusLabel(value) {
@@ -79,7 +84,25 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
   let filename = 'report';
   let reportKind = report.kind;
 
-  if (report.kind === 'daily') {
+  if (report.kind === 'student-directory') {
+    subtitle = 'Students by class';
+    filename = 'student-directory';
+    summary.push(
+      { label: 'Students', value: String(report.totalStudents) },
+      { label: 'Classes', value: String(report.classes.length) },
+    );
+    const columns = [
+      col('reg'),
+      col('student', { width: 110 }),
+      col('father', { width: 100 }),
+      { key: 'admissionDate', label: 'Admission Date', width: 68, type: 'date' },
+      { key: 'status', label: 'Status', width: 55, type: 'status' },
+    ];
+    for (const klass of report.classes) {
+      tables.push({ title: klass.name, columns, rows: klass.rows });
+    }
+    if (!tables.length) tables.push({ title: 'Students', columns, rows: [] });
+  } else if (report.kind === 'daily') {
     subtitle = `${dateLabel(report.date)} · ${report.filters.className}`;
     filename = `daily-collection-${report.date}`;
     meta.push(
@@ -130,6 +153,184 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         totalPaisa: report.summary.totalCollectionPaisa,
       },
     });
+  } else if (report.kind === 'monthly-range') {
+    const reports = report.reports ?? [];
+    const first = reports[0];
+    const last = reports[reports.length - 1];
+    const periodText =
+      reports.length <= 1
+        ? first?.monthLabel ?? ''
+        : `${first?.monthLabel ?? ''} to ${last?.monthLabel ?? ''}`;
+    subtitle = `${periodText} - ${first?.filters.className ?? 'All Classes'}`;
+    filename = `monthly-collection-${report.fromMonth}-to-${report.toMonth}`;
+    meta.push(
+      { label: 'Report', value: 'Monthly Contribution Collection (Multiple Months)' },
+      {
+        label: 'Months',
+        value: `${periodText} (${reports.length} month${reports.length === 1 ? '' : 's'})`,
+      },
+      { label: 'Class', value: first?.filters.className ?? 'All Classes' },
+      { label: 'Contribution Period', value: `${dateLabel(report.from)} to ${dateLabel(report.to)}` },
+    );
+    if (report.filters.studentScope) {
+      meta.push({ label: 'Student Scope', value: report.filters.studentScope });
+    }
+    summary.push(
+      { label: 'Months Included', value: String(report.summary.totalMonths) },
+      { label: 'Transactions', value: String(report.summary.totalTransactions) },
+      { label: 'Total Collection', value: money(report.summary.totalCollectionPaisa) },
+      { label: 'Expected Contributions', value: money(report.summary.totalExpectedPaisa) },
+      { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
+      {
+        label: 'Outstanding (period end)',
+        value: money(report.summary.totalOutstandingPaisa),
+      },
+    );
+
+    tables.push({
+      title: 'Monthly Summary',
+      columns: [
+        { key: 'monthLabel', label: 'Month', width: 82, type: 'text' },
+        { key: 'totalStudents', label: 'Students', width: 46, type: 'number', align: 'right' },
+        { key: 'studentsPaid', label: 'Paid', width: 34, type: 'number', align: 'right' },
+        { key: 'studentsPartial', label: 'Partial', width: 38, type: 'number', align: 'right' },
+        { key: 'studentsNoPayment', label: 'No Pay', width: 40, type: 'number', align: 'right' },
+        { key: 'totalTransactions', label: 'Txns', width: 36, type: 'number', align: 'right' },
+        { key: 'totalExpectedPaisa', label: 'Expected', width: 64, type: 'money', align: 'right' },
+        { key: 'totalCollectionPaisa', label: 'Collected', width: 64, type: 'money', align: 'right' },
+        { key: 'collectionRate', label: 'Rate', width: 38, type: 'percent', align: 'right' },
+      ],
+      rows: reports.map((monthly) => ({
+        ...monthly.summary,
+        month: monthly.month,
+        monthLabel: monthly.monthLabel,
+      })),
+      totals: {
+        monthLabel: 'Total',
+        totalTransactions: report.summary.totalTransactions,
+        totalExpectedPaisa: report.summary.totalExpectedPaisa,
+        totalCollectionPaisa: report.summary.totalCollectionPaisa,
+        collectionRate: report.summary.collectionRate,
+      },
+    });
+
+    const studentRows = [];
+    for (const monthly of reports) {
+      const sortedRows = [...monthly.rows].sort(
+        (a, b) =>
+          monthlyStudentStatusRank(a) - monthlyStudentStatusRank(b) ||
+          a.classSort - b.classSort ||
+          a.studentName.localeCompare(b.studentName, undefined, { sensitivity: 'base' }),
+      );
+      for (const row of sortedRows) {
+        studentRows.push({
+          ...row,
+          month: monthly.month,
+          monthLabel: monthly.monthLabel,
+        });
+      }
+    }
+    tables.push({
+      title: 'Student Payment Details',
+      columns: [
+        { key: 'monthLabel', label: 'Month', width: 58, type: 'text' },
+        { key: 'studentName', label: 'Student', width: 86, type: 'text' },
+        { key: 'registrationNo', label: 'Reg. No.', width: 56, type: 'text' },
+        { key: 'className', label: 'Class', width: 40, type: 'text' },
+        {
+          key: 'paymentDatesText',
+          label: 'Payment Dates',
+          width: 104,
+          type: 'text',
+          value: (row) =>
+            row.paymentDates.length
+              ? row.paymentDates
+                  .map((d) => `${d.date.slice(8, 10)} ${dateLabel(d.date).slice(3)}`)
+                  .join(', ')
+              : '-',
+        },
+        { key: 'monthPaidPaisa', label: 'Paid', width: 56, type: 'money', align: 'right' },
+        { key: 'monthExpectedPaisa', label: 'Expected', width: 54, type: 'money', align: 'right' },
+        { key: 'status', label: 'Status', width: 32, type: 'status' },
+      ],
+      rows: studentRows,
+      totals: {
+        studentName: 'Grand Total',
+        monthPaidPaisa: report.summary.totalCollectionPaisa,
+        monthExpectedPaisa: report.summary.totalExpectedPaisa,
+      },
+    });
+
+    const dayWiseGroups = new Map();
+    for (const monthly of reports) {
+      for (const row of monthly.rows) {
+        for (const payment of row.paymentDates ?? []) {
+          const group = dayWiseGroups.get(payment.date) ?? {
+            key: payment.date,
+            label: dateLabel(payment.date),
+            rows: [],
+          };
+          group.rows.push({
+            groupLabel: dateLabel(payment.date),
+            studentName: row.studentName,
+            registrationNo: row.registrationNo,
+            className: row.className,
+            receiptNo: payment.receiptNo ?? null,
+            methodLabel: payment.methodLabel,
+            amountPaisa: payment.amountPaisa,
+          });
+          dayWiseGroups.set(payment.date, group);
+        }
+      }
+    }
+    if (dayWiseGroups.size) {
+      tables.push({
+        title: 'Day-wise Collection',
+        columns: [
+          { key: 'groupLabel', label: 'Payment Date', width: 78, type: 'text' },
+          { key: 'studentName', label: 'Student', width: 88, type: 'text' },
+          { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
+          { key: 'className', label: 'Class', width: 44, type: 'text' },
+          { key: 'methodLabel', label: 'Method', width: 46, type: 'text' },
+          { key: 'amountPaisa', label: 'Amount', width: 52, type: 'money', align: 'right' },
+        ],
+        rows: [...dayWiseGroups.values()]
+          .sort((a, b) => a.key.localeCompare(b.key))
+          .flatMap((group) => group.rows),
+        totals: { groupLabel: 'Total Collected', amountPaisa: report.summary.totalCollectionPaisa },
+      });
+    }
+
+    const classRows = reports.flatMap((monthly) =>
+      monthly.classSummary.map((row) => ({
+        ...row,
+        month: monthly.month,
+        monthLabel: monthly.monthLabel,
+      })),
+    );
+    if (classRows.length) {
+      tables.push({
+        title: 'Class-Wise Summary by Month',
+        columns: [
+          { key: 'monthLabel', label: 'Month', width: 64, type: 'text' },
+          { key: 'className', label: 'Class', width: 72, type: 'text' },
+          { key: 'totalStudents', label: 'Students', width: 44, type: 'number', align: 'right' },
+          { key: 'studentsPaid', label: 'Paid', width: 34, type: 'number', align: 'right' },
+          { key: 'studentsPartial', label: 'Partial', width: 38, type: 'number', align: 'right' },
+          { key: 'studentsNoPayment', label: 'No Pay', width: 38, type: 'number', align: 'right' },
+          { key: 'transactions', label: 'Txns', width: 34, type: 'number', align: 'right' },
+          { key: 'collectionPaisa', label: 'Collection', width: 64, type: 'money', align: 'right' },
+          { key: 'expectedPaisa', label: 'Expected', width: 62, type: 'money', align: 'right' },
+        ],
+        rows: classRows,
+        totals: {
+          monthLabel: 'Grand Total',
+          transactions: report.summary.totalTransactions,
+          collectionPaisa: report.summary.totalCollectionPaisa,
+          expectedPaisa: report.summary.totalExpectedPaisa,
+        },
+      });
+    }
   } else if (report.kind === 'monthly') {
     subtitle = `${report.monthLabel} · ${report.filters.className}`;
     filename = `monthly-collection-${report.month}`;

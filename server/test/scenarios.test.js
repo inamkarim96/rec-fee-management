@@ -849,6 +849,97 @@ test('22 · Monthly report reconciles totals and student counts', async () => {
   assert.ok(csv.buffer.toString('utf8').includes('Monthly Contribution Collection Report'));
 });
 
+test('22b - Monthly report exports multiple months collectively in PDF and Excel', async () => {
+  const fromMonth = state.previousPeriod;
+  const toMonth = state.period;
+  const first = await state.admin.get(`/reports/monthly?month=${fromMonth}`);
+  const second = await state.admin.get(`/reports/monthly?month=${toMonth}`);
+  assert.equal(first.status, 200, first.text);
+  assert.equal(second.status, 200, second.text);
+
+  const combined = await state.admin.get(
+    `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}`,
+  );
+  assert.equal(combined.status, 200, combined.text);
+  assert.equal(combined.json.kind, 'monthly-range');
+  assert.deepEqual(combined.json.months, [fromMonth, toMonth]);
+  assert.equal(combined.json.summary.totalMonths, 2);
+  assert.equal(
+    combined.json.summary.totalCollectionPaisa,
+    first.json.summary.totalCollectionPaisa + second.json.summary.totalCollectionPaisa,
+  );
+  assert.equal(
+    combined.json.summary.totalExpectedPaisa,
+    first.json.summary.totalExpectedPaisa + second.json.summary.totalExpectedPaisa,
+  );
+  assert.equal(
+    combined.json.summary.totalTransactions,
+    first.json.summary.totalTransactions + second.json.summary.totalTransactions,
+  );
+
+  const pdf = await fetchRaw(
+    `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}&format=pdf`,
+  );
+  assert.equal(pdf.status, 200, pdf.buffer.toString('utf8', 0, 300));
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
+  assert.match(
+    pdf.headers.get('content-disposition') || '',
+    new RegExp(`monthly-collection-${fromMonth}-to-${toMonth}\\.pdf`),
+  );
+
+  const paidPdf = await fetchRaw(
+    `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}&format=pdf&studentScope=paid`,
+  );
+  assert.equal(paidPdf.status, 200);
+  assert.equal(paidPdf.buffer.subarray(0, 4).toString(), '%PDF');
+
+  const excel = await fetchRaw(
+    `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}&format=excel`,
+  );
+  assert.equal(excel.status, 200, excel.buffer.toString('utf8', 0, 300));
+  assert.match(excel.headers.get('content-type'), /spreadsheetml/);
+  assert.equal(excel.buffer.subarray(0, 2).toString(), 'PK');
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(excel.buffer);
+  const sheetNames = workbook.worksheets.map((sheet) => sheet.name);
+  assert.ok(sheetNames.includes('Monthly Summary'));
+  assert.ok(sheetNames.includes('Student Payment Details'));
+  const summarySheet = workbook.getWorksheet('Monthly Summary');
+  assert.equal(summarySheet.getCell('A5').value, first.json.monthLabel);
+  assert.equal(summarySheet.getCell('A6').value, second.json.monthLabel);
+  assert.equal(summarySheet.getCell('A7').value, 'Total');
+
+  const paidExcel = await fetchRaw(
+    `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}&format=excel&studentScope=paid`,
+  );
+  assert.equal(paidExcel.status, 200);
+  assert.equal(paidExcel.buffer.subarray(0, 2).toString(), 'PK');
+
+  assertError(
+    await state.admin.get(`/reports/monthly?fromMonth=${toMonth}&toMonth=${fromMonth}`),
+    422,
+    'INVALID_RANGE',
+  );
+  assertError(
+    await state.admin.get(`/reports/monthly?fromMonth=${fromMonth}`),
+    422,
+    'INVALID_MONTH_RANGE',
+  );
+  assertError(
+    await state.admin.get('/reports/monthly?fromMonth=2020-01&toMonth=2031-01'),
+    422,
+    'RANGE_TOO_LARGE',
+  );
+  assertError(
+    await state.viewer.get(
+      `/reports/monthly?fromMonth=${fromMonth}&toMonth=${toMonth}&format=pdf`,
+    ),
+    403,
+    'FORBIDDEN',
+  );
+});
+
 /* -------------------------------------------------------------------------- */
 /* 23 — Class-wise report                                                     */
 /* -------------------------------------------------------------------------- */

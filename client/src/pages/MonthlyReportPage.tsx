@@ -62,9 +62,10 @@ export default function MonthlyReportPage() {
           <ExportButtons
             path="/reports/monthly"
             params={params}
-            filename={`monthly-report-${month}`}
+            filename="monthly-report"
             disabled={!data}
             askMonthlyStudentScope
+            monthlyMonth={month}
           />
         }
       />

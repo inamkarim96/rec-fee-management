@@ -12,18 +12,22 @@ import {
   monthEnd,
   monthStart,
   nowIso,
+  periodsBetween,
   todayPKT,
 } from '../util.js';
 import {
   buildClassWiseReport,
   buildDailyReport,
   buildMonthlyReport,
+  buildMonthlyReports,
   buildStudentStatement,
+  combineMonthlyReports,
 } from '../services/reports.js';
 import { getPaymentMethods } from '../services/paymentMethods.js';
 import { buildReportDocument } from '../export/document.js';
 import { renderReportPdf } from '../export/pdf.js';
 import { renderReportExcel } from '../export/excel.js';
+import { sortSchoolClasses } from '../classOrder.js';
 
 const router = express.Router();
 
@@ -163,6 +167,67 @@ async function respond(req, res, report, format) {
 }
 
 router.get(
+  '/students',
+  requirePermission('students.view'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const format = formatOf(req);
+    const params = [];
+    const bind = (value) => { params.push(value); return `$${params.length}`; };
+    const idFilter = (value) => {
+      if (!value) return null;
+      const id = Number(value);
+      if (!Number.isSafeInteger(id) || id < 1) {
+        throw new HttpError(422, 'INVALID_FILTER', 'Select a valid class or session.');
+      }
+      return id;
+    };
+    const sessionId = idFilter(req.query.sessionId);
+    const classId = idFilter(req.query.classId);
+    const search = String(req.query.search || '').trim();
+    const status = String(req.query.status || 'all');
+    if (!['all', 'active', 'inactive', 'transferred', 'graduated', 'withdrawn'].includes(status)) {
+      throw new HttpError(422, 'INVALID_STATUS', 'Select a valid student status.');
+    }
+    const enrollment = sessionId
+      ? `JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = ${bind(sessionId)}`
+      : '';
+    const classColumn = sessionId ? 'e.class_id' : 's.class_id';
+    const where = [];
+    if (classId) where.push(`${classColumn} = ${bind(classId)}`);
+    if (status !== 'all') where.push(`s.status = ${bind(status)}`);
+    if (req.query.transportOnly === '1') where.push('s.transport_enabled = 1');
+    if (search) {
+      const q = bind(`%${search}%`);
+      where.push(`(s.name ILIKE ${q} OR s.registration_no ILIKE ${q} OR s.father_name ILIKE ${q} OR s.contact ILIKE ${q})`);
+    }
+    const rows = await db.all(
+      `SELECT s.registration_no, s.name, s.father_name, s.admission_date, s.status,
+              c.id AS class_id, c.name AS class_name, c.sort_order
+       FROM students s ${enrollment} LEFT JOIN classes c ON c.id = ${classColumn}
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY LOWER(s.name), s.id`, params,
+    );
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.class_id ?? 'none';
+      if (!groups.has(key)) groups.set(key, {
+        name: row.class_name || 'No class', sort_order: row.sort_order, rows: [],
+      });
+      groups.get(key).rows.push({
+        registrationNo: row.registration_no, studentName: row.name,
+        fatherName: row.father_name, admissionDate: row.admission_date, status: row.status,
+      });
+    }
+    const classes = sortSchoolClasses([...groups.values()]);
+    await respond(req, res, {
+      kind: 'student-directory', title: 'Student Directory', classes,
+      totalStudents: rows.length, filters: { classId, sessionId, status, search, transportOnly: req.query.transportOnly === '1' },
+    }, format);
+  }),
+);
+
+router.get(
   '/daily',
   requirePermission('reports.view'),
   asyncHandler(async (req, res) => {
@@ -194,18 +259,60 @@ router.get(
   requirePermission('reports.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
+    const format = formatOf(req);
+    const classId = req.query.classId ? Number(req.query.classId) : undefined;
+    const search = req.query.search ? String(req.query.search) : undefined;
+    const sessionId = req.query.sessionId ? Number(req.query.sessionId) : undefined;
+    const studentScope = String(req.query.studentScope || '').toLowerCase();
+    const fromMonth = req.query.fromMonth ? String(req.query.fromMonth) : '';
+    const toMonth = req.query.toMonth ? String(req.query.toMonth) : '';
+
+    if (fromMonth || toMonth) {
+      if (!fromMonth || !toMonth) {
+        throw new HttpError(
+          422,
+          'INVALID_MONTH_RANGE',
+          'Select both a start month and an end month.',
+        );
+      }
+      if (!isValidPeriod(fromMonth) || !isValidPeriod(toMonth)) {
+        throw new HttpError(422, 'INVALID_MONTH', 'Enter valid months (YYYY-MM).');
+      }
+      if (fromMonth > toMonth) {
+        throw new HttpError(
+          422,
+          'INVALID_RANGE',
+          'The start month cannot be after the end month.',
+        );
+      }
+      const months = periodsBetween(fromMonth, toMonth);
+      if (months.length > 120) {
+        throw new HttpError(
+          422,
+          'RANGE_TOO_LARGE',
+          'Select 120 months or fewer for a combined report.',
+        );
+      }
+      let reports = await buildMonthlyReports(db, { months, classId, search, sessionId });
+      if (format !== 'json' && studentScope === 'paid') {
+        reports = reports.map(paidStudentsOnly);
+      }
+      const report = combineMonthlyReports(reports, { fromMonth, toMonth });
+      await respond(req, res, report, format);
+      return;
+    }
+
     const month = req.query.month ? String(req.query.month) : currentPeriodPKT();
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month (YYYY-MM).');
     }
     let report = await buildMonthlyReport(db, {
       month,
-      classId: req.query.classId ? Number(req.query.classId) : undefined,
-      search: req.query.search || undefined,
-      sessionId: req.query.sessionId ? Number(req.query.sessionId) : undefined,
+      classId,
+      search,
+      sessionId,
     });
-    const format = formatOf(req);
-    if (format !== 'json' && String(req.query.studentScope || '') === 'paid') {
+    if (format !== 'json' && studentScope === 'paid') {
       report = paidStudentsOnly(report);
     }
     await respond(req, res, report, format);

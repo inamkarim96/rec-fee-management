@@ -41,6 +41,7 @@ import {
   TableSkeleton,
 } from '../components/ui';
 import StudentFormModal from '../components/StudentFormModal';
+import ExportButtons from '../components/ExportButtons';
 
 function studentInitials(name: string) {
   return name
@@ -408,16 +409,22 @@ export default function StudentsPage({
             : "Search, manage and review every student's contribution position."
         }
         actions={
-          has('students.manage') ? (
             <div className="flex flex-wrap items-center gap-2">
+              <ExportButtons
+                path="/reports/students"
+                params={{ search: debounced, classId, sessionId, status, transportOnly: transportOnly ? 1 : undefined }}
+                filename={transportOnly ? 'transport-students' : 'student-directory'}
+                compact
+              />
+              {has('students.manage') ? <>
               <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
                 Import
               </Button>
               <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
                 Add student
               </Button>
+              </> : null}
             </div>
-          ) : null
         }
       />
 

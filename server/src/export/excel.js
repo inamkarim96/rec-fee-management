@@ -11,6 +11,7 @@ function rawValue(row, column) {
   const value = resolveValue(row, column);
   if (column.type === 'money') return Number(value || 0) / 100;
   if (column.type === 'status') return statusLabel(value);
+  if (column.type === 'percent') return `${Number(value || 0).toFixed(1)}%`;
   return value ?? '';
 }
 
@@ -134,7 +135,9 @@ export async function renderReportExcel(model) {
                 ? Number(value)
                 : column.type === 'status'
                   ? statusLabel(value)
-                  : value;
+                  : column.type === 'percent'
+                    ? `${Number(value || 0).toFixed(1)}%`
+                    : value;
         cell.font = { bold: true, size: 9, color: { argb: 'FF0F172A' } };
         cell.fill = TOTAL_FILL;
         if (column.type === 'money') {

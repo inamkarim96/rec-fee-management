@@ -135,7 +135,7 @@ This keeps a fresh install free of demo transaction data. The automated test sui
 | **Receipts** | Every receipt including voided ones; searchable list, receipt detail, print layout, PDF download |
 | **Fee structure** | Overview, tuition/transport/other structures, monthly vs class-day methods, student overrides, discounts and exemptions, scheduled class days |
 | **Daily report** | Posted payments for a date, class and method breakdowns, session filter, PDF/Excel/CSV/print |
-| **Monthly report** | Month expected/collected/outstanding, cumulative outstanding, class summary, per-student detail, session filter, exports |
+| **Monthly report** | Month expected/collected/outstanding, cumulative outstanding, class summary, per-student detail, session filter, single-month or combined multi-month PDF/Excel exports |
 | **Class-wise report** | Date-range comparison by class with de-duplicated grand totals and student detail, session filter, exports |
 | **Users & roles** | Create/edit users, reset passwords, deactivate, edit role permissions (sessions, promotions, fee generation and correction/reversal rights) |
 | **Audit logs** | Append-only trail with filters, facets, before/after JSON detail |
@@ -297,7 +297,7 @@ Base URL: `/api`
 | Promotions | `GET /promotions/preview`, `POST /promotions/apply`, `GET /promotions/batches`, `GET /promotions/history`, `POST /promotions/batches/:id/revert` |
 | Payments | `POST /payments`, `GET /payments`, `GET /payments/:id`, `POST /payments/:id/reverse`, `POST /payments/:id/correct` |
 | Receipts | `GET /receipts`, `GET /receipts/:id`, `GET /receipts/:id/pdf` |
-| Reports | `GET /reports/daily`, `GET /reports/monthly`, `GET /reports/class-wise`, `GET /reports/student/:id` (all accept `sessionId` where relevant; `?format=pdf\|excel\|csv`) |
+| Reports | `GET /reports/daily`, `GET /reports/monthly` (single `month`, or `fromMonth` + `toMonth` for a combined multi-month export), `GET /reports/class-wise`, `GET /reports/student/:id` (all accept `sessionId` where relevant; `?format=pdf\|excel\|csv`) |
 | Fees | `GET/POST/PUT/DELETE /fees/structures` (scope, category, discount, exemption), `GET/POST/DELETE /fees/class-days`, `GET /fees/fee-summary`, `GET /fees/generation-runs`, `POST /fees/generate` |
 | Users & roles | `GET/POST/PUT/DELETE /users`, `POST /users/:id/reset-password`, `GET /roles`, `PUT /roles/:id/permissions` |
 | Audit | `GET /audit`, `GET /audit/facets`, `GET /audit/:id` |

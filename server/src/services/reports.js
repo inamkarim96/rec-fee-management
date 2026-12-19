@@ -225,8 +225,7 @@ export async function buildDailyReport(db, { date, classId, studentId, method, s
   };
 }
 
-export async function buildMonthlyReport(db, { month, classId, search, sessionId }) {
-  await ensureAllObligations(db);
+async function buildMonthlyReportCore(db, { month, classId, search, sessionId }) {
   const period = month;
   const start = monthStart(period);
   const end = monthEnd(period);
@@ -520,6 +519,71 @@ export async function buildMonthlyReport(db, { month, classId, search, sessionId
       expectedPaisa: totalExpected,
       outstandingPaisa: totalOutstanding,
     },
+    grandTotalPaisa: totalCollection,
+  };
+}
+
+export async function buildMonthlyReport(db, options) {
+  await ensureAllObligations(db);
+  return buildMonthlyReportCore(db, options);
+}
+
+export async function buildMonthlyReports(db, { months, classId, search, sessionId }) {
+  await ensureAllObligations(db);
+  const reports = [];
+  for (const month of months) {
+    reports.push(await buildMonthlyReportCore(db, { month, classId, search, sessionId }));
+  }
+  return reports;
+}
+
+export function combineMonthlyReports(reports, { fromMonth, toMonth } = {}) {
+  if (!reports.length) {
+    throw new Error('At least one monthly report is required.');
+  }
+  const ordered = [...reports].sort((a, b) => a.month.localeCompare(b.month));
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  const totalExpected = ordered.reduce((sum, r) => sum + r.summary.totalExpectedPaisa, 0);
+  const totalCollection = ordered.reduce((sum, r) => sum + r.summary.totalCollectionPaisa, 0);
+  const totalTransactions = ordered.reduce((sum, r) => sum + r.summary.totalTransactions, 0);
+  const monthOutstanding = ordered.reduce(
+    (sum, r) => sum + r.rows.reduce((rowSum, row) => rowSum + row.monthOutstandingPaisa, 0),
+    0,
+  );
+  const summary = {
+    totalMonths: ordered.length,
+    totalTransactions,
+    totalCollectionPaisa: totalCollection,
+    totalExpectedPaisa: totalExpected,
+    monthOutstandingPaisa: monthOutstanding,
+    totalOutstandingPaisa: last.summary.totalOutstandingPaisa,
+    totalCollection: formatPaisa(totalCollection, { symbol: true }),
+    totalExpected: formatPaisa(totalExpected, { symbol: true }),
+    totalOutstanding: formatPaisa(last.summary.totalOutstandingPaisa, { symbol: true }),
+    collectionRate: totalExpected > 0 ? round2((totalCollection / totalExpected) * 100) : 0,
+  };
+  const studentScope = ordered.find((r) => r.filters.studentScope)?.filters.studentScope ?? null;
+  return {
+    kind: 'monthly-range',
+    title: 'Monthly Contribution Collection Report',
+    fromMonth: first.month,
+    toMonth: last.month,
+    months: ordered.map((r) => r.month),
+    from: first.from,
+    to: last.to,
+    filters: {
+      fromMonth: first.month,
+      toMonth: last.month,
+      months: ordered.map((r) => r.month),
+      classId: first.filters.classId,
+      className: first.filters.className,
+      search: first.filters.search,
+      sessionId: first.filters.sessionId,
+      studentScope,
+    },
+    summary,
+    reports: ordered,
     grandTotalPaisa: totalCollection,
   };
 }
