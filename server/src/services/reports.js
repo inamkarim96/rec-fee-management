@@ -1125,7 +1125,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     activeByClassRows,
     monthStudentRows,
     vans,
-    vanStudentRows,
+    transportStudentRows,
     vanObsRows,
     vanPayRows,
     labelMap,
@@ -1285,7 +1285,17 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
       [start, end, period],
     ),
     db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id'),
-    db.all(`SELECT id, van_id FROM students WHERE status = 'active' AND transport_enabled = 1`),
+    db.all(
+      `SELECT s.id, s.name, s.father_name, s.registration_no, s.class_id,
+              c.name AS class_name, s.van_id, s.transport_fee_paisa,
+              tv.code AS van_code, tv.name AS van_name
+       FROM students s
+       LEFT JOIN classes c ON c.id = s.class_id
+       LEFT JOIN transport_vans tv ON tv.id = s.van_id
+       WHERE s.status = 'active' AND s.transport_enabled = 1
+       ORDER BY CASE WHEN c.sort_order IS NULL THEN 1 ELSE 0 END, c.sort_order,
+                LOWER(s.name), s.id`,
+    ),
     db.all(
       `SELECT o.id, o.student_id, o.period, o.amount_due_paisa, o.tuition_paisa,
               o.transport_paisa, o.other_paisa, o.discount_paisa,
@@ -1414,7 +1424,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     monthCollectedPaisa: 0,
     monthOutstandingPaisa: 0,
   };
-  for (const row of vanStudentRows) {
+  for (const row of transportStudentRows) {
     const target =
       row.van_id && vanStats.has(row.van_id) ? vanStats.get(row.van_id) : unassignedTransportStats;
     target.studentCount += 1;
@@ -1440,6 +1450,41 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   ) {
     vanCards.push(unassignedTransportStats);
   }
+
+  const monthObsByStudent = new Map();
+  for (const row of vanObsRows) {
+    const rows = monthObsByStudent.get(row.student_id);
+    if (rows) rows.push(row);
+    else monthObsByStudent.set(row.student_id, [row]);
+  }
+  const transportStudents = transportStudentRows.map((row) => {
+    const obligations = monthObsByStudent.get(row.id) ?? [];
+    const paidPaisa = vanPayMap.get(row.id) ?? 0;
+    const allocation = allocatePaymentPool(obligations, paidPaisa);
+    const monthExpectedPaisa = obligations.reduce(
+      (total, item) => total + Math.max(0, Number(item.transport_paisa) || 0),
+      0,
+    );
+    const monthCollectedPaisa = Math.max(
+      0,
+      Math.min(monthExpectedPaisa, Number(allocation.transportPaidPaisa) || 0),
+    );
+    return {
+      studentId: row.id,
+      name: row.name,
+      fatherName: row.father_name ?? null,
+      registrationNo: row.registration_no,
+      classId: row.class_id ?? null,
+      className: row.class_name ?? null,
+      vanId: row.van_id ?? null,
+      vanCode: row.van_code ?? null,
+      vanName: row.van_name ?? null,
+      customTransportFeePaisa: row.transport_fee_paisa ?? null,
+      monthExpectedPaisa,
+      monthCollectedPaisa,
+      monthOutstandingPaisa: Math.max(0, monthExpectedPaisa - monthCollectedPaisa),
+    };
+  });
 
   const recent = (
     await db.all(
@@ -1510,6 +1555,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     monthDaily,
     classCards,
     vanCards,
+    transportStudents,
     recentPayments: recent,
   };
 }

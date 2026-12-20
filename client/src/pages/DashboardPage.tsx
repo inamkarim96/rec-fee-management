@@ -6,7 +6,6 @@ import {
   Bus,
   CalendarDays,
   ChevronRight,
-  GraduationCap,
   ReceiptText,
   TrendingUp,
   UserRound,
@@ -22,7 +21,7 @@ import {
   monthLabel,
   percent,
 } from '../lib/format';
-import type { DashboardData } from '../lib/types';
+import type { DashboardData, DashboardTransportStudent } from '../lib/types';
 import {
   Badge,
   Button,
@@ -57,6 +56,8 @@ export default function DashboardPage() {
   if (!data) return null;
 
   const k = data.kpis;
+  const transportStudents = data.transportStudents ?? [];
+  const unassignedTransportStudents = transportStudents.filter((student) => !student.vanId).length;
   const monthRate = k.totalExpectedPaisa
     ? (k.totalCollectionPaisa / k.totalExpectedPaisa) * 100
     : 0;
@@ -140,42 +141,11 @@ export default function DashboardPage() {
           tone={k.outstandingPaisa > 0 ? 'rose' : 'emerald'}
         />
         <StatCard
-          label="Active students"
+          label="transport used "
           value={k.activeStudents.toLocaleString()}
           sub={`${k.totalClasses} classes · ${k.totalStudents} total students`}
           icon={Users}
           tone="sky"
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard
-          label="Newly registered"
-          value={k.newlyRegistered.toLocaleString()}
-          sub="Students admitted in this period"
-          icon={UserRound}
-          tone="violet"
-        />
-        <StatCard
-          label="Promoted"
-          value={k.promotedStudents.toLocaleString()}
-          sub="Moved to a new class"
-          icon={GraduationCap}
-          tone="emerald"
-        />
-        <StatCard
-          label="Graduated"
-          value={k.graduatedStudents.toLocaleString()}
-          sub="Completed final class"
-          icon={GraduationCap}
-          tone="sky"
-        />
-        <StatCard
-          label="Withdrawn"
-          value={k.withdrawnStudents.toLocaleString()}
-          sub={`${k.transferredStudents} transferred · history kept`}
-          icon={UserRound}
-          tone="amber"
         />
       </div>
 
@@ -308,6 +278,38 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {transportStudents.length > 0 ? (
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <Bus className="h-4 w-4 text-sky-600" />
+              Transport students
+            </span>
+          }
+          subtitle={`Active students using transport for ${monthLabel(data.month)}${unassignedTransportStudents > 0 ? ` · ${unassignedTransportStudents} without a van` : ''
+            }.`}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="sky">{transportStudents.length} using transport</Badge>
+              {has('students.view') ? (
+                <Link to="/transport" className="link inline-flex items-center gap-1 text-xs">
+                  All transport students <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : null}
+            </div>
+          }
+          noPadding
+        >
+          <div className="max-h-[420px] overflow-y-auto">
+            <DataTable
+              rows={transportStudents}
+              rowKey={(student) => student.studentId}
+              columns={transportStudentColumns(has('students.view'))}
+            />
+          </div>
+        </Panel>
+      ) : null}
+
       {(data.vanCards?.length ?? 0) > 0 ? (
         <div>
           <div className="mb-3 flex items-end justify-between">
@@ -421,6 +423,83 @@ export default function DashboardPage() {
       </Panel>
     </div>
   );
+}
+
+function transportStudentColumns(canOpenStudent: boolean): DataTableColumn<DashboardTransportStudent>[] {
+  return [
+    {
+      key: 'student',
+      header: 'Student',
+      primary: true,
+      cell: (student) => (
+        <div className="min-w-0">
+          {canOpenStudent ? (
+            <Link
+              to={`/students/${student.studentId}`}
+              className="block truncate font-medium text-slate-900 hover:text-indigo-700"
+            >
+              {student.name}
+            </Link>
+          ) : (
+            <p className="truncate font-medium text-slate-900">{student.name}</p>
+          )}
+          <p className="truncate text-[11px] text-slate-400">
+            {student.registrationNo}
+            {student.fatherName ? ` · ${student.fatherName}` : ''}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'class',
+      header: 'Class',
+      cell: (student) => student.className ?? <span className="text-slate-400">Unassigned</span>,
+    },
+    {
+      key: 'van',
+      header: 'Van',
+      cell: (student) =>
+        student.vanId && student.vanName ? (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sky-700">
+              {student.vanCode ?? 'VAN'}
+            </span>
+            <span>{student.vanName}</span>
+          </span>
+        ) : (
+          <Badge tone="amber">Unassigned</Badge>
+        ),
+    },
+    {
+      key: 'expected',
+      header: 'Month transport',
+      align: 'right',
+      cell: (student) =>
+        student.monthExpectedPaisa > 0 ? (
+          <Money value={student.monthExpectedPaisa} />
+        ) : (
+          <span className="text-xs text-slate-400">Not billed</span>
+        ),
+    },
+    {
+      key: 'collected',
+      header: 'Collected',
+      align: 'right',
+      cell: (student) => <Money value={student.monthCollectedPaisa} />,
+    },
+    {
+      key: 'due',
+      header: 'Due',
+      align: 'right',
+      highlight: true,
+      cell: (student) =>
+        student.monthOutstandingPaisa > 0 ? (
+          <Money value={student.monthOutstandingPaisa} tone="negative" />
+        ) : (
+          <span className="text-xs font-medium text-emerald-600">Clear</span>
+        ),
+    },
+  ];
 }
 
 function recentPaymentColumns(): DataTableColumn<RecentPaymentRow>[] {

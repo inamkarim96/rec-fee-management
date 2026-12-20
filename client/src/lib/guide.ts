@@ -78,7 +78,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'Open Dashboard from the sidebar Overview section. It is also the home page when you have dashboard access.',
           'Use the date, month and session controls at the top to change the period the figures cover.',
           "Read the headline cards to see today's collection, active students, and this month's expected, collected and outstanding amounts.",
-          'Scroll down for the collection trend, overall lifetime position, class overview, transport usage and the latest payments.',
+          'Use the Transport students panel to see each active transport student with class, van, and this month\'s transport amount billed, collected and due.',
+          'Scroll down for the collection trend, overall lifetime position, class overview, transport collection by van and the latest payments.',
         ],
         tips: [
           'Only posted payments are counted. Voided or reverted receipts are excluded from collection figures.',
@@ -147,7 +148,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           "Add a session with its name (for example 'Session 2027'), start date, end date and optional notes.",
           'Activate the session students are currently enrolled in. The current session is marked with a Current badge and drives collection and reports.',
           'Close a finished session when the academic year is complete. Closing archives it but keeps all students, payments and reports available.',
-          'Open a session to see its detail page, enrolments and a session report download.',
+          'Open a session to see its detail page, Lifecycle panel (newly admitted, promoted, repeated, graduated, withdrawn and still enrolled students), enrolments and a session report download.',
         ],
         tips: ['Only one session is current at a time.', 'Use Edit session to correct dates or notes.'],
         link: { to: '/sessions', label: 'Open Academic Sessions' },
@@ -241,7 +242,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'Open a student to see their full profile, contribution obligations, payment history and statement.',
         ],
         tips: [
-          'Use Download to export the current filtered list as PDF or Excel.',
+          'Use Download to export the current filtered list as PDF or Excel, including status, transport usage and van details.',
           'Use Import to add many students at once from Excel or CSV.',
         ],
         link: { to: '/students', label: 'Open Students' },
@@ -435,10 +436,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         steps: [
           'Open the Students page (or Transport Students for only transport users) and apply the search, session, class and status filters you want.',
           'Select Download, choose PDF or Excel, and confirm.',
-          'The file lists students grouped by class with registration number, name, father name, admission date and status.',
+          'The file lists students grouped by class with registration number, name, father name, admission date, status, Transport (Yes/No) and Van (code and name, or Unassigned).',
         ],
         tips: [
-          'Only students matching your current filters are exported.',
+          'The Students page export includes all filtered students; the Transport Students page export includes only transport-using students.',
+          "Only students matching your current filters are exported, and the file header shows the total and transport-student counts.",
           'The export requires the Export & print reports permission and the Students page permission.',
         ],
         link: { to: '/students', label: 'Open Students', permission: 'students.view' },

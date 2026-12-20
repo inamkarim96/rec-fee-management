@@ -337,7 +337,8 @@ export default function StudentsPage({
   const debounced = useDebounced(search, 300);
   const [classId, setClassId] = useState('');
   const [sessionId, setSessionId] = useState('');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState('active');
+  const [transportFilter, setTransportFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -347,18 +348,20 @@ export default function StudentsPage({
   const [archivingStudent, setArchivingStudent] = useState<Student | null>(null);
   const [archiving, setArchiving] = useState(false);
 
-  const activeFilters = [sessionId, classId, status !== 'all' ? status : ''].filter(Boolean).length;
+  const activeFilters = [sessionId, classId, status !== 'active' ? status : '',
+    !transportOnly && transportFilter !== 'all' ? transportFilter : ''].filter(Boolean).length;
 
   const resetFilters = () => {
     setSessionId('');
     setClassId('');
-    setStatus('all');
+    setStatus('active');
+    setTransportFilter('all');
     setPage(1);
   };
 
   useEffect(() => {
     setPage(1);
-  }, [debounced, classId, status, sessionId]);
+  }, [debounced, classId, status, sessionId, transportFilter]);
 
   const { data, loading, error, refetch } = useApi<Paged<Student>>(
     `/students${qs({
@@ -369,6 +372,7 @@ export default function StudentsPage({
       page,
       pageSize: 20,
       transportOnly: transportOnly ? 1 : undefined,
+      transport: transportOnly || transportFilter === 'all' ? undefined : transportFilter,
     })}`,
   );
 
@@ -409,22 +413,25 @@ export default function StudentsPage({
             : "Search, manage and review every student's contribution position."
         }
         actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <ExportButtons
-                path="/reports/students"
-                params={{ search: debounced, classId, sessionId, status, transportOnly: transportOnly ? 1 : undefined }}
-                filename={transportOnly ? 'transport-students' : 'student-directory'}
-                compact
-              />
-              {has('students.manage') ? <>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportButtons
+              path="/reports/students"
+              params={{
+                search: debounced, classId, sessionId, status, transportOnly: transportOnly ? 1 : undefined,
+                transport: transportOnly || transportFilter === 'all' ? undefined : transportFilter
+              }}
+              filename={transportOnly ? 'transport-students' : 'student-directory'}
+              compact
+            />
+            {has('students.manage') ? <>
               <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
                 Import
               </Button>
               <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
                 Add student
               </Button>
-              </> : null}
-            </div>
+            </> : null}
+          </div>
         }
       />
 
@@ -460,14 +467,18 @@ export default function StudentsPage({
             {classId ? (
               <FilterChip label={(bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'} onClear={() => setClassId('')} />
             ) : null}
-            {status !== 'all' ? <FilterChip label={statusLabel(status)} onClear={() => setStatus('all')} /> : null}
+            {status !== 'active' ? <FilterChip label={statusLabel(status)} onClear={() => setStatus('active')} /> : null}
+            {!transportOnly && transportFilter !== 'all' ? (
+              <FilterChip label={transportFilter === 'used' ? 'Using transport' : 'No transport'}
+                onClear={() => setTransportFilter('all')} />
+            ) : null}
             <button type="button" onClick={resetFilters} className="ml-1 text-xs font-medium text-indigo-600">
               Clear all
             </button>
           </div>
         ) : null}
 
-        <div className="hidden gap-2.5 md:grid md:grid-cols-[1fr_170px_160px_160px]">
+        <div className="hidden gap-2.5 md:grid md:grid-cols-[minmax(150px,1fr)_minmax(100px,150px)_minmax(90px,130px)_minmax(90px,130px)] xl:grid-cols-[1fr_170px_160px_160px_160px]">
           <SearchInput
             value={search}
             onChange={setSearch}
@@ -503,17 +514,38 @@ export default function StudentsPage({
           </Field>
           <Field className="!mb-0">
             <Select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status">
-              <option value="all">All statuses</option>
               <option value="active">Active</option>
+              <option value="all">All statuses</option>
               <option value="inactive">Inactive</option>
               <option value="transferred">Transferred</option>
               <option value="graduated">Graduated</option>
               <option value="withdrawn">Withdrawn</option>
             </Select>
           </Field>
+          {!transportOnly && (
+            <Field className="!mb-0">
+              <Select value={transportFilter} onChange={(event) => setTransportFilter(event.target.value)}
+                aria-label="Filter by transport">
+                <option value="all">All</option>
+                <option value="used">Using transport</option>
+                <option value="none">No transport</option>
+              </Select>
+            </Field>
+          )}
         </div>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
+        <p className="text-xs text-slate-500">
+          {status === 'active' ? 'Showing active students' : 'Showing students matching the selected status'}.
+          {transportOnly ? ' Only students using transport appear here.' : ' Transport is optional and managed separately.'}
+        </p>
+        {data ? (
+          <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-700">
+            {data.total.toLocaleString()} {data.total === 1 ? 'student' : 'students'} found
+          </span>
+        ) : null}
+      </div>
       <div className="card overflow-hidden">
         {loading && !data ? (
           <TableSkeleton rows={8} cols={7} />
@@ -526,14 +558,14 @@ export default function StudentsPage({
             icon={transportOnly ? Bus : Users}
             title={transportOnly ? 'No transport students found' : 'No students found'}
             description={
-              search || classId || status !== 'all'
+              search || classId || status !== 'active'
                 ? 'Try adjusting your filters or search term.'
                 : transportOnly
                   ? 'Mark a student as using transport in their profile to list them here.'
-                  : 'Add your first student to start collecting contributions.'
+                  : 'No active students are listed. Change the status filter to review other students.'
             }
             action={
-              has('students.manage') && !search && !classId && !sessionId && status === 'all' ? (
+              has('students.manage') && !search && !classId && !sessionId && status === 'active' ? (
                 <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
                   Add student
                 </Button>
@@ -634,14 +666,24 @@ export default function StudentsPage({
           </Field>
           <Field label="Status" htmlFor="filter-status">
             <Select id="filter-status" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="all">All statuses</option>
               <option value="active">Active</option>
+              <option value="all">All statuses</option>
               <option value="inactive">Inactive</option>
               <option value="transferred">Transferred</option>
               <option value="graduated">Graduated</option>
               <option value="withdrawn">Withdrawn</option>
             </Select>
           </Field>
+          {!transportOnly && (
+            <Field label="Transport" htmlFor="filter-transport">
+              <Select id="filter-transport" value={transportFilter}
+                onChange={(event) => setTransportFilter(event.target.value)}>
+                <option value="all">All students</option>
+                <option value="used">Using transport</option>
+                <option value="none">No transport</option>
+              </Select>
+            </Field>
+          )}
         </div>
       </Modal>
 

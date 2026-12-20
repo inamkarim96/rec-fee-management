@@ -386,12 +386,16 @@ export async function sessionSummary(db, sessionId) {
   const session = await requireSession(db, sessionId);
   const counts = await db.get(
     `SELECT COUNT(*) AS total,
-            SUM(CASE WHEN status = 'enrolled' THEN 1 ELSE 0 END) AS enrolled,
-            SUM(CASE WHEN outcome = 'promoted' THEN 1 ELSE 0 END) AS promoted,
-            SUM(CASE WHEN outcome = 'repeated' THEN 1 ELSE 0 END) AS repeated,
-            SUM(CASE WHEN outcome = 'graduated' THEN 1 ELSE 0 END) AS graduated,
-            SUM(CASE WHEN outcome = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn
-     FROM student_enrollments WHERE session_id = $1`,
+            SUM(CASE WHEN e.status = 'enrolled' THEN 1 ELSE 0 END) AS enrolled,
+            SUM(CASE WHEN e.outcome = 'promoted' THEN 1 ELSE 0 END) AS promoted,
+            SUM(CASE WHEN e.outcome = 'repeated' THEN 1 ELSE 0 END) AS repeated,
+            SUM(CASE WHEN e.outcome = 'graduated' THEN 1 ELSE 0 END) AS graduated,
+            SUM(CASE WHEN e.outcome = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn,
+            SUM(CASE WHEN s.admission_date BETWEEN sess.start_date AND sess.end_date THEN 1 ELSE 0 END) AS admitted
+     FROM student_enrollments e
+     JOIN students s ON s.id = e.student_id
+     JOIN academic_sessions sess ON sess.id = e.session_id
+     WHERE e.session_id = $1`,
     [Number(sessionId)],
   );
   const money = await db.get(
@@ -433,6 +437,7 @@ export async function sessionSummary(db, sessionId) {
     counts: {
       total: counts.total ?? 0,
       enrolled: counts.enrolled ?? 0,
+      admitted: counts.admitted ?? 0,
       promoted: counts.promoted ?? 0,
       repeated: counts.repeated ?? 0,
       graduated: counts.graduated ?? 0,

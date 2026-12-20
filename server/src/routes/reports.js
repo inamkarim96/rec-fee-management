@@ -197,14 +197,18 @@ router.get(
     if (classId) where.push(`${classColumn} = ${bind(classId)}`);
     if (status !== 'all') where.push(`s.status = ${bind(status)}`);
     if (req.query.transportOnly === '1') where.push('s.transport_enabled = 1');
+    else if (req.query.transport === 'used') where.push('s.transport_enabled = 1');
+    else if (req.query.transport === 'none') where.push('COALESCE(s.transport_enabled, 0) = 0');
     if (search) {
       const q = bind(`%${search}%`);
       where.push(`(s.name ILIKE ${q} OR s.registration_no ILIKE ${q} OR s.father_name ILIKE ${q} OR s.contact ILIKE ${q})`);
     }
     const rows = await db.all(
       `SELECT s.registration_no, s.name, s.father_name, s.admission_date, s.status,
+              s.transport_enabled, s.van_id, tv.code AS van_code, tv.name AS van_name,
               c.id AS class_id, c.name AS class_name, c.sort_order
        FROM students s ${enrollment} LEFT JOIN classes c ON c.id = ${classColumn}
+       LEFT JOIN transport_vans tv ON tv.id = s.van_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY LOWER(s.name), s.id`, params,
     );
@@ -217,12 +221,18 @@ router.get(
       groups.get(key).rows.push({
         registrationNo: row.registration_no, studentName: row.name,
         fatherName: row.father_name, admissionDate: row.admission_date, status: row.status,
+        transportEnabled: Boolean(row.transport_enabled),
+        vanId: row.van_id ?? null,
+        vanCode: row.van_code ?? null,
+        vanName: row.van_name ?? null,
       });
     }
     const classes = sortSchoolClasses([...groups.values()]);
     await respond(req, res, {
       kind: 'student-directory', title: 'Student Directory', classes,
-      totalStudents: rows.length, filters: { classId, sessionId, status, search, transportOnly: req.query.transportOnly === '1' },
+      totalStudents: rows.length,
+      transportStudents: rows.filter((row) => row.transport_enabled).length,
+      filters: { classId, sessionId, status, search, transportOnly: req.query.transportOnly === '1' },
     }, format);
   }),
 );

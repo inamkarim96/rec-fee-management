@@ -335,6 +335,8 @@ router.get(
     if (transportOnly) {
       where.push('s.transport_enabled = 1');
     }
+    if (!transportOnly && req.query.transport === 'used') where.push('s.transport_enabled = 1');
+    if (!transportOnly && req.query.transport === 'none') where.push('COALESCE(s.transport_enabled, 0) = 0');
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = (
       await db.get(`SELECT COUNT(*) AS c FROM students s ${enrollmentJoin} ${clause}`, params)

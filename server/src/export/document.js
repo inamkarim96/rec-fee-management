@@ -87,16 +87,41 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
   if (report.kind === 'student-directory') {
     subtitle = 'Students by class';
     filename = 'student-directory';
+    const transportTotal =
+      report.transportStudents ??
+      report.classes.reduce(
+        (total, klass) => total + klass.rows.filter((row) => row.transportEnabled).length,
+        0,
+      );
     summary.push(
       { label: 'Students', value: String(report.totalStudents) },
+      { label: 'Transport Students', value: String(transportTotal) },
       { label: 'Classes', value: String(report.classes.length) },
     );
     const columns = [
       col('reg'),
-      col('student', { width: 110 }),
-      col('father', { width: 100 }),
-      { key: 'admissionDate', label: 'Admission Date', width: 68, type: 'date' },
-      { key: 'status', label: 'Status', width: 55, type: 'status' },
+      col('student', { width: 108 }),
+      col('father', { width: 96 }),
+      { key: 'admissionDate', label: 'Admission Date', width: 64, type: 'date' },
+      { key: 'status', label: 'Status', width: 50, type: 'status' },
+      {
+        key: 'transportLabel',
+        label: 'Transport',
+        width: 46,
+        type: 'text',
+        value: (row) => (row.transportEnabled ? 'Yes' : 'No'),
+      },
+      {
+        key: 'vanLabel',
+        label: 'Van',
+        width: 78,
+        type: 'text',
+        value: (row) => {
+          if (!row.transportEnabled) return '—';
+          const parts = [row.vanCode, row.vanName].filter(Boolean);
+          return parts.length ? parts.join(' · ') : 'Unassigned';
+        },
+      },
     ];
     for (const klass of report.classes) {
       tables.push({ title: klass.name, columns, rows: klass.rows });

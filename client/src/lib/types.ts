@@ -74,6 +74,22 @@ export interface VanInfo {
   studentCount?: number;
 }
 
+export interface DashboardTransportStudent {
+  studentId: number;
+  name: string;
+  fatherName?: string | null;
+  registrationNo: string;
+  classId: number | null;
+  className: string | null;
+  vanId: number | null;
+  vanCode: string | null;
+  vanName: string | null;
+  customTransportFeePaisa?: number | null;
+  monthExpectedPaisa: number;
+  monthCollectedPaisa: number;
+  monthOutstandingPaisa: number;
+}
+
 export interface VanCard {
   vanId: number | null;
   code: string;
@@ -417,6 +433,7 @@ export interface DashboardData {
   monthDaily: { date: string; totalPaisa: number; transactions: number }[];
   classCards: DashboardClassCard[];
   vanCards?: VanCard[];
+  transportStudents?: DashboardTransportStudent[];
   recentPayments: {
     id: number;
     transactionNo: string;
@@ -808,6 +825,7 @@ export interface SessionReport {
   counts: {
     total: number;
     enrolled: number;
+    admitted: number;
     promoted: number;
     repeated: number;
     graduated: number;

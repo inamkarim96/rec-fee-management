@@ -183,9 +183,10 @@ export default function SessionDetailPage() {
         <div className="space-y-5">
           <Panel
             title="Lifecycle"
-            subtitle="Promotion outcomes recorded for the students enrolled in this session."
+            subtitle="Newly admitted students, promotion outcomes and current enrolments for this session."
           >
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <LifecycleStat label="Newly admitted" value={data.counts.admitted} tone="sky" />
               <LifecycleStat label="Promoted" value={data.counts.promoted} tone="emerald" />
               <LifecycleStat label="Repeated" value={data.counts.repeated} tone="amber" />
               <LifecycleStat label="Graduated" value={data.counts.graduated} tone="violet" />
@@ -305,9 +306,10 @@ function LifecycleStat({
 }: {
   label: string;
   value: number;
-  tone: 'emerald' | 'amber' | 'violet' | 'rose' | 'indigo';
+  tone: 'sky' | 'emerald' | 'amber' | 'violet' | 'rose' | 'indigo';
 }) {
   const tones: Record<string, string> = {
+    sky: 'border-sky-100 bg-sky-50/50 text-sky-700',
     emerald: 'border-emerald-100 bg-emerald-50/50 text-emerald-700',
     amber: 'border-amber-100 bg-amber-50/50 text-amber-700',
     violet: 'border-violet-100 bg-violet-50/50 text-violet-700',

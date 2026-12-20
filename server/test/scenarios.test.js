@@ -1152,6 +1152,9 @@ test('26 · Academic sessions can be created, activated, closed and reported', a
   assert.ok(Array.isArray(report.json.months));
   assert.ok(report.json.months.length >= 1);
   assert.ok(report.json.counts.enrolled >= 70);
+  assert.equal(typeof report.json.counts.admitted, 'number');
+  assert.ok(report.json.counts.admitted >= 0);
+  assert.ok(report.json.counts.admitted <= report.json.counts.total);
   assert.ok(report.json.money.expectedPaisa > 0);
 
   const csv = await fetchRaw(`/sessions/${state.sessionId}/report/export`);
@@ -1932,6 +1935,24 @@ test('38 · Multi-van transport billing, opt-in exclusion, Dashboard vanCards & 
   assert.ok(card1.monthCollectedPaisa >= 180000);
   assert.ok(card2.monthExpectedPaisa >= 220000);
 
+  // Dashboard transport-students list shows every active opted-in student with transport dues.
+  assert.ok(Array.isArray(overview.json.transportStudents), 'transportStudents must be a list');
+  const ts1 = overview.json.transportStudents.find((row) => row.studentId === s1.json.student.id);
+  const ts2 = overview.json.transportStudents.find((row) => row.studentId === s2.json.student.id);
+  assert.ok(ts1 && ts2, 'opted-in transport students must be listed');
+  assert.equal(ts1.vanId, van1.id);
+  assert.equal(ts1.vanName, 'Route North Van 1');
+  assert.equal(ts2.vanId, van2.id);
+  assert.ok(ts1.monthExpectedPaisa >= 180000);
+  assert.ok(ts1.monthCollectedPaisa >= 180000);
+  assert.equal(ts1.monthOutstandingPaisa, Math.max(0, ts1.monthExpectedPaisa - ts1.monthCollectedPaisa));
+  assert.ok(ts2.monthExpectedPaisa >= 220000);
+  assert.ok(ts2.monthOutstandingPaisa >= 220000);
+  assert.ok(
+    !overview.json.transportStudents.some((row) => row.studentId === s3.json.student.id),
+    'students who do not use transport must not be listed',
+  );
+
   // PDF & Excel exports must NOT contain van breakdown sections or van codes.
   const monthlyReport = await state.admin.get(`/reports/monthly?month=${state.period}`);
   assert.equal(monthlyReport.status, 200);
@@ -1950,6 +1971,83 @@ test('38 · Multi-van transport billing, opt-in exclusion, Dashboard vanCards & 
     .join('\n');
   assert.ok(!wbText.includes('Route North Van 1'), 'Excel export must exclude van breakdowns');
   assert.ok(!wbText.includes('Route South Van 2'), 'Excel export must exclude van breakdowns');
+
+  // Student-directory download includes Transport/Van columns for all filtered students.
+  const directory = await state.admin.get(`/reports/students?classId=${state.class1.id}`);
+  assert.equal(directory.status, 200, directory.text);
+  const directoryRows = directory.json.classes.flatMap((klass) => klass.rows);
+  assert.equal(directory.json.totalStudents, directoryRows.length);
+  assert.equal(
+    directory.json.transportStudents,
+    directoryRows.filter((row) => row.transportEnabled).length,
+  );
+  const dirS1 = directoryRows.find((row) => row.registrationNo === s1.json.student.registration_no);
+  const dirS2 = directoryRows.find((row) => row.registrationNo === s2.json.student.registration_no);
+  const dirS3 = directoryRows.find((row) => row.registrationNo === s3.json.student.registration_no);
+  assert.ok(dirS1 && dirS2 && dirS3, 'student directory must include created students');
+  assert.equal(dirS1.transportEnabled, true);
+  assert.equal(dirS1.vanId, van1.id);
+  assert.equal(dirS1.vanCode, van1.code);
+  assert.equal(dirS1.vanName, 'Route North Van 1');
+  assert.equal(dirS2.transportEnabled, true);
+  assert.equal(dirS2.vanName, 'Route South Van 2');
+  assert.equal(dirS3.transportEnabled, false);
+  assert.equal(dirS3.vanId, null);
+  assert.equal(dirS3.vanCode, null);
+  assert.equal(dirS3.vanName, null);
+
+  const transportOnly = await state.admin.get(
+    `/reports/students?classId=${state.class1.id}&transportOnly=1`,
+  );
+  assert.equal(transportOnly.status, 200, transportOnly.text);
+  const transportOnlyRows = transportOnly.json.classes.flatMap((klass) => klass.rows);
+  assert.ok(transportOnlyRows.length >= 2);
+  assert.ok(transportOnlyRows.every((row) => row.transportEnabled === true));
+  assert.equal(transportOnly.json.totalStudents, transportOnlyRows.length);
+  assert.equal(transportOnly.json.transportStudents, transportOnlyRows.length);
+  assert.ok(transportOnlyRows.some((row) => row.registrationNo === s1.json.student.registration_no));
+  assert.ok(!transportOnlyRows.some((row) => row.registrationNo === s3.json.student.registration_no));
+
+  const directoryExcel = await fetchRaw(`/reports/students?classId=${state.class1.id}&format=excel`);
+  assert.equal(directoryExcel.status, 200);
+  const dirWb = new ExcelJS.Workbook();
+  await dirWb.xlsx.load(directoryExcel.buffer);
+  let checkedDirS1 = false;
+  let checkedDirS3 = false;
+  for (const ws of dirWb.worksheets) {
+    if (ws.name === 'Summary') {
+      let summaryTransportValue = null;
+      ws.eachRow((row) => {
+        row.eachCell((cell, colNumber) => {
+          if (cell.text === 'Transport Students') {
+            summaryTransportValue = row.getCell(colNumber + 1).text;
+          }
+        });
+      });
+      assert.equal(summaryTransportValue, String(directory.json.transportStudents));
+      continue;
+    }
+    const header = ws.getRow(4).values;
+    const transportCol = header.indexOf('Transport');
+    const vanCol = header.indexOf('Van');
+    if (!transportCol || !vanCol) continue;
+    ws.eachRow((row, rowNumber) => {
+      if (rowNumber <= 4) return;
+      const reg = row.getCell(1).text;
+      if (reg === s1.json.student.registration_no) {
+        checkedDirS1 = true;
+        assert.equal(row.getCell(transportCol).text, 'Yes');
+        assert.equal(row.getCell(vanCol).text, `${van1.code} · Route North Van 1`);
+      }
+      if (reg === s3.json.student.registration_no) {
+        checkedDirS3 = true;
+        assert.equal(row.getCell(transportCol).text, 'No');
+        assert.equal(row.getCell(vanCol).text, '—');
+      }
+    });
+  }
+  assert.ok(checkedDirS1, 'Excel student directory must show transport/van details');
+  assert.ok(checkedDirS3, 'Excel student directory must include non-transport students');
 });
 
 /* -------------------------------------------------------------------------- */
