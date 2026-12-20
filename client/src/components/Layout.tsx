@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BookOpen,
   Building2,
   ChevronDown,
+  CircleHelp,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -20,9 +22,16 @@ import { api, errorDetails } from '../lib/api';
 import { cx, formatDate } from '../lib/format';
 import { findNavTitle, NAV_SECTIONS } from '../lib/nav';
 import { Avatar, Button, Field, Input, Modal } from './ui';
+import GuideDrawer from './GuideDrawer';
 import SearchPalette from './SearchPalette';
 
-function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarBody({
+  onNavigate,
+  onOpenGuide,
+}: {
+  onNavigate?: () => void;
+  onOpenGuide: () => void;
+}) {
   const { has, user, orgName, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -98,6 +107,24 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="shrink-0 border-t border-slate-100 p-3">
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            onOpenGuide();
+          }}
+          className="mb-2 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+            <BookOpen className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">Help &amp; Guide</span>
+            <span className="block truncate text-[11px] font-normal text-slate-400">
+              How to use this system
+            </span>
+          </span>
+        </button>
         <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
           <Avatar name={user?.fullName ?? 'User'} size="sm" />
           <div className="min-w-0 flex-1">
@@ -278,6 +305,14 @@ export default function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const openGuide = useCallback(() => {
+    setSearchOpen(false);
+    setMenuOpen(false);
+    setGuideOpen(true);
+  }, []);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -324,6 +359,7 @@ export default function Layout() {
   useEffect(() => {
     setMobileOpen(false);
     setMenuOpen(false);
+    setGuideOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -349,7 +385,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-slate-50">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[264px] border-r border-slate-200/80 bg-white lg:block">
-        <SidebarBody />
+        <SidebarBody onOpenGuide={openGuide} />
       </aside>
 
       {mobileOpen ? (
@@ -368,7 +404,7 @@ export default function Layout() {
             >
               <X className="h-4 w-4" />
             </button>
-            <SidebarBody onNavigate={() => setMobileOpen(false)} />
+            <SidebarBody onNavigate={() => setMobileOpen(false)} onOpenGuide={openGuide} />
           </aside>
         </div>
       ) : null}
@@ -411,6 +447,25 @@ export default function Layout() {
               aria-label="Search"
             >
               <Search className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={openGuide}
+              className="hidden h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-white hover:text-slate-900 sm:inline-flex"
+              title="Open user guide"
+            >
+              <CircleHelp className="h-4 w-4" />
+              <span>Guide</span>
+            </button>
+            <button
+              type="button"
+              onClick={openGuide}
+              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 sm:hidden"
+              aria-label="Open user guide"
+              title="Open user guide"
+            >
+              <CircleHelp className="h-5 w-5" />
             </button>
 
             <div className="relative" ref={menuRef}>
@@ -467,6 +522,7 @@ export default function Layout() {
       <BottomNav onMore={() => setMobileOpen(true)} />
 
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GuideDrawer open={guideOpen} onClose={closeGuide} />
       <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   );

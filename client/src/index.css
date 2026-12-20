@@ -252,6 +252,19 @@
   animation: slideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes guideIn {
+  from { opacity: 0.5; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.animate-guide-in {
+  animation: guideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-guide-in { animation: none; }
+}
+
 /* Thin, unobtrusive scrollbars */
 * {
   scrollbar-width: thin;
