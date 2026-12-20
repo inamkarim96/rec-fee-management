@@ -148,7 +148,7 @@ export function Panel({
             <h2 className="section-title">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
           </div>
-          {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
+          {action ? <div className="flex min-w-0 flex-wrap items-center gap-2">{action}</div> : null}
         </div>
       ) : null}
       <div className={cx(!noPadding && 'p-4 sm:p-6', bodyClassName)}>{children}</div>
@@ -407,13 +407,13 @@ export function Modal({
       }}
       role="presentation"
     >
-      <div className="flex min-h-full items-end justify-center sm:items-center">
+      <div className="flex min-h-full min-w-0 items-end justify-center sm:items-center">
         <div
           role="dialog"
           aria-modal="true"
           aria-label={typeof title === 'string' ? title : 'Dialog'}
           className={cx(
-            'animate-slide-up relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl',
+            'app-dialog animate-slide-up relative flex max-h-[92dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl',
             widths[size],
           )}
         >
@@ -432,7 +432,7 @@ export function Modal({
               <X className="h-5 w-5" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+          <div className="app-dialog-body min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
           {footer ? (
             <div className="modal-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
               {footer}

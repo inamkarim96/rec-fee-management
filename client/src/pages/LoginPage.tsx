@@ -50,6 +50,28 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
+  const [googleWidth, setGoogleWidth] = useState(0);
+
+  // Keep the Google Sign-In button inside narrow phone viewports (it clips at 340px).
+  useEffect(() => {
+    if (!googleClientId || user) return;
+    const node = googleButtonRef.current;
+    if (!node) return;
+    const measure = () => {
+      const available = Math.floor(node.clientWidth || 0);
+      if (available <= 0) return;
+      const next = Math.min(340, Math.max(200, available));
+      setGoogleWidth((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [googleClientId, user]);
 
   useEffect(() => {
     if (!lockedUntil) return;
@@ -85,6 +107,8 @@ export default function LoginPage() {
       if (cancelled || !googleButtonRef.current) return;
       const gsi = window.google?.accounts?.id;
       if (!gsi) return;
+      const containerWidth = Math.floor(googleButtonRef.current.clientWidth || 0);
+      const width = Math.min(340, Math.max(200, googleWidth || containerWidth || 340));
       googleButtonRef.current.innerHTML = '';
       gsi.initialize({
         client_id: googleClientId,
@@ -114,7 +138,7 @@ export default function LoginPage() {
       gsi.renderButton(googleButtonRef.current, {
         theme: 'outline',
         size: 'large',
-        width: 340,
+        width,
         text: 'signin_with',
       });
     };
@@ -147,7 +171,7 @@ export default function LoginPage() {
       cancelled = true;
       script.removeEventListener('load', renderGoogle);
     };
-  }, [googleClientId, loginWithGoogle, navigate, user]);
+  }, [googleClientId, googleWidth, loginWithGoogle, navigate, user]);
 
   if (user) return <Navigate to={firstAllowedPath(has)} replace />;
 
@@ -173,8 +197,8 @@ export default function LoginPage() {
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-slate-50">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(99,102,241,0.12),transparent_55%)]" />
 
-      <div className="relative flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
-        <div className="w-full max-w-sm">
+      <div className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:py-10">
+        <div className="w-full min-w-0 max-w-sm">
           <div className="mb-9 flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-600/25">
               <Building2 className="h-5 w-5" />
@@ -194,7 +218,7 @@ export default function LoginPage() {
 
           {googleClientId ? (
             <div className="mt-6">
-              <div ref={googleButtonRef} className="flex min-h-[44px] justify-center" />
+              <div ref={googleButtonRef} className="flex min-h-[44px] w-full min-w-0 max-w-full justify-center overflow-hidden" />
               <div className="relative my-5 flex items-center">
                 <div className="flex-1 border-t border-slate-200" />
                 <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
@@ -237,13 +261,13 @@ export default function LoginPage() {
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Enter your password"
                   autoComplete="current-password"
-                  className="pl-10 pr-10"
+                  className="pl-10 pr-12"
                   invalid={Boolean(error)}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-600"
+                  className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-600 sm:right-1"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -279,7 +303,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <p className="relative pb-6 text-center text-xs text-slate-400">
+      <p className="relative px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-xs text-slate-400">
         © {new Date().getFullYear()} {orgName}. All financial records are preserved.
       </p>
     </div>

@@ -495,26 +495,32 @@ function promotionColumns({
     {
       key: 'select',
       header: (
-        <input
-          type="checkbox"
-          className="h-4 w-4 rounded border-slate-300"
-          checked={allSelected}
-          onChange={(event) => onToggleAll(event.target.checked)}
-        />
+        <label className="-m-2 inline-flex h-10 w-10 cursor-pointer items-center justify-center">
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-slate-300"
+            checked={allSelected}
+            onChange={(event) => onToggleAll(event.target.checked)}
+            aria-label="Select all eligible students"
+          />
+        </label>
       ),
-      headerClassName: 'w-10',
-      className: 'w-10',
+      headerClassName: 'w-12',
+      className: 'w-12',
       cell: (row) => {
         const state = rowState[row.studentId] ?? initialRowState(row);
         const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
         return (
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-slate-300"
-            checked={state.selected}
-            disabled={ineligible}
-            onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
-          />
+          <label className="-m-2 inline-flex h-9 w-9 cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-slate-300"
+              checked={state.selected}
+              disabled={ineligible}
+              onChange={(event) => setRow(row.studentId, { selected: event.target.checked })}
+              aria-label={`Select ${row.studentName}`}
+            />
+          </label>
         );
       },
     },
@@ -556,7 +562,7 @@ function promotionColumns({
             value={state.decision}
             disabled={ineligible}
             onChange={(event) => setRow(row.studentId, { decision: event.target.value as Decision })}
-            className="h-8 w-36 text-xs"
+            className="h-9 w-36 text-sm"
           >
             {DECISION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -579,7 +585,7 @@ function promotionColumns({
               value={state.toClassId}
               disabled={ineligible}
               onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
-              className="h-8 w-36 text-xs"
+              className="h-9 w-36 text-sm"
             >
               <option value="">Auto (next class)</option>
               {classes.map((klass) => (
@@ -630,29 +636,31 @@ function PromotionRowCard({
   const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
   return (
     <div className={ineligible ? 'opacity-60' : undefined}>
-      <div className="flex items-start gap-3">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
-          checked={state.selected}
-          disabled={ineligible}
-          onChange={(event) => onSelect(event.target.checked)}
-          aria-label={`Select ${row.studentName}`}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-medium text-slate-900">{row.studentName}</p>
+      <label className="-m-2 flex cursor-pointer items-start gap-3 rounded-xl p-2">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+          <input
+            type="checkbox"
+            className="h-5 w-5 rounded border-slate-300"
+            checked={state.selected}
+            disabled={ineligible}
+            onChange={(event) => onSelect(event.target.checked)}
+            aria-label={`Select ${row.studentName}`}
+          />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="break-words font-medium text-slate-900">{row.studentName}</span>
             <Badge tone="slate">{row.fromClassName}</Badge>
             {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
-          </div>
-          <p className="text-[11px] text-slate-400">
+          </span>
+          <span className="block break-words text-[11px] text-slate-400">
             {row.registrationNo} · {row.fatherName}
-          </p>
-        </div>
-      </div>
+          </span>
+        </span>
+      </label>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        <label className="block">
+      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block min-w-0">
           <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             Decision
           </span>
@@ -660,7 +668,7 @@ function PromotionRowCard({
             value={state.decision}
             disabled={ineligible}
             onChange={(event) => onDecision(event.target.value as Decision)}
-            className="h-10 text-sm"
+            className="h-11 w-full text-base sm:h-10 sm:text-sm"
           >
             {DECISION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -669,7 +677,7 @@ function PromotionRowCard({
             ))}
           </Select>
         </label>
-        <label className="block">
+        <label className="block min-w-0">
           <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             New class
           </span>
@@ -678,7 +686,7 @@ function PromotionRowCard({
               value={state.toClassId}
               disabled={ineligible}
               onChange={(event) => onClassChange(event.target.value)}
-              className="h-10 text-sm"
+              className="h-11 w-full text-base sm:h-10 sm:text-sm"
             >
               <option value="">Auto</option>
               {classes.map((klass) => (
@@ -688,7 +696,7 @@ function PromotionRowCard({
               ))}
             </Select>
           ) : (
-            <p className="flex h-10 items-center text-xs text-slate-500">
+            <p className="flex min-h-11 items-center text-sm text-slate-500 sm:min-h-10 sm:text-xs">
               {state.decision === 'repeat' ? `Repeat ${row.fromClassName}` : '—'}
             </p>
           )}

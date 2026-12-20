@@ -222,21 +222,21 @@ export default function UsersPage() {
               {roles.data.roles.map((role) => (
                 <div key={role.id} className="card p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className={cx('flex h-10 w-10 items-center justify-center rounded-xl', role.name === 'admin' ? 'bg-violet-50 text-violet-600' : 'bg-indigo-50 text-indigo-600')}>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', role.name === 'admin' ? 'bg-violet-50 text-violet-600' : 'bg-indigo-50 text-indigo-600')}>
                         <ShieldCheck className="h-5 w-5" />
                       </span>
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">{role.label}</p>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900" title={role.label}>{role.label}</p>
                         <p className="text-[11px] text-slate-400">{role.userCount} active users</p>
                       </div>
                     </div>
-                    {role.immutable ? <Badge tone="violet">Full access</Badge> : null}
+                    {role.immutable ? <Badge tone="violet" className="shrink-0">Full access</Badge> : null}
                   </div>
                   <p className="mt-3 min-h-[36px] text-xs leading-relaxed text-slate-500">
                     {role.description || 'No description.'}
                   </p>
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <span className="text-[11px] font-medium text-slate-500">
                       {role.permissions.length} permissions
                     </span>
@@ -367,9 +367,9 @@ function LoginSecurityPanel({
             {rows.map((row) => (
               <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Badge tone="rose">{row.keyType}</Badge>
-                    <span className="truncate font-mono text-sm text-slate-800">{row.keyValue}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Badge tone="rose" className="shrink-0">{row.keyType}</Badge>
+                    <span className="min-w-0 truncate font-mono text-sm text-slate-800">{row.keyValue}</span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     Blocked until {row.lockedUntil ? formatDateTime(row.lockedUntil) : '—'}
@@ -417,7 +417,7 @@ function userColumns({
         <div className="flex items-center gap-2.5">
           <Avatar name={row.fullName} size="sm" />
           <div className="min-w-0">
-            <p className="font-medium text-slate-900">
+            <p className="break-words font-medium text-slate-900">
               {row.fullName}
               {row.isSuperAdmin ? (
                 <Badge tone="violet" className="ml-2">
@@ -944,7 +944,7 @@ function RolePermissionsModal({
                     return next;
                   });
                 }}
-                className="text-[11px] font-medium text-indigo-600 hover:underline"
+                className="-mr-1 inline-flex min-h-10 items-center px-2 text-xs font-medium text-indigo-600 hover:underline"
               >
                 Toggle group
               </button>
@@ -976,9 +976,9 @@ function RolePermissionsModal({
                     >
                       {isChecked ? <Check className="h-3 w-3" /> : null}
                     </span>
-                    <span>
-                      <span className="block text-[13px] font-medium text-slate-800">{permission.label}</span>
-                      <span className="mt-0.5 block font-mono text-[10px] text-slate-400">{permission.key}</span>
+                    <span className="min-w-0">
+                      <span className="block break-words text-[13px] font-medium text-slate-800">{permission.label}</span>
+                      <span className="mt-0.5 block break-all font-mono text-[10px] text-slate-400">{permission.key}</span>
                       {locked ? (
                         <span className="mt-0.5 block text-[10px] font-medium text-amber-700">Super Admin only</span>
                       ) : null}

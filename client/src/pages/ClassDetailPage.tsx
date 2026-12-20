@@ -116,8 +116,8 @@ function ClassStudentCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium text-slate-900">{student.name}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="break-words font-medium text-slate-900">{student.name}</p>
+          <p className="break-words text-[11px] text-slate-400">
             {student.registrationNo} · s/o {student.fatherName}
           </p>
         </div>
@@ -272,7 +272,7 @@ export default function ClassDetailPage() {
       <button
         type="button"
         onClick={() => navigate('/classes')}
-        className="no-print inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800"
+        className="no-print -ml-1 inline-flex min-h-10 items-center gap-1.5 px-1 text-xs font-medium text-slate-500 transition hover:text-slate-800"
       >
         <ArrowLeft className="h-3.5 w-3.5" /> Back to classes
       </button>
@@ -287,24 +287,24 @@ export default function ClassDetailPage() {
         }
         subtitle={`${data.students.length} students · ${monthLabel(data.month)} contribution performance`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <Input
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-[150px] text-xs"
+              className="col-span-2 w-full sm:col-auto sm:w-[160px]"
               aria-label="Class month"
             />
             {has('payments.create') ? (
-              <Link to={`/collect?classId=${classId}`}>
-                <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
+              <Link to={`/collect?classId=${classId}`} className="col-span-2 min-w-0 sm:col-auto">
+                <Button variant="primary" icon={<Wallet className="h-4 w-4" />} className="w-full sm:w-auto">
                   Collect contributions
                 </Button>
               </Link>
             ) : null}
             {has('reports.view') ? (
-              <Link to={`/reports/class-wise?classId=${classId}`}>
-                <Button variant="secondary">Class report</Button>
+              <Link to={`/reports/class-wise?classId=${classId}`} className="col-span-2 min-w-0 sm:col-auto">
+                <Button variant="secondary" className="w-full sm:w-auto">Class report</Button>
               </Link>
             ) : null}
           </div>
@@ -352,7 +352,7 @@ export default function ClassDetailPage() {
         subtitle="Contribution position for each student in this class"
         noPadding
         action={
-          <Link to={`/students?classId=${classId}`} className="link inline-flex items-center gap-1 text-xs">
+          <Link to={`/students?classId=${classId}`} className="link -my-1 inline-flex min-h-10 items-center gap-1 px-1 text-xs">
             Student list <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         }

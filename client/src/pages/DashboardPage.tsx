@@ -69,15 +69,15 @@ export default function DashboardPage() {
         title="Dashboard"
         subtitle={`Collections, outstanding balances and class performance for ${monthLabel(data.month)}.`}
         actions={
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <div className="grid w-full grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 sm:min-h-9">
+              <CalendarDays className="h-4 w-4 shrink-0 text-slate-400 sm:h-3.5 sm:w-3.5" />
               <input
                 type="date"
                 value={date}
                 max={bootstrap?.today}
                 onChange={(event) => setDate(event.target.value)}
-                className="w-full min-w-0 border-0 bg-transparent p-0 text-xs font-medium text-slate-700 outline-none"
+                className="h-9 w-full min-w-0 border-0 bg-transparent p-0 text-base font-medium text-slate-700 outline-none sm:h-auto sm:text-xs"
                 aria-label="Dashboard date"
               />
             </div>
@@ -85,14 +85,14 @@ export default function DashboardPage() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-full text-xs sm:w-[150px]"
+              className="h-11 w-full text-base sm:h-9 sm:w-[150px] sm:text-xs"
               aria-label="Dashboard month"
             />
             {(bootstrap?.sessions?.length ?? 0) > 0 ? (
               <Select
                 value={sessionId}
                 onChange={(event) => setSessionId(event.target.value)}
-                className="col-span-2 h-9 w-full text-xs sm:col-auto sm:w-[170px]"
+                className="col-span-full h-11 w-full text-base sm:col-auto sm:h-9 sm:w-[170px] sm:text-xs"
                 aria-label="Filter by academic session"
               >
                 <option value="">All sessions</option>
@@ -104,7 +104,7 @@ export default function DashboardPage() {
               </Select>
             ) : null}
             {has('payments.create') ? (
-              <Link to="/collect" className="col-span-2 sm:col-auto">
+              <Link to="/collect" className="col-span-full sm:col-auto">
                 <Button
                   variant="primary"
                   className="w-full sm:w-auto"
@@ -118,30 +118,30 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Today's collection"
-          value={<Money value={k.todayCollectionPaisa} />}
+          value={<StatMoney value={k.todayCollectionPaisa} />}
           sub={`${k.todayTransactions} transactions · ${k.todayStudents} students`}
           icon={Wallet}
           tone="indigo"
         />
         <StatCard
           label={`${monthLabel(data.month)} collection`}
-          value={<Money value={k.monthCollectionPaisa} />}
+          value={<StatMoney value={k.monthCollectionPaisa} />}
           sub={`${k.monthTransactions} transactions · ${k.monthStudents} students`}
           icon={TrendingUp}
           tone="emerald"
         />
         <StatCard
           label={`${monthLabel(data.month)} outstanding`}
-          value={<Money value={k.outstandingPaisa} tone={k.outstandingPaisa > 0 ? 'negative' : 'default'} />}
+          value={<StatMoney value={k.outstandingPaisa} tone={k.outstandingPaisa > 0 ? 'negative' : 'default'} />}
           sub={`Net of ${formatMoney(k.overpaidPaisa)} overpayment`}
           icon={AlertCircle}
           tone={k.outstandingPaisa > 0 ? 'rose' : 'emerald'}
         />
         <StatCard
-          label="transport used "
+          label="Active students"
           value={k.activeStudents.toLocaleString()}
           sub={`${k.totalClasses} classes · ${k.totalStudents} total students`}
           icon={Users}
@@ -155,7 +155,10 @@ export default function DashboardPage() {
           title="Collection trend"
           subtitle="Last 14 days of posted payments"
           action={
-            <Link to="/reports/daily" className="link inline-flex items-center gap-1 text-xs">
+            <Link
+              to="/reports/daily"
+              className="link -my-2 inline-flex min-h-10 items-center gap-1 py-2 text-xs"
+            >
               Daily report <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           }
@@ -166,7 +169,7 @@ export default function DashboardPage() {
         <Panel title="Overall position" subtitle="Lifetime contribution position across all students">
           <div className="space-y-4">
             <div>
-              <div className="flex items-end justify-between">
+              <div className="flex flex-wrap items-end justify-between gap-x-2">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                   Collection rate
                 </p>
@@ -219,12 +222,15 @@ export default function DashboardPage() {
       </Panel>
 
       <div>
-        <div className="mb-3 flex items-end justify-between">
-          <div>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0">
             <h2 className="section-title">Class overview</h2>
             <p className="text-xs text-slate-500">Month-to-date performance for every class.</p>
           </div>
-          <Link to="/classes" className="link inline-flex items-center gap-1 text-xs">
+          <Link
+            to="/classes"
+            className="link -my-2 inline-flex min-h-10 shrink-0 items-center gap-1 py-2 text-xs"
+          >
             All classes <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -237,26 +243,26 @@ export default function DashboardPage() {
               <Link
                 key={klass.classId}
                 to={`/classes/${klass.classId}`}
-                className="card group p-4 transition hover:-translate-y-0.5 hover:shadow-md"
+                className="card group min-w-0 p-4 transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900 group-hover:text-indigo-700">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-semibold text-slate-900 group-hover:text-indigo-700">
                       {klass.className}
                     </p>
                     <p className="text-[11px] text-slate-400">
                       {klass.totalStudents} students · {klass.monthTransactions} txns
                     </p>
                   </div>
-                  {klass.active ? null : <Badge tone="slate">Inactive</Badge>}
+                  {klass.active ? null : <Badge tone="slate" className="shrink-0">Inactive</Badge>}
                 </div>
 
-                <div className="mt-3 flex items-end justify-between">
-                  <div>
+                <div className="mt-3 flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
+                  <div className="min-w-0">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
                       Month collected
                     </p>
-                    <p className="text-base font-semibold text-slate-900">
+                    <p className="whitespace-nowrap text-base font-semibold text-slate-900">
                       {formatMoneyShort(klass.monthCollectionPaisa)}
                     </p>
                   </div>
@@ -264,11 +270,11 @@ export default function DashboardPage() {
                 </div>
                 <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'} className="mt-2" />
 
-                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px]">
-                  <span className="text-slate-400">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px]">
+                  <span className="min-w-0 text-slate-400">
                     {klass.studentsPaid} paid · {klass.studentsPartial} partial · {klass.studentsPending} no payment
                   </span>
-                  <span className={klass.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'text-emerald-600'}>
+                  <span className={klass.outstandingPaisa > 0 ? 'shrink-0 font-medium text-rose-600' : 'shrink-0 text-emerald-600'}>
                     {klass.outstandingPaisa > 0 ? `${formatMoneyShort(klass.outstandingPaisa)} due` : 'Clear'}
                   </span>
                 </div>
@@ -292,7 +298,10 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="sky">{transportStudents.length} using transport</Badge>
               {has('students.view') ? (
-                <Link to="/transport" className="link inline-flex items-center gap-1 text-xs">
+                <Link
+                  to="/transport"
+                  className="link -my-2 inline-flex min-h-10 items-center gap-1 py-2 text-xs"
+                >
                   All transport students <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               ) : null}
@@ -300,7 +309,7 @@ export default function DashboardPage() {
           }
           noPadding
         >
-          <div className="max-h-[420px] overflow-y-auto">
+          <div className="md:max-h-[420px] md:overflow-y-auto">
             <DataTable
               rows={transportStudents}
               rowKey={(student) => student.studentId}
@@ -312,10 +321,10 @@ export default function DashboardPage() {
 
       {(data.vanCards?.length ?? 0) > 0 ? (
         <div>
-          <div className="mb-3 flex items-end justify-between">
-            <div>
-              <h2 className="section-title flex items-center gap-2">
-                <Bus className="h-4 w-4 text-sky-600" />
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+            <div className="min-w-0">
+              <h2 className="section-title flex flex-wrap items-center gap-2">
+                <Bus className="h-4 w-4 shrink-0 text-sky-600" />
                 Transport collection by van
               </h2>
               <p className="text-xs text-slate-500">
@@ -323,7 +332,10 @@ export default function DashboardPage() {
               </p>
             </div>
             {has('settings.manage') ? (
-              <Link to="/settings" className="link inline-flex items-center gap-1 text-xs">
+              <Link
+                to="/settings"
+                className="link -my-2 inline-flex min-h-10 shrink-0 items-center gap-1 py-2 text-xs"
+              >
                 Manage vans <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             ) : null}
@@ -334,29 +346,29 @@ export default function DashboardPage() {
                 ? (van.monthCollectedPaisa / van.monthExpectedPaisa) * 100
                 : 0;
               return (
-                <div key={van.vanId ?? 'unassigned'} className="card p-4">
+                <div key={van.vanId ?? 'unassigned'} className="card min-w-0 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sky-700">
                           {van.code}
                         </span>
-                        <p className="text-sm font-semibold text-slate-900">{van.name}</p>
+                        <p className="min-w-0 break-words text-sm font-semibold text-slate-900">{van.name}</p>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-400">
                         {van.studentCount} transport student{van.studentCount === 1 ? '' : 's'}
                         {van.driverName ? ` · Driver: ${van.driverName}` : ''}
                       </p>
                     </div>
-                    {van.active ? null : <Badge tone="slate">Inactive</Badge>}
+                    {van.active ? null : <Badge tone="slate" className="shrink-0">Inactive</Badge>}
                   </div>
 
-                  <div className="mt-3 flex items-end justify-between">
-                    <div>
+                  <div className="mt-3 flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
+                    <div className="min-w-0">
                       <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
                         Month transport collected
                       </p>
-                      <p className="text-base font-semibold text-sky-700">
+                      <p className="whitespace-nowrap text-base font-semibold text-sky-700">
                         {formatMoneyShort(van.monthCollectedPaisa)}
                       </p>
                     </div>
@@ -372,11 +384,11 @@ export default function DashboardPage() {
                     tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
                     className="mt-2"
                   />
-                  <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
-                    <span className="text-slate-400">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-100 pt-2 text-[11px]">
+                    <span className="min-w-0 text-slate-400">
                       Van rate: {van.monthlyFeePaisa > 0 ? `${formatMoney(van.monthlyFeePaisa)}/mo` : 'Class/default'}
                     </span>
-                    <span className={van.monthOutstandingPaisa > 0 ? 'font-medium text-rose-600' : 'text-emerald-600'}>
+                    <span className={van.monthOutstandingPaisa > 0 ? 'shrink-0 font-medium text-rose-600' : 'shrink-0 text-emerald-600'}>
                       {van.monthOutstandingPaisa > 0 ? `${formatMoneyShort(van.monthOutstandingPaisa)} due` : 'Clear'}
                     </span>
                   </div>
@@ -392,7 +404,10 @@ export default function DashboardPage() {
         subtitle="The latest transactions recorded across all classes"
         action={
           has('receipts.view') ? (
-            <Link to="/receipts" className="link inline-flex items-center gap-1 text-xs">
+            <Link
+              to="/receipts"
+              className="link -my-2 inline-flex min-h-10 items-center gap-1 py-2 text-xs"
+            >
               All receipts <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           ) : null
@@ -422,6 +437,39 @@ export default function DashboardPage() {
         />
       </Panel>
     </div>
+  );
+}
+
+/**
+ * Compact money figure on phones so the value never breaks mid-number inside
+ * narrow stat cards; switches back to the full amount from `sm` upwards.
+ */
+function StatMoney({
+  value,
+  tone = 'default',
+}: {
+  value: number;
+  tone?: 'default' | 'positive' | 'negative' | 'sky' | 'indigo';
+}) {
+  const toneClass =
+    tone === 'positive'
+      ? 'text-emerald-700'
+      : tone === 'negative'
+        ? 'text-rose-600'
+        : tone === 'sky'
+          ? 'text-sky-700'
+          : tone === 'indigo'
+            ? 'text-indigo-700'
+            : 'text-slate-900';
+  return (
+    <>
+      <span className={`whitespace-nowrap tabular-nums sm:hidden ${toneClass}`}>
+        {formatMoneyShort(value)}
+      </span>
+      <span className="hidden sm:inline">
+        <Money value={value} tone={tone} />
+      </span>
+    </>
   );
 }
 

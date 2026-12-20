@@ -279,7 +279,7 @@ function StudentCard({
           )}
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-center gap-1">
+      <div className="flex shrink-0 flex-col items-center gap-2">
         {canManage ? (
           <>
             <button
@@ -288,10 +288,10 @@ function StudentCard({
                 event.stopPropagation();
                 onEdit(student);
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition active:bg-slate-100"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition active:bg-slate-100"
               aria-label={`Edit ${student.name}`}
             >
-              <Pencil className="h-4 w-4" />
+              <Pencil className="h-5 w-5" />
             </button>
             {student.status === 'active' ? (
               <button
@@ -300,10 +300,10 @@ function StudentCard({
                   event.stopPropagation();
                   onArchive(student);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition active:bg-rose-50"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-rose-500 transition active:bg-rose-50"
                 aria-label={`Remove ${student.name} from active students`}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-5 w-5" />
               </button>
             ) : null}
             <button
@@ -312,10 +312,10 @@ function StudentCard({
                 event.stopPropagation();
                 onChangeStatus(student);
               }}
-              className={`flex h-9 w-9 items-center justify-center rounded-lg transition active:bg-slate-100 ${student.status === 'active' ? 'text-rose-500' : 'text-emerald-600'}`}
+              className={`flex h-11 w-11 items-center justify-center rounded-xl transition active:bg-slate-100 ${student.status === 'active' ? 'text-rose-500' : 'text-emerald-600'}`}
               aria-label={student.status === 'active' ? `Deactivate ${student.name}` : `Reactivate ${student.name}`}
             >
-              {student.status === 'active' ? <UserX className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+              {student.status === 'active' ? <UserX className="h-5 w-5" /> : <RotateCcw className="h-5 w-5" />}
             </button>
           </>
         ) : null}
@@ -403,7 +403,7 @@ export default function StudentsPage({
   const rows = data?.rows ?? [];
 
   return (
-    <div>
+    <div className="pb-24 md:pb-0">
       <PageHeader
         eyebrow="Students"
         title={transportOnly ? 'Transport Students' : 'Students'}
@@ -472,19 +472,20 @@ export default function StudentsPage({
               <FilterChip label={transportFilter === 'used' ? 'Using transport' : 'No transport'}
                 onClear={() => setTransportFilter('all')} />
             ) : null}
-            <button type="button" onClick={resetFilters} className="ml-1 text-xs font-medium text-indigo-600">
+            <button type="button" onClick={resetFilters} className="inline-flex min-h-10 items-center px-2 text-xs font-medium text-indigo-600">
               Clear all
             </button>
           </div>
         ) : null}
 
-        <div className="hidden gap-2.5 md:grid md:grid-cols-[minmax(150px,1fr)_minmax(100px,150px)_minmax(90px,130px)_minmax(90px,130px)] xl:grid-cols-[1fr_170px_160px_160px_160px]">
+        <div className="hidden gap-2.5 md:grid md:grid-cols-2 lg:grid-cols-5 xl:grid-cols-[1fr_170px_160px_160px_160px]">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Search by name, registration no, father or contact…"
+            className="min-w-0 md:col-span-2 lg:col-span-1"
           />
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Select
               value={sessionId}
               onChange={(event) => setSessionId(event.target.value)}
@@ -498,7 +499,7 @@ export default function StudentsPage({
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Select
               value={classId}
               onChange={(event) => setClassId(event.target.value)}
@@ -512,7 +513,7 @@ export default function StudentsPage({
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status">
               <option value="active">Active</option>
               <option value="all">All statuses</option>
@@ -523,7 +524,7 @@ export default function StudentsPage({
             </Select>
           </Field>
           {!transportOnly && (
-            <Field className="!mb-0">
+            <Field className="!mb-0 min-w-0">
               <Select value={transportFilter} onChange={(event) => setTransportFilter(event.target.value)}
                 aria-label="Filter by transport">
                 <option value="all">All</option>
@@ -823,15 +824,15 @@ function StudentStatusModal({
 
 function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-1 pl-2.5 pr-1 text-[11px] font-medium text-indigo-700">
+    <span className="inline-flex min-h-10 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-3 pr-1 text-xs font-medium text-indigo-700">
       {label}
       <button
         type="button"
         onClick={onClear}
-        className="flex h-5 w-5 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
+        className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
         aria-label={`Remove ${label} filter`}
       >
-        <X className="h-3 w-3" />
+        <X className="h-4 w-4" />
       </button>
     </span>
   );

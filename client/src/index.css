@@ -26,6 +26,10 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  #root {
+    min-width: 0;
+  }
+
   @media (max-width: 1023px) {
     body {
       -webkit-tap-highlight-color: transparent;
@@ -172,6 +176,14 @@
 }
 
 @media (max-width: 1023px) {
+  .app-shell-main {
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell-main > * {
+    min-width: 0;
+  }
+
   body.keyboard-open .mobile-app-header,
   body.keyboard-open .mobile-bottom-nav {
     display: none;
@@ -189,6 +201,19 @@
 
   body.student-search-open {
     overflow: hidden;
+  }
+
+  body.keyboard-open .app-dialog {
+    max-height: 100dvh;
+  }
+
+  body.keyboard-open .app-dialog-body {
+    scroll-padding-block: 1rem;
+  }
+
+  body.keyboard-open .modal-footer {
+    padding-top: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 }
 

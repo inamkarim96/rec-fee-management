@@ -274,15 +274,15 @@ function PaymentHistoryCard({
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[11px]">
+        <div className="flex min-w-0 items-center gap-2 text-[11px]">
           {payment.receiptId ? (
-            <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
+            <Link to={`/receipts/${payment.receiptId}`} className="link shrink-0 font-mono text-xs">
               {payment.receiptNo}
             </Link>
           ) : (
-            <span className="text-slate-400">No receipt</span>
+            <span className="shrink-0 text-slate-400">No receipt</span>
           )}
-          <span className="text-slate-400">· {payment.enteredByName}</span>
+          <span className="min-w-0 truncate text-slate-400">· {payment.enteredByName}</span>
         </div>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="secondary" onClick={() => onSelect(payment)}>
@@ -431,7 +431,7 @@ export default function StudentDetailPage() {
         <button
           type="button"
           onClick={() => navigate('/students')}
-          className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800"
+          className="mb-2 inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to students
         </button>
@@ -447,33 +447,41 @@ export default function StudentDetailPage() {
         }
         subtitle={`${student.registrationNo} · ${student.className ?? 'Unassigned'} · Admitted ${formatDate(student.admissionDate)}`}
         actions={
-          <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="no-print grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             {has('students.manage') ? (
               <>
-                <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditOpen(true)}>
+                <Button
+                  variant="secondary"
+                  icon={<Pencil className="h-4 w-4" />}
+                  onClick={() => setEditOpen(true)}
+                  className="w-full sm:w-auto"
+                >
                   Edit
                 </Button>
                 <Button
                   variant="secondary"
                   icon={<History className="h-4 w-4" />}
                   onClick={() => setStatusOpen(true)}
+                  className="w-full sm:w-auto"
                 >
                   Status
                 </Button>
               </>
             ) : null}
             {has('payments.create') ? (
-              <Link to={`/collect?studentId=${student.id}`}>
-                <Button variant="primary" icon={<Wallet className="h-4 w-4" />}>
+              <Link to={`/collect?studentId=${student.id}`} className="col-span-2 min-w-0 sm:col-auto">
+                <Button variant="primary" icon={<Wallet className="h-4 w-4" />} className="w-full sm:w-auto">
                   Collect contribution
                 </Button>
               </Link>
             ) : null}
-            <ExportButtons
-              path={`/reports/student/${student.id}`}
-              filename={`statement-${student.registrationNo}`}
-              compact
-            />
+            <div className="col-span-2 min-w-0 sm:col-auto">
+              <ExportButtons
+                path={`/reports/student/${student.id}`}
+                filename={`statement-${student.registrationNo}`}
+                compact
+              />
+            </div>
           </div>
         }
       />
@@ -579,14 +587,15 @@ export default function StudentDetailPage() {
               description="Contributions appear here once a contribution structure is configured and the student has an active class."
             />
           ) : (
-            <DataTable
-              rows={[...data.obligations].reverse()}
-              rowKey={(item) => `${item.period}-${item.classId}`}
-              columns={obligationColumns(data.currentPeriod)}
-              renderCard={(item) => <ObligationCard item={item} currentPeriod={data.currentPeriod} />}
-              rowClassName={(item) => (item.period === data.currentPeriod ? 'bg-indigo-50/40' : undefined)}
-              className="max-h-[420px] overflow-y-auto"
-            />
+            <div className="max-h-[420px] overflow-y-auto overscroll-contain">
+              <DataTable
+                rows={[...data.obligations].reverse()}
+                rowKey={(item) => `${item.period}-${item.classId}`}
+                columns={obligationColumns(data.currentPeriod)}
+                renderCard={(item) => <ObligationCard item={item} currentPeriod={data.currentPeriod} />}
+                rowClassName={(item) => (item.period === data.currentPeriod ? 'bg-indigo-50/40' : undefined)}
+              />
+            </div>
           )}
         </Panel>
       </div>

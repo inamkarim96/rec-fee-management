@@ -83,7 +83,7 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className={cx('divide-y divide-slate-100 md:hidden')}>
+      <div className={cx('divide-y divide-slate-100 lg:hidden')}>
         {rows.map((row, index) => {
           const expanded = Boolean(isExpanded?.(row, index));
           return (
@@ -104,7 +104,7 @@ export function DataTable<T>({
         ) : null}
       </div>
 
-      <div className={cx('table-wrap hidden md:block', className)}>
+      <div className={cx('table-wrap hidden lg:block', className)}>
         <table className={cx('w-full', tableClassName)}>
           <thead className="thead">
             <tr>

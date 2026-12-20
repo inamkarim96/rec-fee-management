@@ -71,7 +71,7 @@ export default function MonthlyReportPage() {
       />
 
       <div className="no-print card mb-5 p-3">
-        <div className="grid gap-2.5 md:grid-cols-[160px_150px_160px_1fr]">
+        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 xl:grid-cols-[160px_150px_160px_minmax(0,1fr)]">
           <Field label="Month" className="!mb-0">
             <Input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
           </Field>

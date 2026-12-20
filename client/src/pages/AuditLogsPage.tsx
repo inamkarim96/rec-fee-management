@@ -70,9 +70,14 @@ export default function AuditLogsPage() {
       />
 
       <div className="card mb-4 p-3">
-        <div className="grid gap-2.5 lg:grid-cols-[1fr_180px_150px_150px]">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search action, entity, reason or user…" />
-          <Field className="!mb-0">
+        <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_180px_150px_150px]">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search action, entity, reason or user…"
+            className="min-w-0 sm:col-span-2 lg:col-span-1"
+          />
+          <Field className="!mb-0 min-w-0">
             <Select value={action} onChange={(event) => setAction(event.target.value)} aria-label="Action">
               <option value="">All actions</option>
               {(facets.data?.actions ?? []).map((item) => (
@@ -82,7 +87,7 @@ export default function AuditLogsPage() {
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Select value={entityType} onChange={(event) => setEntityType(event.target.value)} aria-label="Entity type">
               <option value="">All entities</option>
               {(facets.data?.entityTypes ?? []).map((item) => (
@@ -92,7 +97,7 @@ export default function AuditLogsPage() {
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0 sm:col-span-2 lg:col-span-1">
             <Select value={userId} onChange={(event) => setUserId(event.target.value)} aria-label="User">
               <option value="">All users</option>
               {(facets.data?.users ?? []).map((item) => (
@@ -104,10 +109,10 @@ export default function AuditLogsPage() {
           </Field>
         </div>
         <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[160px_160px_1fr]">
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
           </Field>
-          <Field className="!mb-0">
+          <Field className="!mb-0 min-w-0">
             <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
           </Field>
           <p className="flex items-center text-xs text-slate-400">
@@ -154,30 +159,30 @@ export default function AuditLogsPage() {
         {selected ? (
           <div className="space-y-4">
             <div className="grid gap-3 text-sm sm:grid-cols-2">
-              <div className="rounded-xl bg-slate-50 p-3">
+              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">User</p>
-                <p className="mt-0.5 font-medium text-slate-800">{selected.userName}</p>
+                <p className="mt-0.5 break-words font-medium text-slate-800">{selected.userName}</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Entity</p>
-                <p className="mt-0.5 font-medium text-slate-800">
+                <p className="mt-0.5 break-words font-medium text-slate-800">
                   {selected.entityType} {selected.entityId ? `#${selected.entityId}` : ''}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Reason</p>
-                <p className="mt-0.5 text-slate-700">{selected.reason || 'No reason provided.'}</p>
+                <p className="mt-0.5 break-words text-slate-700">{selected.reason || 'No reason provided.'}</p>
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <p className="mb-1.5 text-xs font-semibold text-slate-600">Previous values</p>
                 <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-200">
                   {selected.oldValues ? JSON.stringify(selected.oldValues, null, 2) : '—'}
                 </pre>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="mb-1.5 text-xs font-semibold text-slate-600">New values</p>
                 <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-200">
                   {selected.newValues ? JSON.stringify(selected.newValues, null, 2) : '—'}

@@ -37,13 +37,13 @@ export default function QuickUpdatesPage() {
   return <div className="space-y-5">
     <PageHeader eyebrow="Finance" title="Quick Updates" subtitle="Find a student and review payments or update transport in one place." />
     <Panel title="Find student" subtitle="Search by name, registration number, or father’s name.">
-      <div className="grid gap-4 md:grid-cols-[1fr_260px]">
-        <Field label="Student" htmlFor="quick-student">
+      <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_260px]">
+        <Field label="Student" htmlFor="quick-student" className="min-w-0">
           <StudentPicker id="quick-student" value={student} includeInactive onChange={(next) => {
             setStudent(next); setPage(1); setTransportOpen(false); setCorrecting(null); setReversing(null);
           }} />
         </Field>
-        <Field label="Academic session" htmlFor="quick-session">
+        <Field label="Academic session" htmlFor="quick-session" className="min-w-0">
           <Select id="quick-session" value={session} onChange={(event) => { setSessionChoice(event.target.value); setPage(1); }}>
             <option value="all">All sessions</option>
             {(bootstrap?.sessions ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -56,17 +56,17 @@ export default function QuickUpdatesPage() {
       {details.loading && !details.data ? <TableSkeleton rows={2} cols={2} /> : details.error && !details.data ?
         <ErrorState message={details.error} onRetry={details.refetch} /> : details.data ?
         <Panel title={student.name} subtitle={`${student.registrationNo} · ${student.className ?? 'No class'} · ${student.status}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <Bus className="mt-1 h-5 w-5 text-indigo-600" />
-              <div>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <Bus className="mt-1 h-5 w-5 shrink-0 text-indigo-600" />
+              <div className="min-w-0">
                 <p className="font-medium text-slate-900">Current transport</p>
-                <p className="text-sm text-slate-500">{details.data.student.transportEnabled
+                <p className="break-words text-sm text-slate-500">{details.data.student.transportEnabled
                   ? `${details.data.student.vanName ?? 'No van assigned'} · ${formatMoney(details.data.financials.transportConfig?.effectiveRatePaisa ?? 0)} per month`
                   : 'Transport disabled'}</p>
               </div>
             </div>
-            {canEditTransport ? <Button onClick={() => setTransportOpen(true)}>Update transport</Button> : null}
+            {canEditTransport ? <Button onClick={() => setTransportOpen(true)} className="w-full sm:w-auto">Update transport</Button> : null}
           </div>
           {!canEditTransport && has('students.manage') ? <p className="mt-2 text-xs text-slate-500">Select the current session or All sessions to update current transport.</p> : null}
         </Panel> : null}
@@ -77,9 +77,9 @@ export default function QuickUpdatesPage() {
             <div className="divide-y divide-slate-100">
               {ledger.data.rows.map((payment) => <div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-900">{payment.transactionNo}</span><StatusBadge status={payment.status} /></div>
-                  <p className="mt-1 text-sm text-slate-600">{formatDate(payment.paymentDate)} · <Money value={payment.amountPaisa} /> · {payment.methodLabel}</p>
-                  <p className="text-xs text-slate-500">{payment.sessionName ?? 'No session'} · {payment.receiptNo ?? 'No receipt'}</p>
+                  <div className="flex flex-wrap items-center gap-2"><span className="break-all font-semibold text-slate-900">{payment.transactionNo}</span><StatusBadge status={payment.status} /></div>
+                  <p className="mt-1 break-words text-sm text-slate-600">{formatDate(payment.paymentDate)} · <Money value={payment.amountPaisa} /> · {payment.methodLabel}</p>
+                  <p className="break-words text-xs text-slate-500">{payment.sessionName ?? 'No session'} · {payment.receiptNo ?? 'No receipt'}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {payment.status === 'posted' && has('payments.correct') ? <Button size="sm" icon={<ArrowLeftRight className="h-4 w-4" />} onClick={() => setCorrecting(payment)}>Correct</Button> : null}
@@ -138,7 +138,7 @@ function TransportModal({ view, onClose, onDone }: { view: StudentFinancialView;
       <p><strong>Reason:</strong> {reason}</p>
       <p className="text-slate-500">This applies from the current month. Earlier monthly obligations remain preserved.</p>
     </div> : <div className="space-y-4">
-      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Student uses transport</label>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 rounded border-slate-300" /> Student uses transport</label>
       <Field label="Van" htmlFor="quick-van"><Select id="quick-van" value={van} disabled={!enabled} onChange={(event) => setVan(event.target.value)}>
         <option value="">No van assigned</option>
         {(bootstrap?.vans ?? []).filter((item) => item.active || String(item.id) === van).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}

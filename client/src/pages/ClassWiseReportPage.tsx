@@ -207,20 +207,20 @@ export default function ClassWiseReportPage() {
                       onClick={() => toggle(klass.classId)}
                       className="flex w-full flex-col gap-3 px-5 py-4 text-left transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                           <Users className="h-5 w-5" />
                         </span>
-                        <div>
-                          <p className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">
-                            {klass.className}
-                            {klass.active ? null : <Badge tone="slate">Inactive</Badge>}
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-slate-900">
+                            <span className="break-words">{klass.className}</span>
+                            {klass.active ? null : <Badge tone="slate" className="shrink-0">Inactive</Badge>}
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="break-words text-[11px] text-slate-400">
                             {klass.totalStudents} students · {klass.studentsPaid} paid ·{' '}
                             {klass.studentsWithOutstanding} with dues
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="break-words text-[11px] text-slate-400">
                             Billed {formatMoney(klass.lifetimeExpectedPaisa ?? 0)} · Paid{' '}
                             {formatMoney(klass.lifetimePaidPaisa ?? 0)}
                           </p>
@@ -358,7 +358,7 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('day')}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`min-h-10 rounded-md px-3 text-xs font-medium transition ${
                       groupBy === 'day'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -369,7 +369,7 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('month')}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`min-h-10 rounded-md px-3 text-xs font-medium transition ${
                       groupBy === 'month'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -403,7 +403,7 @@ export default function ClassWiseReportPage() {
           ) : null}
 
           <Panel title="Report totals" subtitle={`${formatDate(data.from)} to ${formatDate(data.to)}`}>
-            <div className="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               <Total label="Students" value={data.totals.totalStudents.toLocaleString()} />
               <Total label="Paid students" value={data.totals.studentsPaid.toLocaleString()} />
               <Total label="Transactions" value={data.totals.transactions.toLocaleString()} />
@@ -570,7 +570,7 @@ function ClassStudentCard({ student }: { student: ClassStudent }) {
       )}
       <Link
         to={`/students/${student.studentId}`}
-        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        className="-ml-1 mt-1 inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
       >
         View student <ChevronRight className="h-3.5 w-3.5" />
       </Link>

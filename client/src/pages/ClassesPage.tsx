@@ -145,22 +145,22 @@ export default function ClassesPage() {
               <div key={klass.id} className="card group relative p-5 transition hover:-translate-y-0.5 hover:shadow-md">
                 <Link to={`/classes/${klass.id}`} className="absolute inset-0 rounded-2xl" aria-label={`Open ${klass.name}`} />
                 <div className="pointer-events-none relative">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                         <GraduationCap className="h-5 w-5" />
                       </span>
-                      <div>
-                        <h3 className="text-[15px] font-semibold text-slate-900 group-hover:text-indigo-700">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-[15px] font-semibold text-slate-900 group-hover:text-indigo-700">
                           {klass.name}
                         </h3>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="break-words text-[11px] text-slate-400">
                           {klass.code ? `${klass.code} · ` : ''}
                           {klass.totalStudents ?? 0} active students
                         </p>
                       </div>
                     </div>
-                    {klass.active ? null : <Badge tone="slate">Inactive</Badge>}
+                    {klass.active ? null : <Badge tone="slate" className="shrink-0">Inactive</Badge>}
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
@@ -200,7 +200,7 @@ export default function ClassesPage() {
                 </div>
 
                 {has('classes.manage') ? (
-                  <div className="relative mt-3 flex justify-end gap-1.5">
+                  <div className="relative mt-3 flex justify-end gap-2">
                     <IconButton
                       label="Edit class"
                       icon={Pencil}

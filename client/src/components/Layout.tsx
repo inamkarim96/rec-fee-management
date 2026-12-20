@@ -409,7 +409,7 @@ export default function Layout() {
         </div>
       ) : null}
 
-      <div className="lg:pl-[264px]">
+      <div className="min-w-0 lg:pl-[264px]">
         <header className="mobile-app-header no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
           <div className="flex h-14 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
             <button
@@ -514,7 +514,7 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="app-shell-main mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+        <main className="app-shell-main mx-auto w-full min-w-0 max-w-[1500px] px-3 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>
