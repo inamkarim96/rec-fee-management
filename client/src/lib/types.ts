@@ -114,6 +114,8 @@ export interface PaymentMethodConfig {
 export interface Bootstrap {
   orgName: string;
   currency: string;
+  tuitionFeeEnabled?: boolean;
+  otherFeeEnabled?: boolean;
   paymentMethods: { value: string; label: string }[];
   allPaymentMethods?: PaymentMethodConfig[];
   defaultPaymentMethod?: string;
@@ -157,6 +159,7 @@ export interface Financials {
   overpaidPaisa: number;
   currentMonthExpectedPaisa: number;
   currentMonthPaidPaisa?: number;
+  currentMonthOverpaidPaisa?: number;
   currentMonthRemainingPaisa?: number;
   currentMonthTuitionPaisa?: number;
   currentMonthTransportPaisa?: number;
@@ -407,6 +410,7 @@ export interface DashboardData {
     totalCollectionPaisa: number;
     totalTransactions: number;
     totalPaidStudents: number;
+    monthExpectedPaisa?: number;
     totalExpectedPaisa: number;
     outstandingPaisa: number;
     overpaidPaisa: number;
@@ -574,10 +578,13 @@ export interface MonthlyRow {
   registrationNo: string;
   fatherName: string;
   studentStatus: string;
+  duesEligible: boolean;
   classId: number;
   className: string;
   monthExpectedPaisa: number;
   monthPaidPaisa: number;
+  monthOverpaidPaisa: number;
+  monthPaymentBasisPaisa: number;
   monthOutstandingPaisa: number;
   paymentDates: {
     date: string;
@@ -616,6 +623,7 @@ export interface MonthlyReport {
   title: string;
   month: string;
   monthLabel: string;
+  reconciliation: { dayWiseDifferencePaisa: number; classWiseDifferencePaisa: number };
   from: string;
   to: string;
   filters: { month: string; classId: number | null; className: string; search: string | null; sessionId?: number | null };

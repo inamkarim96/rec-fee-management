@@ -59,6 +59,8 @@ interface SettingsShape {
   report_footer: string;
   default_tuition_fee_paisa: number;
   default_transport_fee_paisa: number;
+  tuition_fee_enabled: boolean;
+  other_fee_enabled: boolean;
   proration_policy: string;
   auto_generate_obligations: string;
   payment_methods?: PaymentMethodConfig[];
@@ -261,6 +263,27 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
   return (
     <div className="grid gap-5 xl:grid-cols-[1.4fr_0.6fr]">
       <div className="space-y-5">
+        {canManageGmailLimit ? (
+          <Panel title="Fee categories" subtitle="Super Admin controls for contribution categories.">
+            <div className="space-y-3">
+              {([
+                ['tuition_fee_enabled', 'Tuition fee'],
+                ['other_fee_enabled', 'Other fee'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-slate-200 px-3">
+                  <span className="text-sm font-medium text-slate-700">{label}</span>
+                  <span className="flex items-center gap-2 text-xs text-slate-500">
+                    {form[key] ? 'On' : 'Off'}
+                    <input type="checkbox" role="switch" checked={form[key] ?? true}
+                      onChange={(event) => set(key, event.target.checked)}
+                      className="h-5 w-5 accent-indigo-600" />
+                  </span>
+                </label>
+              ))}
+              <p className="text-xs text-slate-500">Disabled categories are hidden from entry and configuration screens. Existing historical records are retained.</p>
+            </div>
+          </Panel>
+        ) : null}
         <Panel title="Organization" subtitle="Shown on receipts, reports and the sidebar">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Organization name" required htmlFor="org-name">
@@ -297,8 +320,7 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
           </div>
           <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
             Only students marked <strong>Student uses transport</strong> are charged monthly transport contributions and
-            included in transport totals. Students who do not use transport are excluded automatically. Tuition, other
-            charges and discounts are disabled in this transport-only setup.
+            included in transport totals. Students who do not use transport are excluded automatically.
           </p>
         </Panel>
 

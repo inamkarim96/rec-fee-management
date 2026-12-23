@@ -4,6 +4,7 @@ import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, todayPKT } from '../util.js';
 import { currentSession, listSessions, serializeSession } from '../services/sessions.js';
 import { getActivePaymentMethods, getDefaultPaymentMethod, getPaymentMethods } from '../services/paymentMethods.js';
+import { loadFeeFlags } from '../services/feeSettings.js';
 import { serializeVan } from './vans.js';
 import { sortSchoolClasses } from '../classOrder.js';
 
@@ -48,6 +49,7 @@ router.get(
     const allPaymentMethods = await getPaymentMethods(db);
     const paymentMethods = await getActivePaymentMethods(db);
     const defaultPaymentMethod = await getDefaultPaymentMethod(db);
+    const feeFlags = await loadFeeFlags(db);
     const vans = (
       await db.all('SELECT * FROM transport_vans ORDER BY sort_order, LOWER(code), id')
     ).map(serializeVan);
@@ -57,6 +59,8 @@ router.get(
       paymentMethods,
       allPaymentMethods,
       defaultPaymentMethod,
+      tuitionFeeEnabled: feeFlags.tuitionFeeEnabled,
+      otherFeeEnabled: feeFlags.otherFeeEnabled,
       vans,
       permissions: ALL_PERMISSIONS,
       classes,

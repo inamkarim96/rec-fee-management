@@ -149,6 +149,225 @@ test('dashboard session payment positions return session totals and statuses', a
   assertError(await state.admin.get('/dashboard/sessions/0/payment-positions'), 422, 'INVALID_SESSION');
 });
 
+test('academic session breakdown reconciles and fee switches reach bootstrap', async () => {
+  const report = await state.admin.get(`/sessions/${state.sessionId}/report`);
+  assert.equal(report.status, 200, report.text);
+  assert.equal(sum(report.json.months, 'expectedPaisa'), report.json.money.expectedPaisa);
+  assert.equal(sum(report.json.classes, 'expectedPaisa'), report.json.money.expectedPaisa);
+  assert.equal(sum(report.json.months, 'transportPaisa'), report.json.money.transportPaisa);
+  const original = report.json.feeFlags;
+  try {
+    const changed = await state.admin.put('/settings', { tuition_fee_enabled: false, other_fee_enabled: false });
+    assert.equal(changed.status, 200, changed.text);
+    const bootstrap = await state.admin.get('/meta/bootstrap');
+    assert.equal(bootstrap.json.tuitionFeeEnabled, false);
+    assert.equal(bootstrap.json.otherFeeEnabled, false);
+    const updated = await state.admin.get(`/sessions/${state.sessionId}/report`);
+    assert.equal(updated.json.feeFlags.tuitionFeeEnabled, false);
+    assert.equal(updated.json.feeFlags.otherFeeEnabled, false);
+    const structures = await state.admin.get('/fees/structures');
+    assert.equal(structures.status, 200, structures.text);
+    assert.equal(
+      structures.json.rows.some((row) => row.category === 'tuition' || row.category === 'other'),
+      false,
+    );
+    assertError(
+      await state.admin.post('/fees/structures', {
+        scope: 'class',
+        classId: state.class1.id,
+        category: 'tuition',
+        method: 'monthly',
+        amount: '1000',
+        effectiveFrom: state.period,
+      }),
+      422,
+      'FEE_CATEGORY_DISABLED',
+    );
+    const classDays = await state.admin.get(`/fees/class-days?month=${state.period}`);
+    assert.equal(classDays.status, 200, classDays.text);
+    assert.equal(classDays.json.rows.length, 0);
+    const csv = await fetchRaw(`/sessions/${state.sessionId}/report/export?format=csv`);
+    assert.equal(csv.status, 200);
+    const csvText = csv.buffer.toString('utf8');
+    assert.equal(csvText.includes('Tuition'), false);
+    assert.equal(csvText.includes('Other'), false);
+  } finally {
+    await state.admin.put('/settings', {
+      tuition_fee_enabled: original.tuitionFeeEnabled,
+      other_fee_enabled: original.otherFeeEnabled,
+    });
+  }
+});
+
+test('monthly overpayment is included in gross collection in its payment month', async () => {
+  const created = await state.admin.post('/students', {
+    registrationNo: `OVERPAID-${Date.now()}`,
+    name: 'Monthly Payment Student',
+    fatherName: 'Test Father',
+    admissionDate: state.today,
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    transportEnabled: true,
+    transportFee: '1200.00',
+  });
+  assert.equal(created.status, 201, created.text);
+  const studentId = created.json.student.id;
+  const dashboardUrl = `/dashboard/overview?date=${state.today}&month=${state.period}`;
+  const monthlyUrl = `/reports/monthly?month=${state.period}`;
+  const dailyUrl = `/reports/daily?date=${state.today}`;
+  const before = await Promise.all([dashboardUrl, monthlyUrl, dailyUrl].map((url) => state.admin.get(url)));
+  for (const response of before) assert.equal(response.status, 200, response.text);
+
+  const payment = await state.admin.post('/payments', {
+    studentId,
+    classId: state.class1.id,
+    paymentDate: state.today,
+    amount: '29000.50',
+    idempotencyKey: 'monthly-gross-overpayment',
+  });
+  assert.equal(payment.status, 201, payment.text);
+  const after = await Promise.all([dashboardUrl, monthlyUrl, dailyUrl].map((url) => state.admin.get(url)));
+  for (const response of after) assert.equal(response.status, 200, response.text);
+  assert.equal(after[0].json.kpis.monthCollectionPaisa - before[0].json.kpis.monthCollectionPaisa, 2900050);
+  assert.equal(after[1].json.summary.totalCollectionPaisa - before[1].json.summary.totalCollectionPaisa, 2900050);
+  assert.equal(after[2].json.summary.totalCollectionPaisa - before[2].json.summary.totalCollectionPaisa, 2900050);
+  const row = after[1].json.rows.find((item) => item.studentId === studentId);
+  assert.ok(row);
+  assert.equal(row.monthPaidPaisa, 2900050);
+  assert.ok(row.monthPaidPaisa > row.monthExpectedPaisa);
+  assert.equal(row.monthOverpaidPaisa, row.monthPaidPaisa - row.monthExpectedPaisa);
+  assert.equal(row.status, 'OVERPAID');
+  const { buildReportDocument } = await import('../src/export/document.js');
+  const { renderReportExcel } = await import('../src/export/excel.js');
+  const { renderReportPdf } = await import('../src/export/pdf.js');
+  const model = buildReportDocument(after[1].json, { orgName: 'Test', generatedBy: 'Test' });
+  const details = model.tables.find((table) => table.title === 'Student Payment Details');
+  assert.ok(details.columns.some((column) => column.key === 'monthOverpaidPaisa'));
+  assert.equal(details.rows.find((item) => item.studentId === studentId).monthOverpaidPaisa, row.monthOverpaidPaisa);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await renderReportExcel(model));
+  const detailSheet = workbook.getWorksheet('Student Payment Details');
+  const daySheet = workbook.getWorksheet('Day-wise Collection');
+  const classSheet = workbook.getWorksheet('Class-Wise Monthly Summary');
+  assert.ok(detailSheet && daySheet && classSheet);
+  const paidColumn = details.columns.findIndex((column) => column.key === 'monthPaidPaisa') + 1;
+  assert.match(detailSheet.getCell(5, paidColumn).value.formula, /SUMIF/);
+  assert.match(detailSheet.getCell(5 + details.rows.length, paidColumn).value.formula, /SUM/);
+  assert.ok(classSheet.getCell(5, 7).value.formula);
+  const summarySheet = workbook.getWorksheet('Summary');
+  const summaryRow = summarySheet.getColumn(1).values.findIndex((value) => value === 'Monthly Collection (incl. overpaid)');
+  assert.ok(summaryRow > 2);
+  assert.equal(summarySheet.getCell(summaryRow, 2).value.formula, `SUM(B${summaryRow - 2}:B${summaryRow - 1})`);
+  assert.equal(summarySheet.getCell(summaryRow, 2).value.result, after[1].json.summary.totalCollectionPaisa / 100);
+  assert.ok((await renderReportPdf(model)).length > 0);
+
+  // In transport-only mode (tuition & other off), a non-transport student does
+  // not change expected/outstanding dues and is excluded from the transport dues list.
+  await state.admin.put('/settings', { tuition_fee_enabled: false, other_fee_enabled: false });
+  try {
+    const beforeDisabled = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    const nonTransport = await state.admin.post('/students', {
+      registrationNo: `NO-TRANSPORT-${Date.now()}`,
+      name: 'Non Transport Student',
+      fatherName: 'Test Father',
+      admissionDate: state.today,
+      classId: state.class1.id,
+      feeMethod: 'monthly',
+      transportEnabled: false,
+    });
+    assert.equal(nonTransport.status, 201, nonTransport.text);
+    const unchanged = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    assert.equal(unchanged[0].json.kpis.totalExpectedPaisa, beforeDisabled[0].json.kpis.totalExpectedPaisa);
+    assert.equal(unchanged[0].json.kpis.outstandingPaisa, beforeDisabled[0].json.kpis.outstandingPaisa);
+    assert.equal(unchanged[1].json.summary.totalExpectedPaisa, beforeDisabled[1].json.summary.totalExpectedPaisa);
+    assert.equal(unchanged[1].json.summary.totalOutstandingPaisa, beforeDisabled[1].json.summary.totalOutstandingPaisa);
+    assert.ok(!unchanged[1].json.rows.some((item) => item.studentId === nonTransport.json.student.id));
+  } finally {
+    await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
+  }
+});
+
+test('an earlier month overpayment does not settle the next month', async () => {
+  const previous = util.addMonths(state.period, -1);
+  const created = await state.admin.post('/students', {
+    registrationNo: `MONTH-BOUNDARY-${Date.now()}`,
+    name: 'Month Boundary Student',
+    fatherName: 'Test Father',
+    admissionDate: util.monthStart(previous),
+    classId: state.class1.id,
+    feeMethod: 'monthly',
+    transportEnabled: true,
+    transportFee: '1200.00',
+  });
+  assert.equal(created.status, 201, created.text);
+  const studentId = created.json.student.id;
+  const payment = await state.admin.post('/payments', {
+    studentId,
+    classId: state.class1.id,
+    paymentDate: util.monthStart(previous),
+    amount: '29000.50',
+    idempotencyKey: 'previous-month-overpayment',
+  });
+  assert.equal(payment.status, 201, payment.text);
+  const report = await state.admin.get(`/reports/monthly?month=${state.period}`);
+  assert.equal(report.status, 200, report.text);
+  const row = report.json.rows.find((item) => item.studentId === studentId);
+  assert.ok(row && row.monthExpectedPaisa > 0);
+  assert.equal(row.monthPaidPaisa, 0);
+  assert.equal(row.monthOverpaidPaisa, 0);
+  assert.equal(row.monthOutstandingPaisa, row.monthExpectedPaisa);
+  assert.equal(row.outstandingPaisa, row.monthExpectedPaisa);
+});
+
+test('dashboard collection and credits reconcile with posted payments', async () => {
+  const { getDb } = await import('../src/db.js');
+  const db = getDb();
+  const year = state.period.slice(0, 4);
+  const start = util.monthStart(state.period);
+  const end = util.monthEnd(state.period);
+  const expected = await db.all(
+    'SELECT student_id, SUM(amount_due_paisa) AS total FROM fee_obligations WHERE period = $1 GROUP BY student_id',
+    [state.period],
+  );
+  const paid = await db.all(
+    "SELECT student_id, SUM(amount_paisa) AS total FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2 GROUP BY student_id",
+    [start, end],
+  );
+  const expectedMap = new Map(expected.map((row) => [row.student_id, row.total]));
+  const credits = paid.reduce((total, row) => total + Math.max(0, row.total - (expectedMap.get(row.student_id) ?? 0)), 0);
+  if (paid.length) {
+    const student = paid[0];
+    const detail = await state.admin.get(`/students/${student.student_id}/financials?date=${state.today}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.json.financials.currentMonthOverpaidPaisa,
+      Math.max(0, student.total - (expectedMap.get(student.student_id) ?? 0)));
+  }
+  const yearPaid = await db.get(
+    "SELECT COALESCE(SUM(amount_paisa), 0) AS total FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2",
+    [`${year}-01-01`, `${year}-12-31`],
+  );
+  const monthlyReport = await state.admin.get(`/reports/monthly?month=${state.period}`);
+  assert.equal(monthlyReport.status, 200, monthlyReport.text);
+  const classWiseReport = await state.admin.get(`/reports/class-wise?from=${start}&to=${end}`);
+  assert.equal(classWiseReport.status, 200, classWiseReport.text);
+
+  for (const session of ['', `&sessionId=${state.sessionId}`]) {
+    const result = await state.admin.get(`/dashboard/overview?date=${state.today}&month=${state.period}${session}`);
+    assert.equal(result.status, 200, result.text);
+    if (!session) {
+      assert.equal(result.json.kpis.overpaidPaisa, credits);
+      assert.equal(result.json.kpis.yearCollectionPaisa, yearPaid.total);
+      assert.equal(result.json.kpis.monthCollectionPaisa, monthlyReport.json.summary.totalCollectionPaisa);
+      assert.equal(result.json.kpis.monthCollectionPaisa, classWiseReport.json.totals.collectionPaisa);
+      assert.equal(result.json.kpis.monthExpectedPaisa, monthlyReport.json.summary.totalExpectedPaisa);
+      assert.equal(result.json.kpis.outstandingPaisa, monthlyReport.json.summary.monthOutstandingPaisa);
+      assert.equal(sum(result.json.classCards, 'monthCollectionPaisa'), result.json.kpis.monthCollectionPaisa);
+      assert.equal(sum(result.json.classCards, 'monthExpectedPaisa'), result.json.kpis.monthExpectedPaisa);
+      assert.equal(sum(result.json.classCards, 'outstandingPaisa'), result.json.kpis.outstandingPaisa);
+    }
+  }
+});
+
 before(async () => {
   if (process.env.TEST_DATABASE_URL) {
     process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;

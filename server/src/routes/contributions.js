@@ -25,6 +25,7 @@ import {
   markStudentObligationsStale,
 } from '../services/contributions.js';
 import { buildMonthlyReport } from '../services/reports.js';
+import { isFeeCategoryEnabled, loadFeeFlags } from '../services/feeSettings.js';
 
 const router = express.Router();
 
@@ -45,6 +46,16 @@ const structureSchema = z.object({
   effectiveTo: periodField.optional().nullable(),
   note: z.string().trim().max(300).optional().nullable(),
 });
+
+async function assertCategoryEnabled(db, category) {
+  if (isFeeCategoryEnabled(category, await loadFeeFlags(db))) return;
+  const label = category === 'tuition' ? 'Tuition' : 'Other charge';
+  throw new HttpError(
+    422,
+    'FEE_CATEGORY_DISABLED',
+    `${label} contributions are turned off by the Super Admin.`,
+  );
+}
 
 async function validateTarget(db, data) {
   if (data.scope === 'class') {
@@ -89,10 +100,18 @@ router.get(
       params.push(value);
       return `$${params.length}`;
     };
+    const feeFlags = await loadFeeFlags(db);
+    const requestedCategory = req.query.category ? String(req.query.category) : null;
+    if (requestedCategory && !isFeeCategoryEnabled(requestedCategory, feeFlags)) {
+      res.json({ rows: [] });
+      return;
+    }
     if (req.query.classId) where.push(`fs.class_id = ${ph(Number(req.query.classId))}`);
     if (req.query.studentId) where.push(`fs.student_id = ${ph(Number(req.query.studentId))}`);
     if (req.query.scope) where.push(`fs.scope = ${ph(String(req.query.scope))}`);
-    if (req.query.category) where.push(`fs.category = ${ph(String(req.query.category))}`);
+    if (requestedCategory) where.push(`fs.category = ${ph(requestedCategory)}`);
+    if (!feeFlags.tuitionFeeEnabled) where.push("COALESCE(fs.category, 'tuition') <> 'tuition'");
+    if (!feeFlags.otherFeeEnabled) where.push("COALESCE(fs.category, 'tuition') <> 'other'");
     const rows = (
       await db.all(
         `SELECT fs.*, c.name AS class_name, s.name AS student_name, s.registration_no
@@ -133,6 +152,7 @@ router.post(
     const data = validate(structureSchema, req.body);
     await validateTarget(db, data);
     const category = data.category || 'tuition';
+    await assertCategoryEnabled(db, category);
     const isExempt = Boolean(data.isExempt);
     const amountPaisa = parseMoneyToPaisa(data.amount);
     const discountPaisa = data.discount == null || data.discount === '' ? 0 : parseMoneyToPaisa(data.discount);
@@ -220,6 +240,7 @@ router.put(
     };
     if (merged.scope === 'class') merged.studentId = null;
     if (merged.scope === 'student') merged.classId = null;
+    await assertCategoryEnabled(db, merged.category);
     await validateTarget(db, merged);
     const amountPaisa = parseMoneyToPaisa(merged.amount);
     const discountPaisa =
@@ -330,9 +351,14 @@ router.get(
   requirePermission('fees.view'),
   asyncHandler(async (req, res) => {
     const db = getDb();
+    const feeFlags = await loadFeeFlags(db);
     const month = req.query.month ? String(req.query.month) : currentPeriodPKT();
     if (!isValidPeriod(month)) {
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month.');
+    }
+    if (!feeFlags.tuitionFeeEnabled) {
+      res.json({ month, rows: [] });
+      return;
     }
     const where = ['date BETWEEN $1 AND $2'];
     const params = [monthStart(month), monthEnd(month)];
@@ -374,6 +400,7 @@ router.post(
   requirePermission('fees.manage'),
   asyncHandler(async (req, res) => {
     const db = getDb();
+    await assertCategoryEnabled(db, 'tuition');
     const data = validate(classDaysSchema, req.body);
     const klass = await db.get('SELECT * FROM classes WHERE id = $1', [data.classId]);
     if (!klass) throw new HttpError(404, 'CLASS_NOT_FOUND', 'Class not found.');
@@ -413,6 +440,7 @@ router.put(
   requirePermission('fees.manage'),
   asyncHandler(async (req, res) => {
     const db = getDb();
+    await assertCategoryEnabled(db, 'tuition');
     const id = Number(req.params.id);
     const old = await db.get('SELECT * FROM scheduled_class_dates WHERE id = $1', [id]);
     if (!old) throw new HttpError(404, 'CLASS_DAY_NOT_FOUND', 'Class day not found.');
@@ -449,6 +477,7 @@ router.delete(
   requirePermission('fees.manage'),
   asyncHandler(async (req, res) => {
     const db = getDb();
+    await assertCategoryEnabled(db, 'tuition');
     const id = Number(req.params.id);
     const row = await db.get('SELECT * FROM scheduled_class_dates WHERE id = $1', [id]);
     if (!row) throw new HttpError(404, 'CLASS_DAY_NOT_FOUND', 'Class day not found.');
@@ -475,38 +504,44 @@ router.get(
       throw new HttpError(422, 'INVALID_MONTH', 'Enter a valid month.');
     }
     const report = await buildMonthlyReport(db, { month });
-    const classStructures = await db.all(
-      `SELECT fs.* FROM fee_structures fs
-       WHERE fs.scope = 'class' AND fs.category = 'tuition' AND fs.effective_from <= $1
-         AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
-       ORDER BY fs.effective_from DESC, fs.id DESC`,
-      [month, month],
-    );
-    const structureByClass = new Map();
-    for (const s of classStructures) {
-      if (!structureByClass.has(s.class_id)) structureByClass.set(s.class_id, s);
+    const feeFlags = await loadFeeFlags(db);
+    let structureByClass = new Map();
+    let overrides = new Map();
+    let dayCounts = new Map();
+    if (feeFlags.tuitionFeeEnabled) {
+      const classStructures = await db.all(
+        `SELECT fs.* FROM fee_structures fs
+         WHERE fs.scope = 'class' AND fs.category = 'tuition' AND fs.effective_from <= $1
+           AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
+         ORDER BY fs.effective_from DESC, fs.id DESC`,
+        [month, month],
+      );
+      structureByClass = new Map();
+      for (const s of classStructures) {
+        if (!structureByClass.has(s.class_id)) structureByClass.set(s.class_id, s);
+      }
+      overrides = new Map(
+        (
+          await db.all(
+            `SELECT s.class_id, COUNT(*) AS c FROM fee_structures fs
+             JOIN students s ON s.id = fs.student_id
+             WHERE fs.scope = 'student' AND fs.effective_from <= $1
+               AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
+             GROUP BY s.class_id`,
+            [month, month],
+          )
+        ).map((r) => [r.class_id, r.c]),
+      );
+      dayCounts = new Map(
+        (
+          await db.all(
+            `SELECT class_id, COUNT(*) AS c FROM scheduled_class_dates
+             WHERE date BETWEEN $1 AND $2 GROUP BY class_id`,
+            [monthStart(month), monthEnd(month)],
+          )
+        ).map((r) => [r.class_id, r.c]),
+      );
     }
-    const overrides = new Map(
-      (
-        await db.all(
-          `SELECT s.class_id, COUNT(*) AS c FROM fee_structures fs
-           JOIN students s ON s.id = fs.student_id
-           WHERE fs.scope = 'student' AND fs.effective_from <= $1
-             AND (fs.effective_to IS NULL OR fs.effective_to >= $2)
-           GROUP BY s.class_id`,
-          [month, month],
-        )
-      ).map((r) => [r.class_id, r.c]),
-    );
-    const dayCounts = new Map(
-      (
-        await db.all(
-          `SELECT class_id, COUNT(*) AS c FROM scheduled_class_dates
-           WHERE date BETWEEN $1 AND $2 GROUP BY class_id`,
-          [monthStart(month), monthEnd(month)],
-        )
-      ).map((r) => [r.class_id, r.c]),
-    );
     const classes = report.classSummary.map((cs) => {
       const structure = structureByClass.get(cs.classId);
       return {

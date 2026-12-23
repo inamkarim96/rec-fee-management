@@ -57,9 +57,10 @@ function totalRow(label, value, type = 'money') {
 }
 
 function monthlyStudentStatusRank(row) {
-  if (row.status === 'PAID' || row.status === 'OVERPAID') return 0;
-  if (row.status === 'PARTIAL') return 1;
-  return 2;
+  if (row.status === 'OVERPAID') return 0;
+  if (row.status === 'PAID') return 1;
+  if (row.status === 'PARTIAL') return 2;
+  return 3;
 }
 
 function formatCell(value, type) {
@@ -75,7 +76,18 @@ function formatCell(value, type) {
 
 export { formatCell, money, dateLabel, method, statusLabel };
 
-export function buildReportDocument(report, { orgName, generatedBy, generatedAt = nowIso() }) {
+export function buildReportDocument(
+  report,
+  {
+    orgName,
+    generatedBy,
+    generatedAt = nowIso(),
+    tuitionFeeEnabled = true,
+    otherFeeEnabled = true,
+  },
+) {
+  const tuitionEnabled = report.feeFlags?.tuitionFeeEnabled ?? tuitionFeeEnabled;
+  const otherEnabled = report.feeFlags?.otherFeeEnabled ?? otherFeeEnabled;
   const meta = [{ label: 'Organization', value: orgName }];
   const summary = [];
   const tables = [];
@@ -203,7 +215,9 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
     summary.push(
       { label: 'Months Included', value: String(report.summary.totalMonths) },
       { label: 'Transactions', value: String(report.summary.totalTransactions) },
-      { label: 'Total Collection', value: money(report.summary.totalCollectionPaisa) },
+      { label: 'Collection excluding overpaid', value: money(report.summary.totalCollectionPaisa - report.summary.totalOverpaidPaisa) },
+      { label: 'Overpaid', value: money(report.summary.totalOverpaidPaisa) },
+      { label: 'Total Collection (incl. overpaid)', value: money(report.summary.totalCollectionPaisa) },
       { label: 'Expected Contributions', value: money(report.summary.totalExpectedPaisa) },
       { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
       {
@@ -223,6 +237,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         { key: 'totalTransactions', label: 'Txns', width: 36, type: 'number', align: 'right' },
         { key: 'totalExpectedPaisa', label: 'Expected', width: 64, type: 'money', align: 'right' },
         { key: 'totalCollectionPaisa', label: 'Collected', width: 64, type: 'money', align: 'right' },
+        { key: 'totalOverpaidPaisa', label: 'Overpaid', width: 55, type: 'money', align: 'right' },
         { key: 'collectionRate', label: 'Rate', width: 38, type: 'percent', align: 'right' },
       ],
       rows: reports.map((monthly) => ({
@@ -275,13 +290,16 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
               : '-',
         },
         { key: 'monthPaidPaisa', label: 'Paid', width: 56, type: 'money', align: 'right' },
+        { key: 'monthOverpaidPaisa', label: 'Overpaid', width: 55, type: 'money', align: 'right' },
         { key: 'monthExpectedPaisa', label: 'Expected', width: 54, type: 'money', align: 'right' },
+        { key: 'monthPaymentBasisPaisa', label: 'Payment basis', width: 58, type: 'money', align: 'right' },
         { key: 'status', label: 'Status', width: 32, type: 'status' },
       ],
       rows: studentRows,
       totals: {
         studentName: 'Grand Total',
         monthPaidPaisa: report.summary.totalCollectionPaisa,
+        monthOverpaidPaisa: report.summary.totalOverpaidPaisa,
         monthExpectedPaisa: report.summary.totalExpectedPaisa,
       },
     });
@@ -297,6 +315,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
           };
           group.rows.push({
             groupLabel: dateLabel(payment.date),
+            monthLabel: monthly.monthLabel,
             studentName: row.studentName,
             registrationNo: row.registrationNo,
             className: row.className,
@@ -312,6 +331,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       tables.push({
         title: 'Day-wise Collection',
         columns: [
+          { key: 'monthLabel', label: 'Month', width: 58, type: 'text' },
           { key: 'groupLabel', label: 'Payment Date', width: 78, type: 'text' },
           { key: 'studentName', label: 'Student', width: 88, type: 'text' },
           { key: 'registrationNo', label: 'Reg. No.', width: 54, type: 'text' },
@@ -374,7 +394,9 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       { label: 'Partial Payments', value: String(report.summary.studentsPartial) },
       { label: 'No Payment', value: String(report.summary.studentsNoPayment) },
       { label: 'Transactions', value: String(report.summary.totalTransactions) },
-      { label: 'Monthly Collection', value: money(report.summary.totalCollectionPaisa) },
+      { label: 'Collection excluding overpaid', value: money(report.summary.totalCollectionPaisa - report.summary.totalOverpaidPaisa) },
+      { label: 'Overpaid', value: money(report.summary.totalOverpaidPaisa) },
+      { label: 'Monthly Collection (incl. overpaid)', value: money(report.summary.totalCollectionPaisa) },
       { label: 'Expected Contributions', value: money(report.summary.totalExpectedPaisa) },
       { label: 'Collection Rate', value: `${report.summary.collectionRate}%` },
     );
@@ -395,7 +417,9 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
               : '—',
         },
         { key: 'monthPaidPaisa', label: 'Paid', width: 58, type: 'money', align: 'right' },
+        { key: 'monthOverpaidPaisa', label: 'Overpaid', width: 55, type: 'money', align: 'right' },
         { key: 'monthExpectedPaisa', label: 'Expected', width: 55, type: 'money', align: 'right' },
+        { key: 'monthPaymentBasisPaisa', label: 'Payment basis', width: 58, type: 'money', align: 'right' },
         { key: 'status', label: 'Status', width: 32, type: 'status' },
       ],
       rows: [...report.rows].sort(
@@ -407,6 +431,7 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
       totals: {
         studentName: 'Grand Total',
         monthPaidPaisa: report.summary.totalCollectionPaisa,
+        monthOverpaidPaisa: report.summary.totalOverpaidPaisa,
         monthExpectedPaisa: report.summary.totalExpectedPaisa,
       },
     });
@@ -671,9 +696,9 @@ export function buildReportDocument(report, { orgName, generatedBy, generatedAt 
         { key: 'expectedPaisa', label: 'Expected', width: 72, type: 'money', align: 'right' },
         { key: 'collectedPaisa', label: 'Collected', width: 72, type: 'money', align: 'right' },
         { key: 'outstandingPaisa', label: 'Outstanding', width: 78, type: 'money', align: 'right' },
-        { key: 'tuitionPaisa', label: 'Tuition', width: 66, type: 'money', align: 'right' },
+        ...(tuitionEnabled ? [{ key: 'tuitionPaisa', label: 'Tuition', width: 66, type: 'money', align: 'right' }] : []),
         { key: 'transportPaisa', label: 'Transport', width: 66, type: 'money', align: 'right' },
-        { key: 'otherPaisa', label: 'Other', width: 58, type: 'money', align: 'right' },
+        ...(otherEnabled ? [{ key: 'otherPaisa', label: 'Other', width: 58, type: 'money', align: 'right' }] : []),
         { key: 'discountPaisa', label: 'Discount', width: 64, type: 'money', align: 'right' },
       ],
       rows: report.months,

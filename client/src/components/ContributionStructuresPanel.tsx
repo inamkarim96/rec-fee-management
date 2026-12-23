@@ -62,6 +62,8 @@ export default function ContributionStructuresPanel({
   onChanged?: () => void;
 }) {
   const { bootstrap, has } = useAuth();
+  const tuitionEnabled = bootstrap?.tuitionFeeEnabled !== false;
+  const otherEnabled = bootstrap?.otherFeeEnabled !== false;
   const toast = useToast();
   const [category, setCategory] = useState<FeeCategory | 'all'>(fixedCategory ?? 'all');
   const [scope, setScope] = useState<FeeScope | 'all'>(fixedScope ?? 'all');
@@ -78,7 +80,13 @@ export default function ContributionStructuresPanel({
     [category, scope, fixedCategory, fixedScope],
   );
 
+  useEffect(() => {
+    if (category === 'tuition' && !tuitionEnabled && fixedCategory !== 'tuition') setCategory('all');
+    if (category === 'other' && !otherEnabled && fixedCategory !== 'other') setCategory('all');
+  }, [category, fixedCategory, otherEnabled, tuitionEnabled]);
+
   const canManage = has('fees.manage');
+  if ((fixedCategory === 'tuition' && !tuitionEnabled) || (fixedCategory === 'other' && !otherEnabled)) return null;
   const rows = (structures.data?.rows ?? []).filter(
     (row) => !onlyAdjusted || row.isExempt || row.discountPaisa > 0,
   );
@@ -132,9 +140,9 @@ export default function ContributionStructuresPanel({
                 aria-label="Filter by category"
               >
                 <option value="all">All categories</option>
-                <option value="tuition">Tuition</option>
+                {tuitionEnabled ? <option value="tuition">Tuition</option> : null}
                 <option value="transport">Transport</option>
-                <option value="other">Other</option>
+                {otherEnabled ? <option value="other">Other</option> : null}
               </Select>
             ) : null}
             {!fixedScope ? (
@@ -245,6 +253,8 @@ export function FeeStructureModal({
   onSaved: () => void;
 }) {
   const { bootstrap } = useAuth();
+  const tuitionEnabled = bootstrap?.tuitionFeeEnabled !== false;
+  const otherEnabled = bootstrap?.otherFeeEnabled !== false;
   const toast = useToast();
   const [scope, setScope] = useState<FeeScope>('class');
   const [classId, setClassId] = useState('');
@@ -277,7 +287,11 @@ export function FeeStructureModal({
           }
         : null,
     );
-    setCategory(structure?.category ?? fixedCategory ?? 'tuition');
+    setCategory(
+      structure?.category ??
+        fixedCategory ??
+        (tuitionEnabled ? 'tuition' : otherEnabled ? 'other' : 'transport'),
+    );
     setMethod(structure?.method ?? 'monthly');
     setAmount(structure ? toRupeesInput(structure.amountPaisa) : '');
     setDiscount(structure && structure.discountPaisa > 0 ? toRupeesInput(structure.discountPaisa) : '');
@@ -286,7 +300,7 @@ export function FeeStructureModal({
     setEffectiveTo(structure?.effectiveTo ?? '');
     setNote(structure?.note ?? '');
     setError(null);
-  }, [open, structure, fixedScope, fixedCategory, defaultClassId, defaultPeriod]);
+  }, [open, structure, fixedScope, fixedCategory, defaultClassId, defaultPeriod, tuitionEnabled, otherEnabled]);
 
   const submit = async () => {
     if (!fixedScope && scope === 'class' && !classId) {
@@ -398,9 +412,9 @@ export function FeeStructureModal({
                 value={category}
                 onChange={(event) => setCategory(event.target.value as FeeCategory)}
               >
-                <option value="tuition">Tuition contribution</option>
+                {tuitionEnabled ? <option value="tuition">Tuition contribution</option> : null}
                 <option value="transport">Transport contribution</option>
-                <option value="other">Other charge</option>
+                {otherEnabled ? <option value="other">Other charge</option> : null}
               </Select>
             </Field>
           ) : null}
@@ -431,7 +445,7 @@ export function FeeStructureModal({
               placeholder="0.00"
             />
           </Field>
-          <Field label="Discount (Rs)" hint="Applied to the tuition component first." htmlFor="contribution-discount">
+          <Field label="Discount (Rs)" hint="Applied to the selected contribution category." htmlFor="contribution-discount">
             <Input
               id="contribution-discount"
               type="number"

@@ -746,7 +746,7 @@ export default function ContributionCollectionPage() {
                             : 'No transport'}
                       </Badge>
                     ) : null}
-                    <StatusBadge status={financialData.financials.status} />
+                    <StatusBadge status={financialData.financials.currentMonthStatus ?? financialData.financials.status} />
                   </div>
                 </div>
 
@@ -761,14 +761,14 @@ export default function ContributionCollectionPage() {
                 ) : null}
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  <div className="rounded-lg bg-white/90 px-2.5 py-2">
+                  {bootstrap?.tuitionFeeEnabled !== false ? <div className="rounded-lg bg-white/90 px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
                       Tuition ({monthLabel(financialData.currentPeriod).split(' ')[0]})
                     </p>
                     <p className="mt-0.5 font-semibold text-slate-900">
                       {formatMoney(financialData.financials.currentMonthTuitionPaisa ?? financialData.financials.currentMonthExpectedPaisa)}
                     </p>
-                  </div>
+                  </div> : null}
                   <div className="rounded-lg bg-white/90 px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
                       Transport ({monthLabel(financialData.currentPeriod).split(' ')[0]})
@@ -787,18 +787,18 @@ export default function ContributionCollectionPage() {
                   </div>
                   <div className="rounded-lg bg-white/90 px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                      {financialData.financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining'}
+                      {(financialData.financials.currentMonthOverpaidPaisa ?? 0) > 0 ? 'Month overpayment' : 'Total remaining'}
                     </p>
                     <p
                       className={`mt-0.5 font-semibold ${
-                        financialData.financials.outstandingPaisa > 0
+                        (financialData.financials.currentMonthOverpaidPaisa ?? 0) <= 0 && financialData.financials.outstandingPaisa > 0
                           ? 'text-rose-600'
                           : 'text-emerald-700'
                       }`}
                     >
                       {formatMoney(
-                        financialData.financials.overpaidPaisa > 0
-                          ? financialData.financials.overpaidPaisa
+                        (financialData.financials.currentMonthOverpaidPaisa ?? 0) > 0
+                          ? financialData.financials.currentMonthOverpaidPaisa ?? 0
                           : Math.max(0, financialData.financials.outstandingPaisa),
                       )}
                     </p>
@@ -1018,7 +1018,7 @@ export default function ContributionCollectionPage() {
                     )}
                   </button>
                 ) : null}
-                {(financials.tuitionRemainingPaisa ?? 0) > 0 ? (
+                {bootstrap?.tuitionFeeEnabled !== false && (financials.tuitionRemainingPaisa ?? 0) > 0 ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -1228,31 +1228,31 @@ export default function ContributionCollectionPage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                      Current status
+                      Month status
                     </span>
-                    <StatusBadge status={financials.status} />
+                    <StatusBadge status={financials.currentMonthStatus ?? financials.status} />
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                     <div className="flex items-end justify-between">
                       <div>
                         <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                          {financials.overpaidPaisa > 0 ? 'Credit balance' : 'Remaining balance'}
+                          {(financials.currentMonthOverpaidPaisa ?? 0) > 0 ? 'Month overpayment' : 'Total remaining balance'}
                         </p>
                         <p
                           className={`mt-1 text-2xl font-semibold ${
-                            financials.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
+                            (financials.currentMonthOverpaidPaisa ?? 0) <= 0 && financials.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'
                           }`}
                         >
                           {formatMoney(
-                            financials.overpaidPaisa > 0
-                              ? financials.overpaidPaisa
+                            (financials.currentMonthOverpaidPaisa ?? 0) > 0
+                              ? financials.currentMonthOverpaidPaisa ?? 0
                               : Math.max(0, financials.outstandingPaisa),
                           )}
                         </p>
                       </div>
                       <CircleDollarSign
                         className={`h-8 w-8 ${
-                          financials.outstandingPaisa > 0 ? 'text-rose-200' : 'text-emerald-200'
+                          (financials.currentMonthOverpaidPaisa ?? 0) <= 0 && financials.outstandingPaisa > 0 ? 'text-rose-200' : 'text-emerald-200'
                         }`}
                       />
                     </div>
@@ -1299,14 +1299,14 @@ export default function ContributionCollectionPage() {
                         ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
                         : ''}
                     </p>
-                    {(financials.tuitionPaisa ?? 0) > 0 || (financials.transportPaisa ?? 0) > 0 ? (
+                    {(bootstrap?.tuitionFeeEnabled !== false && (financials.tuitionPaisa ?? 0) > 0) || (financials.transportPaisa ?? 0) > 0 ? (
                       <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-indigo-100/80 pt-2 text-[11px]">
-                        <div>
+                        {bootstrap?.tuitionFeeEnabled !== false ? <div>
                           <span className="text-slate-500">Tuition due: </span>
                           <span className="font-semibold text-slate-800">
                             {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
                           </span>
-                        </div>
+                        </div> : null}
                         <div>
                           <span className="text-slate-500">Transport due: </span>
                           <span className="font-semibold text-sky-700">

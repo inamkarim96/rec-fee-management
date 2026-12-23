@@ -113,9 +113,11 @@ export default function StudentFormModal({
       contact: form.contact.trim() || null,
       admissionDate: form.admissionDate,
       classId: Number(form.classId),
-      feeMethod: form.feeMethod,
-      monthlyFee: form.monthlyFee.trim() || null,
-      classDayRate: form.classDayRate.trim() || null,
+      ...(bootstrap?.tuitionFeeEnabled !== false ? {
+        feeMethod: form.feeMethod,
+        monthlyFee: form.monthlyFee.trim() || null,
+        classDayRate: form.classDayRate.trim() || null,
+      } : {}),
       transportFee: form.transportFee.trim() || null,
       transportEnabled: form.transportEnabled,
       vanId: form.transportEnabled && form.vanId ? Number(form.vanId) : null,
@@ -299,9 +301,10 @@ export default function StudentFormModal({
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <div className="mb-3 flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-indigo-600" />
-            <h3 className="text-sm font-semibold text-slate-800">Contribution method & override</h3>
+            <h3 className="text-sm font-semibold text-slate-800">{bootstrap?.tuitionFeeEnabled !== false ? 'Contribution method & override' : 'Transport settings'}</h3>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {bootstrap?.tuitionFeeEnabled !== false ? <>
             <Field label="Contribution method" htmlFor="contribution-method">
               <Select
                 id="contribution-method"
@@ -344,6 +347,7 @@ export default function StudentFormModal({
                 placeholder="0.00"
               />
             </Field>
+            </> : null}
             <Field
               label="Transport contribution (Rs)"
               hint="Leave blank to use van / class contribution."

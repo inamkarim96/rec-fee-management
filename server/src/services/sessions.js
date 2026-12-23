@@ -75,8 +75,29 @@ export async function listSessions(db) {
     `SELECT s.*,
        (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id) AS enrolled_students,
        (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id AND e.status = 'enrolled') AS active_students,
-       (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o WHERE o.session_id = s.id) AS expected_paisa,
-       (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p WHERE p.session_id = s.id AND p.status = 'posted') AS collected_paisa,
+       (SELECT COALESCE(SUM(o.amount_due_paisa), 0)
+        FROM fee_obligations o
+        WHERE o.session_id = s.id
+          AND o.period BETWEEN substr(s.start_date, 1, 7) AND substr(s.end_date, 1, 7)) AS expected_paisa,
+       (SELECT COALESCE(SUM(p.amount_paisa), 0)
+        FROM payments p
+        WHERE p.session_id = s.id AND p.status = 'posted'
+          AND p.payment_date BETWEEN s.start_date AND s.end_date) AS collected_paisa,
+       (SELECT COALESCE(SUM(CASE WHEN b.expected > b.paid THEN b.expected - b.paid ELSE 0 END), 0)
+        FROM (
+          SELECT o.student_id, o.period,
+                 SUM(o.amount_due_paisa) AS expected,
+                 COALESCE((
+                   SELECT SUM(p.amount_paisa) FROM payments p
+                   WHERE p.student_id = o.student_id AND p.session_id = s.id
+                     AND p.status = 'posted'
+                     AND substr(p.payment_date, 1, 7) = o.period
+                 ), 0) AS paid
+          FROM fee_obligations o
+          WHERE o.session_id = s.id
+            AND o.period BETWEEN substr(s.start_date, 1, 7) AND substr(s.end_date, 1, 7)
+          GROUP BY o.student_id, o.period
+        ) b) AS outstanding_paisa,
        (SELECT COUNT(*) FROM promotion_records pr WHERE pr.from_session_id = s.id AND pr.status = 'applied') AS promoted_out,
        (SELECT COUNT(*) FROM promotion_records pr WHERE pr.to_session_id = s.id AND pr.status = 'applied') AS promoted_in
      FROM academic_sessions s
@@ -88,7 +109,7 @@ export async function listSessions(db) {
     activeStudents: row.active_students,
     expectedPaisa: row.expected_paisa,
     collectedPaisa: row.collected_paisa,
-    outstandingPaisa: Math.max(0, row.expected_paisa - row.collected_paisa),
+    outstandingPaisa: row.outstanding_paisa,
     promotedOut: row.promoted_out,
     promotedIn: row.promoted_in,
   }));
@@ -382,6 +403,19 @@ export async function enrollExistingStudents(db, session) {
   return { enrolled: result.length, ...candidates };
 }
 
+// Stored obligation amounts are authoritative and already reflect dynamic
+// fee switches (tuition/other/transport) for the session period.
+export async function sessionObligationRows(db, sessionId) {
+  return db.all(
+    `SELECT o.*
+     FROM fee_obligations o
+     JOIN academic_sessions a ON a.id = o.session_id
+     WHERE o.session_id = $1
+       AND o.period BETWEEN substr(a.start_date, 1, 7) AND substr(a.end_date, 1, 7)`,
+    [Number(sessionId)],
+  );
+}
+
 export async function sessionSummary(db, sessionId) {
   const session = await requireSession(db, sessionId);
   const counts = await db.get(
@@ -398,26 +432,46 @@ export async function sessionSummary(db, sessionId) {
      WHERE e.session_id = $1`,
     [Number(sessionId)],
   );
-  const money = await db.get(
-    `SELECT
-       COALESCE((SELECT SUM(amount_due_paisa) FROM fee_obligations WHERE session_id = $1), 0) AS expected,
-       COALESCE((SELECT SUM(amount_paisa) FROM payments WHERE session_id = $2 AND status = 'posted'), 0) AS collected,
-       COALESCE((SELECT SUM(tuition_paisa) FROM fee_obligations WHERE session_id = $3), 0) AS tuition,
-       COALESCE((SELECT SUM(transport_paisa) FROM fee_obligations WHERE session_id = $4), 0) AS transport,
-       COALESCE((SELECT SUM(other_paisa) FROM fee_obligations WHERE session_id = $5), 0) AS other,
-       COALESCE((SELECT SUM(discount_paisa) FROM fee_obligations WHERE session_id = $6), 0) AS discount,
-       COALESCE((SELECT SUM(tuition_paisa + transport_paisa + other_paisa - discount_paisa) FROM fee_obligations WHERE session_id = $7), 0) AS net
-    `,
-    [
-      Number(sessionId),
-      Number(sessionId),
-      Number(sessionId),
-      Number(sessionId),
-      Number(sessionId),
-      Number(sessionId),
-      Number(sessionId),
-    ],
+  const obligations = await sessionObligationRows(db, sessionId);
+  const money = obligations.reduce((total, row) => {
+    total.expected += row.amount_due_paisa;
+    total.tuition += row.tuition_paisa;
+    total.transport += row.transport_paisa;
+    total.other += row.other_paisa;
+    total.discount += row.discount_paisa;
+    total.net += row.amount_due_paisa;
+    return total;
+  }, { expected: 0, tuition: 0, transport: 0, other: 0, discount: 0, net: 0 });
+  const paidRows = await db.all(
+    `SELECT p.student_id, substr(p.payment_date, 1, 7) AS period,
+            COALESCE(SUM(p.amount_paisa), 0) AS paid
+     FROM payments p JOIN academic_sessions a ON a.id = p.session_id
+     WHERE p.session_id = $1 AND p.status = 'posted'
+       AND p.payment_date BETWEEN a.start_date AND a.end_date
+     GROUP BY p.student_id, substr(p.payment_date, 1, 7)`,
+    [Number(sessionId)],
   );
+  const paidByStudentPeriod = new Map();
+  let collected = 0;
+  for (const row of paidRows) {
+    const amount = Number(row.paid) || 0;
+    collected += amount;
+    paidByStudentPeriod.set(`${row.student_id}:${row.period}`, amount);
+  }
+  const expectedByStudentPeriod = new Map();
+  for (const row of obligations) {
+    const key = `${row.student_id}:${row.period}`;
+    expectedByStudentPeriod.set(
+      key,
+      (expectedByStudentPeriod.get(key) ?? 0) + (Number(row.amount_due_paisa) || 0),
+    );
+  }
+  let outstanding = 0;
+  for (const [key, expected] of expectedByStudentPeriod) {
+    outstanding += Math.max(0, expected - (paidByStudentPeriod.get(key) ?? 0));
+  }
+  money.collected = collected;
+  money.outstanding = outstanding;
   const byClass = (
     await db.all(
       `SELECT c.id, c.name, c.sort_order, COUNT(e.id) AS students
@@ -446,7 +500,7 @@ export async function sessionSummary(db, sessionId) {
     money: {
       expectedPaisa: money.expected ?? 0,
       collectedPaisa: money.collected ?? 0,
-      outstandingPaisa: Math.max(0, (money.expected ?? 0) - (money.collected ?? 0)),
+      outstandingPaisa: money.outstanding ?? 0,
       tuitionPaisa: money.tuition ?? 0,
       transportPaisa: money.transport ?? 0,
       otherPaisa: money.other ?? 0,

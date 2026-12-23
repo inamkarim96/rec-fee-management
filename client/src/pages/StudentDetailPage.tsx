@@ -539,6 +539,7 @@ export default function StudentDetailPage() {
                 )
               }
             />
+            {bootstrap?.tuitionFeeEnabled !== false ? <>
             <InfoRow
               label="Contribution method"
               value={
@@ -559,6 +560,7 @@ export default function StudentDetailPage() {
                     : 'Class structure'
               }
             />
+            </> : null}
             <InfoRow label="Admission" value={formatDate(student.admissionDate)} />
           </div>
           {student.notes ? (

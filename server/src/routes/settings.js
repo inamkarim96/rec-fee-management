@@ -6,6 +6,7 @@ import { getDb } from '../db.js';
 import { asyncHandler, currentPeriodPKT, getSetting, HttpError, setSetting, validate } from '../util.js';
 import { markAllObligationsStale } from '../services/contributions.js';
 import { DEFAULT_PAYMENT_METHODS, normalizePaymentMethodsList } from '../services/paymentMethods.js';
+import { normalizeFeeFlag, normalizeFeeFlagSetting } from '../services/feeSettings.js';
 
 const router = express.Router();
 
@@ -19,6 +20,8 @@ const KEYS = [
   'report_footer',
   'default_tuition_fee_paisa',
   'default_transport_fee_paisa',
+  'tuition_fee_enabled',
+  'other_fee_enabled',
   'proration_policy',
   'auto_generate_obligations',
   'payment_methods',
@@ -38,6 +41,8 @@ const DEFAULTS = {
   report_footer: 'This is a computer-generated document.',
   default_tuition_fee_paisa: '0',
   default_transport_fee_paisa: '0',
+  tuition_fee_enabled: '1',
+  other_fee_enabled: '1',
   proration_policy: 'full_month',
   auto_generate_obligations: '0',
   payment_methods: JSON.stringify(DEFAULT_PAYMENT_METHODS),
@@ -54,8 +59,12 @@ const MONEY_KEYS = ['default_tuition_fee_paisa', 'default_transport_fee_paisa'];
 const FEE_AFFECTING_KEYS = new Set([
   'default_tuition_fee_paisa',
   'default_transport_fee_paisa',
+  'tuition_fee_enabled',
+  'other_fee_enabled',
   'proration_policy',
 ]);
+
+const FEE_FLAG_KEYS = new Set(['tuition_fee_enabled', 'other_fee_enabled']);
 
 async function allSettings(db) {
   const values = {};
@@ -64,6 +73,9 @@ async function allSettings(db) {
   }
   for (const key of MONEY_KEYS) {
     values[key] = Number(values[key]) || 0;
+  }
+  for (const key of FEE_FLAG_KEYS) {
+    values[key] = normalizeFeeFlag(values[key], true);
   }
   values.max_google_users = Number.parseInt(values.max_google_users, 10);
   if (!Number.isSafeInteger(values.max_google_users) || values.max_google_users < 1) {
@@ -116,6 +128,12 @@ const settingsSchema = z.object({
   report_footer: z.string().trim().max(300).optional(),
   default_tuition_fee_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
   default_transport_fee_paisa: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
+  tuition_fee_enabled: z
+    .union([z.boolean(), z.enum(['0', '1', 'true', 'false'])])
+    .optional(),
+  other_fee_enabled: z
+    .union([z.boolean(), z.enum(['0', '1', 'true', 'false'])])
+    .optional(),
   proration_policy: z.enum(['full_month', 'daily']).optional(),
   auto_generate_obligations: z
     .union([z.boolean(), z.enum(['0', '1', 'true', 'false'])])
@@ -152,6 +170,20 @@ router.put(
     ) {
       throw new HttpError(403, 'SUPER_ADMIN_REQUIRED', 'Only the Super Admin can change the Gmail account limit.');
     }
+    const feeFlagLabels = {
+      tuition_fee_enabled: 'tuition fee',
+      other_fee_enabled: 'other fee',
+    };
+    for (const key of FEE_FLAG_KEYS) {
+      if (data[key] === undefined) continue;
+      if (normalizeFeeFlag(data[key], true) !== oldValues[key] && !isSuperAdmin(req.user)) {
+        throw new HttpError(
+          403,
+          'SUPER_ADMIN_REQUIRED',
+          `Only the Super Admin can change the ${feeFlagLabels[key]} setting.`,
+        );
+      }
+    }
     let nextMethods = oldValues.payment_methods;
     if (data.payment_methods !== undefined) {
       nextMethods = normalizePaymentMethodsList(data.payment_methods);
@@ -183,6 +215,8 @@ router.put(
       let normalized;
       if (key === 'auto_generate_obligations') {
         normalized = value === true || value === '1' || value === 'true' ? '1' : '0';
+      } else if (FEE_FLAG_KEYS.has(key)) {
+        normalized = normalizeFeeFlagSetting(value, true);
       } else if (key === 'payment_methods') {
         normalized = JSON.stringify(nextMethods);
       } else if (key === 'default_payment_method') {
@@ -197,7 +231,13 @@ router.put(
         normalized = String(value);
       }
       const prevComparable =
-        key === 'payment_methods' ? JSON.stringify(oldValues.payment_methods) : String(oldValues[key]);
+        key === 'payment_methods'
+          ? JSON.stringify(oldValues.payment_methods)
+          : FEE_FLAG_KEYS.has(key)
+            ? oldValues[key]
+              ? '1'
+              : '0'
+            : String(oldValues[key]);
       if (prevComparable === normalized) continue;
       await setSetting(db, key, normalized, req.user.id);
       changed[key] = normalized;

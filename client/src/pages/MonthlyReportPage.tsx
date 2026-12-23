@@ -108,11 +108,18 @@ export default function MonthlyReportPage() {
         <ErrorState message={error} onRetry={refetch} />
       ) : data ? (
         <div className="print-area space-y-5">
+          {(data.reconciliation?.dayWiseDifferencePaisa !== 0 ||
+            data.reconciliation?.classWiseDifferencePaisa !== 0) && data.reconciliation && (
+            <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Collection totals differ. Day-wise difference <Money value={data.reconciliation.dayWiseDifferencePaisa} /> ·
+              {' '}Class-wise difference <Money value={data.reconciliation.classWiseDifferencePaisa} />
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Collected"
               value={<Money value={data.summary.totalCollectionPaisa} />}
-              sub={`${data.summary.totalTransactions} transactions`}
+              sub={`${formatMoney(data.summary.totalCollectionPaisa - data.summary.totalOverpaidPaisa)} + ${formatMoney(data.summary.totalOverpaidPaisa)} overpaid`}
               icon={Wallet}
               tone="emerald"
             />
@@ -402,7 +409,9 @@ function studentDetailColumns({
       key: 'monthExpected',
       header: 'Month expected',
       align: 'right',
-      cell: (row) => <Money value={row.monthExpectedPaisa} muted />,
+      cell: (row) => row.duesEligible
+        ? <Money value={row.monthExpectedPaisa} muted />
+        : <span className="text-xs text-slate-400">Outside transport dues</span>,
     },
     {
       key: 'monthPaid',
@@ -414,6 +423,14 @@ function studentDetailColumns({
           <Money value={row.monthPaidPaisa} />
         </span>
       ),
+    },
+    {
+      key: 'monthOverpaid',
+      header: 'Overpaid',
+      align: 'right',
+      cell: (row) => row.monthOverpaidPaisa > 0 ? (
+        <Money value={row.monthOverpaidPaisa} tone="positive" />
+      ) : <span className="text-slate-400">—</span>,
     },
     {
       key: 'monthOutstanding',
@@ -478,6 +495,12 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
           },
         ]}
       />
+      {row.monthOverpaidPaisa > 0 && (
+        <p className="mt-1.5 flex items-center justify-between text-xs text-emerald-700">
+          <span>Overpaid (included in paid)</span>
+          <Money value={row.monthOverpaidPaisa} />
+        </p>
+      )}
       <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
         <span>Overall outstanding</span>
         <Money value={row.outstandingPaisa} muted />

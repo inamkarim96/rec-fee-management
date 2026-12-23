@@ -19,6 +19,7 @@ import {
   upsertEnrollment,
 } from '../services/sessions.js';
 import { buildSessionReport } from '../services/reports.js';
+import { loadFeeFlags } from '../services/feeSettings.js';
 import { buildReportDocument } from '../export/document.js';
 import { renderReportPdf } from '../export/pdf.js';
 import { renderReportExcel, renderReportCsv } from '../export/excel.js';
@@ -115,10 +116,13 @@ router.get(
     const db = getDb();
     const session = await requireSession(db, req.params.id);
     const report = { kind: 'session', ...(await buildSessionReport(db, session.id)) };
+    const feeFlags = await loadFeeFlags(db);
     const model = buildReportDocument(report, {
       orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
       generatedBy: req.user.fullName,
       generatedAt: nowIso(),
+      tuitionFeeEnabled: feeFlags.tuitionFeeEnabled,
+      otherFeeEnabled: feeFlags.otherFeeEnabled,
     });
     const base = model.filename.replace(/[^A-Za-z0-9._-]/g, '-');
     await writeAudit(db, {

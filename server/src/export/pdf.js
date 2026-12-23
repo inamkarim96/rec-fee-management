@@ -11,6 +11,7 @@ const COLORS = {
   ink: '#0F172A',
   muted: '#64748B',
   border: '#E2E8F0',
+  grid: '#CBD5E1',
   accent: '#4F46E5',
   soft: '#F8FAFC',
   soft2: '#F1F5F9',
@@ -42,11 +43,25 @@ function normalizeColumns(columns) {
   return columns.map((c) => ({ ...c, width: Math.floor(c.width * scale) }));
 }
 
+function drawGridRow(doc, columns, y, height, { color = COLORS.grid, lineWidth = 0.4 } = {}) {
+  const width = columns.reduce((total, column) => total + column.width, 0);
+  doc.save();
+  doc.lineWidth(lineWidth).strokeColor(color);
+  doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).stroke();
+  doc.moveTo(MARGIN, y + height).lineTo(MARGIN + width, y + height).stroke();
+  let x = MARGIN;
+  doc.moveTo(x, y).lineTo(x, y + height).stroke();
+  for (const column of columns) {
+    x += column.width;
+    doc.moveTo(x, y).lineTo(x, y + height).stroke();
+  }
+  doc.restore();
+}
+
 function drawTableHeader(doc, columns, y) {
   const height = 24;
-  doc.save();
-  doc.rect(MARGIN, y, CONTENT_WIDTH, height).fill(COLORS.ink);
-  doc.font('Bold').fontSize(7.2).fillColor(COLORS.white);
+  drawGridRow(doc, columns, y, height, { color: COLORS.ink, lineWidth: 0.5 });
+  doc.font('Bold').fontSize(7.2).fillColor(COLORS.ink);
   let x = MARGIN;
   for (const column of columns) {
     doc.text(column.label, x + 4, y + 7.5, {
@@ -57,7 +72,6 @@ function drawTableHeader(doc, columns, y) {
     });
     x += column.width;
   }
-  doc.restore();
   return y + height;
 }
 
@@ -78,7 +92,7 @@ function drawTable(doc, table, startY) {
     return y + 30;
   }
 
-  rows.forEach((row, index) => {
+  rows.forEach((row) => {
     const texts = columns.map((c) => formatCell(resolveValue(row, c), c.type));
     doc.font('Body').fontSize(7.6);
     const heights = texts.map((text, i) =>
@@ -95,11 +109,6 @@ function drawTable(doc, table, startY) {
       y = drawTableHeader(doc, columns, y);
     }
 
-    if (index % 2 === 1) {
-      doc.save();
-      doc.rect(MARGIN, y, CONTENT_WIDTH, rowHeight).fill(COLORS.soft);
-      doc.restore();
-    }
     doc.font('Body').fontSize(7.6).fillColor(COLORS.ink);
     let x = MARGIN;
     texts.forEach((text, i) => {
@@ -110,10 +119,7 @@ function drawTable(doc, table, startY) {
       });
       x += columns[i].width;
     });
-    doc.save();
-    doc.moveTo(MARGIN, y + rowHeight).lineTo(MARGIN + CONTENT_WIDTH, y + rowHeight)
-      .lineWidth(0.4).strokeColor(COLORS.border).stroke();
-    doc.restore();
+    drawGridRow(doc, columns, y, rowHeight);
     y += rowHeight;
   });
 
@@ -132,10 +138,11 @@ function drawTable(doc, table, startY) {
       y = 48;
       y = drawTableHeader(doc, columns, y);
     }
+    const tableWidth = columns.reduce((total, column) => total + column.width, 0);
     doc.save();
-    doc.rect(MARGIN, y, CONTENT_WIDTH, rowHeight).fill(COLORS.soft2);
-    doc.rect(MARGIN, y, CONTENT_WIDTH, 0.7).fill(COLORS.ink);
+    doc.rect(MARGIN, y, tableWidth, 0.7).fill(COLORS.ink);
     doc.restore();
+    drawGridRow(doc, columns, y, rowHeight, { color: COLORS.ink, lineWidth: 0.45 });
     doc.font('Bold').fontSize(8).fillColor(COLORS.ink);
     let x = MARGIN;
     texts.forEach((text, i) => {
@@ -200,7 +207,7 @@ function drawHeader(doc, model) {
       const x = MARGIN + (index % perRow) * (cardWidth + gap);
       doc.save();
       doc.roundedRect(x, y, cardWidth, cardHeight, 5)
-        .fillAndStroke(COLORS.soft, COLORS.border);
+        .lineWidth(0.6).strokeColor(COLORS.border).stroke();
       doc.restore();
       doc.font('Body').fontSize(6.8).fillColor(COLORS.muted);
       doc.text(item.label.toUpperCase(), x + 8, y + 8, { width: cardWidth - 16 });

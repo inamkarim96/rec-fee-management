@@ -25,8 +25,9 @@ import {
 } from '../services/reports.js';
 import { getPaymentMethods } from '../services/paymentMethods.js';
 import { buildReportDocument } from '../export/document.js';
+import { loadFeeFlags } from '../services/feeSettings.js';
 import { renderReportPdf } from '../export/pdf.js';
-import { renderReportExcel } from '../export/excel.js';
+import { renderReportExcel, renderReportCsv } from '../export/excel.js';
 import { sortSchoolClasses } from '../classOrder.js';
 
 const router = express.Router();
@@ -39,8 +40,8 @@ function ensureExport(req) {
 
 function formatOf(req) {
   const format = String(req.query.format || 'json').toLowerCase();
-  if (!['json', 'pdf', 'excel'].includes(format)) {
-    throw new HttpError(422, 'INVALID_FORMAT', 'Format must be json, pdf or excel.');
+  if (!['json', 'pdf', 'excel', 'csv'].includes(format)) {
+    throw new HttpError(422, 'INVALID_FORMAT', 'Format must be json, pdf, excel or csv.');
   }
   return format;
 }
@@ -74,6 +75,7 @@ function paidStudentsOnly(report) {
     item.studentsPaid += 1;
     item.transactions += row.paymentCount;
     item.collectionPaisa += row.monthPaidPaisa;
+    item.overpaidPaisa += row.monthOverpaidPaisa;
     item.expectedPaisa += row.monthExpectedPaisa;
     item.outstandingPaisa += row.outstandingPaisa;
     item.tuitionExpectedPaisa += row.tuitionExpectedPaisa;
@@ -96,7 +98,7 @@ function paidStudentsOnly(report) {
     totalCollectionPaisa: collection,
     totalExpectedPaisa: expected,
     totalOutstandingPaisa: total('outstandingPaisa'),
-    totalOverpaidPaisa: rows.reduce((sum, row) => sum + Math.max(0, row.overallPaidPaisa - row.overallExpectedPaisa), 0),
+    totalOverpaidPaisa: total('monthOverpaidPaisa'),
     collectionRate: expected > 0 ? Math.round((collection / expected) * 10000) / 100 : 0,
     tuitionExpectedPaisa: total('tuitionExpectedPaisa'),
     transportExpectedPaisa: total('transportExpectedPaisa'),
@@ -129,10 +131,13 @@ async function respond(req, res, report, format) {
   }
   ensureExport(req);
   const db = getDb();
+  const feeFlags = await loadFeeFlags(db);
   const model = buildReportDocument(report, {
     orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
     generatedBy: req.user.fullName,
     generatedAt: nowIso(),
+    tuitionFeeEnabled: feeFlags.tuitionFeeEnabled,
+    otherFeeEnabled: feeFlags.otherFeeEnabled,
   });
   const base = model.filename.replace(/[^A-Za-z0-9._-]/g, '-');
   await writeAudit(db, {
@@ -163,6 +168,11 @@ async function respond(req, res, report, format) {
     res.setHeader('Content-Disposition', `attachment; filename="${base}.xlsx"`);
     res.send(Buffer.from(buffer));
     return;
+  }
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${base}.csv"`);
+    res.send(renderReportCsv(model));
   }
 }
 

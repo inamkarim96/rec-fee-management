@@ -114,7 +114,7 @@ export default function ContributionStructurePage() {
           items={[
             { key: 'overview', label: 'Overview' },
             { key: 'structures', label: 'Contribution structures' },
-            { key: 'days', label: 'Class days', count: days.data?.rows.length },
+            ...(bootstrap?.tuitionFeeEnabled !== false ? [{ key: 'days' as const, label: 'Class days', count: days.data?.rows.length }] : []),
           ]}
           value={tab}
           onChange={(value) => setTab(value as TabKey)}
@@ -146,10 +146,12 @@ export default function ContributionStructurePage() {
                 columns={classSummaryColumns({
                   canManage: has('fees.manage'),
                   onSetContribution: () => setTab('structures'),
-                })}
+                }).filter((column) => bootstrap?.tuitionFeeEnabled !== false ||
+                  !['configuration', 'classDays'].includes(column.key))}
                 renderCard={(row) => (
                   <ClassSummaryCard
                     row={row}
+                    tuitionEnabled={bootstrap?.tuitionFeeEnabled !== false}
                     canManage={has('fees.manage')}
                     onSetContribution={() => setTab('structures')}
                   />
@@ -159,9 +161,9 @@ export default function ContributionStructurePage() {
 
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-800">
               <strong>How contributions are calculated:</strong> student overrides take priority, then the class contribution
-              structure effective for the month. Per-class-day contributions multiply the rate by the number of
-              scheduled class days for that class and month. Historical obligations are preserved when
-              structures change.
+              structure effective for the month. {bootstrap?.tuitionFeeEnabled !== false
+                ? 'Per-class-day contributions multiply the rate by the number of scheduled class days for that class and month. ' : ''}
+              Historical obligations are preserved when structures change.
             </div>
           </div>
         ) : null
@@ -172,7 +174,7 @@ export default function ContributionStructurePage() {
       ) : null}
 
 
-      {tab === 'days' ? (
+      {tab === 'days' && bootstrap?.tuitionFeeEnabled !== false ? (
         <ClassDaysPanel
           month={month}
           days={days.data?.rows ?? []}
@@ -304,10 +306,12 @@ function classSummaryColumns({
 
 function ClassSummaryCard({
   row,
+  tuitionEnabled,
   canManage,
   onSetContribution,
 }: {
   row: FeeSummaryClass;
+  tuitionEnabled: boolean;
   canManage: boolean;
   onSetContribution: () => void;
 }) {
@@ -318,10 +322,11 @@ function ClassSummaryCard({
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">{row.className}</p>
           <p className="text-[11px] text-slate-400">
-            {row.totalStudents} students · {row.classDays} class days · {row.studentOverrides} overrides
+            {row.totalStudents} students
+            {tuitionEnabled ? ` · ${row.studentOverrides} overrides · ${row.classDays} class days` : ''}
           </p>
         </div>
-        {row.feeStructure ? (
+        {tuitionEnabled ? (row.feeStructure ? (
           <div className="shrink-0 text-right">
             <Badge tone={row.feeStructure.method === 'class_day' ? 'violet' : 'indigo'}>
               {row.feeStructure.method === 'class_day' ? 'Per class day' : 'Monthly'}
@@ -333,7 +338,7 @@ function ClassSummaryCard({
           </div>
         ) : (
           <Badge tone="amber">Not configured</Badge>
-        )}
+        )) : null}
       </div>
       <SummaryMetrics
         className="mt-2"

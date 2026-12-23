@@ -584,7 +584,7 @@ export default function StudentsPage({
                 onEdit: openEdit,
                 onChangeStatus: setStatusStudent,
                 onArchive: setArchivingStudent,
-              })}
+              }).filter((column) => column.key !== 'method' || transportOnly || bootstrap?.tuitionFeeEnabled !== false)}
               renderCard={(student) => (
                 <StudentCard
                   student={student}
@@ -831,6 +831,7 @@ function ImportStudentsModal({
   onClose: () => void;
   onImported: () => void;
 }) {
+  const { bootstrap } = useAuth();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -885,9 +886,10 @@ function ImportStudentsModal({
   };
 
   const downloadTemplate = () => {
+    const tuitionEnabled = bootstrap?.tuitionFeeEnabled !== false;
     const rows = [
-      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', 'Monthly Contribution', 'Transport Contribution', 'Transport Enabled', 'Status'],
-      ['STU105', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', '500', '200', 'yes', 'active'],
+      ['Registration No', 'Student Name', "Father's Name", 'Class', 'Admission Date', 'Contact', ...(tuitionEnabled ? ['Monthly Contribution'] : []), 'Transport Contribution', 'Transport Enabled', 'Status'],
+      ['STU105', 'Example Student', 'Example Father', 'Class 1', '2027-01-05', '0300-0000000', ...(tuitionEnabled ? ['500'] : []), '200', 'yes', 'active'],
     ];
     const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

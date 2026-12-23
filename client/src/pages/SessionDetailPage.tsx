@@ -202,8 +202,12 @@ export default function SessionDetailPage() {
               <DataTable
                 rows={data.months}
                 rowKey={(month) => month.period}
-                columns={monthColumns()}
-                renderCard={(month) => <MonthCard month={month} />}
+                columns={monthColumns().filter((column) =>
+                  (column.key !== 'tuition' || bootstrap?.tuitionFeeEnabled !== false) &&
+                  (column.key !== 'other' || bootstrap?.otherFeeEnabled !== false))}
+                renderCard={(month) => <MonthCard month={month}
+                  tuitionEnabled={bootstrap?.tuitionFeeEnabled !== false}
+                  otherEnabled={bootstrap?.otherFeeEnabled !== false} />}
               />
             )}
           </Panel>
@@ -561,7 +565,7 @@ function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
   ];
 }
 
-function MonthCard({ month }: { month: SessionMonthRow }) {
+function MonthCard({ month, tuitionEnabled, otherEnabled }: { month: SessionMonthRow; tuitionEnabled: boolean; otherEnabled: boolean }) {
   const rate = month.expectedPaisa ? (month.collectedPaisa / month.expectedPaisa) * 100 : 0;
   return (
     <>
@@ -592,9 +596,9 @@ function MonthCard({ month }: { month: SessionMonthRow }) {
         ]}
       />
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
-        <span className="break-words">Tuition <Money value={month.tuitionPaisa} muted /></span>
+        {tuitionEnabled ? <span className="break-words">Tuition <Money value={month.tuitionPaisa} muted /></span> : null}
         <span className="break-words">Transport <Money value={month.transportPaisa} muted /></span>
-        <span className="break-words">Other <Money value={month.otherPaisa} muted /></span>
+        {otherEnabled ? <span className="break-words">Other <Money value={month.otherPaisa} muted /></span> : null}
         {month.discountPaisa > 0 ? (
           <span className="break-words">Discount <Money value={month.discountPaisa} muted /></span>
         ) : null}

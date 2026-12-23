@@ -40,7 +40,21 @@ router.get(
            (SELECT COALESCE(SUM(p.amount_paisa), 0) FROM payments p
              WHERE p.class_id = c.id AND p.status = 'posted') AS overall_collection,
            (SELECT COALESCE(SUM(o.amount_due_paisa), 0) FROM fee_obligations o
-             WHERE o.class_id = c.id) AS overall_expected
+             WHERE o.class_id = c.id) AS overall_expected,
+           (SELECT COALESCE(SUM(GREATEST(0, b.expected - b.paid)), 0)
+            FROM (
+              SELECT o.student_id, o.period,
+                     SUM(o.amount_due_paisa) AS expected,
+                     COALESCE((
+                       SELECT SUM(p.amount_paisa) FROM payments p
+                       WHERE p.student_id = o.student_id
+                         AND p.status = 'posted'
+                         AND substr(p.payment_date, 1, 7) = o.period
+                     ), 0) AS paid
+              FROM fee_obligations o
+              WHERE o.class_id = c.id
+              GROUP BY o.student_id, o.period
+            ) b) AS outstanding_paisa
          FROM classes c
          ${activeOnly ? 'WHERE c.active = 1' : ''}
          ORDER BY c.sort_order, c.name`,
@@ -62,7 +76,7 @@ router.get(
       todayCollectionPaisa: c.today_collection,
       overallCollectionPaisa: c.overall_collection,
       overallExpectedPaisa: c.overall_expected,
-      outstandingPaisa: Math.max(0, c.overall_expected - c.overall_collection),
+      outstandingPaisa: c.outstanding_paisa,
       createdAt: c.created_at,
     }));
     res.json({ rows: serializedRows, today, month: period });

@@ -315,7 +315,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
           'Open Quick Contribution Collection from the Finance section and confirm the payment date at the top.',
           'Optionally filter the student list by class, then search by student name, registration number or father name and select the student.',
           'Check the student contribution summary: expected to date, already paid, and remaining balance for this month and overall.',
-          'Enter Amount received (Rs). Use a shortcut chip such as Use this month due or Use tuition due to fill the exact outstanding amount, or type a partial amount.',
+          'Enter Amount received (Rs). Use a shortcut chip to fill the exact outstanding amount, or type a partial amount.',
           'Choose the Payment method. Add an optional Reference (cheque or bank transaction number) and Remarks when needed.',
           'Select Record payment. A receipt number is generated and the student and amount fields clear, keeping the class and date ready for the next student.',
         ],

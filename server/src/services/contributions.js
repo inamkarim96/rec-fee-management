@@ -12,6 +12,7 @@ import {
   todayPKT,
 } from '../util.js';
 import { sessionForPeriod } from './sessions.js';
+import { isFeeCategoryEnabled, loadFeeFlags, normalizeFeeFlag } from './feeSettings.js';
 
 /**
  * ============================================================================
@@ -117,6 +118,13 @@ function ruleByScopeFromContext(ctx, { scope, studentId, classId, category, peri
 async function settingValue(db, key, fallback, ctx) {
   if (ctx) return ctx.settings.has(key) ? ctx.settings.get(key) : fallback;
   return getSetting(db, key, fallback);
+}
+
+async function categoryEnabled(db, category, ctx) {
+  if (category !== 'tuition' && category !== 'other') return true;
+  const key = category === 'tuition' ? 'tuition_fee_enabled' : 'other_fee_enabled';
+  const raw = await settingValue(db, key, '1', ctx);
+  return normalizeFeeFlag(raw, true);
 }
 
 function sessionFromContext(ctx, period) {
@@ -267,6 +275,7 @@ export async function resolveFeeRule(db, { studentId, classId, category, period 
 
 /** Kept for compatibility: resolves the tuition rule only. */
 export async function feeConfigFor(db, student, classId, period) {
+  if (!isFeeCategoryEnabled('tuition', await loadFeeFlags(db))) return null;
   const rule = await resolveFeeRule(db, {
     studentId: student.id,
     classId,
@@ -382,6 +391,17 @@ function applyProration(amount, proration) {
 }
 
 async function tuitionResolution(db, student, classId, period, ctx = null) {
+  if (!(await categoryEnabled(db, 'tuition', ctx))) {
+    return {
+      method: 'monthly',
+      ratePaisa: 0,
+      discountPaisa: 0,
+      isExempt: false,
+      source: 'disabled',
+      structureId: null,
+      note: null,
+    };
+  }
   const rule =
     (await resolveRuleByScope(
       db,
@@ -440,15 +460,17 @@ async function tuitionResolution(db, student, classId, period, ctx = null) {
   };
 }
 
-async function transportResolution(db, student, classId, period, ctx = null) {
-  const change = ctx
-    ? (ctx.transportHistory.get(student.id) ?? []).find((row) => row.effective_period <= period)
-    : await db.get(
-        `SELECT enabled, van_id, fee_paisa FROM student_transport_history
-         WHERE student_id = $1 AND effective_period <= $2
-         ORDER BY effective_period DESC LIMIT 1`,
-        [student.id, period],
-      );
+async function transportResolution(db, student, classId, period, ctx = null, { ignoreHistory = false } = {}) {
+  const change = ignoreHistory
+    ? null
+    : ctx
+      ? (ctx.transportHistory.get(student.id) ?? []).find((row) => row.effective_period <= period)
+      : await db.get(
+          `SELECT enabled, van_id, fee_paisa FROM student_transport_history
+           WHERE student_id = $1 AND effective_period <= $2
+           ORDER BY effective_period DESC LIMIT 1`,
+          [student.id, period],
+        );
   if (change) {
     student = { ...student, transport_enabled: change.enabled, van_id: change.van_id, transport_fee_paisa: change.fee_paisa };
   }
@@ -551,6 +573,17 @@ async function transportResolution(db, student, classId, period, ctx = null) {
 }
 
 async function otherResolution(db, student, classId, period, ctx = null) {
+  if (!(await categoryEnabled(db, 'other', ctx))) {
+    return {
+      applicable: false,
+      ratePaisa: 0,
+      discountPaisa: 0,
+      isExempt: false,
+      source: 'disabled',
+      structureId: null,
+      note: null,
+    };
+  }
   const rule =
     (await resolveRuleByScope(
       db,
@@ -796,6 +829,9 @@ async function obligationsNeedRebuild(db, student, cutoff) {
 
 export async function ensureAllObligations(db) {
   const currentPeriod = currentPeriodPKT();
+  const feeFlags = await loadFeeFlags(db);
+  const tuitionEnabled = feeFlags.tuitionFeeEnabled ? 1 : 0;
+  const otherEnabled = feeFlags.otherFeeEnabled ? 1 : 0;
   // One query loads the student state. The actual rebuild is computed in memory
   // from a shared snapshot and written in batches; the previous implementation
   // ran several queries per student, which timed out on Vercel/Neon.
@@ -813,7 +849,11 @@ export async function ensureAllObligations(db) {
                 WHERE fs.is_exempt = 0
                   AND fs.effective_from <= $1
                   AND (fs.effective_to IS NULL OR fs.effective_to >= substr(s.admission_date, 1, 7))
-                  AND (fs.category <> 'transport' OR s.transport_enabled = 1)
+                  AND (
+                    (fs.category = 'transport' AND s.transport_enabled = 1)
+                    OR (fs.category = 'tuition' AND $2 = 1)
+                    OR (fs.category = 'other' AND $3 = 1)
+                  )
                   AND (
                     (fs.scope = 'student' AND fs.student_id = s.id)
                     OR (
@@ -828,11 +868,16 @@ export async function ensureAllObligations(db) {
                     )
                   )
               )
-              OR (s.fee_method = 'monthly' AND COALESCE(s.monthly_fee_paisa, 0) > 0)
-              OR (s.fee_method = 'class_day' AND COALESCE(s.class_day_rate_paisa, 0) > 0)
-              OR EXISTS (
-                SELECT 1 FROM system_settings
-                WHERE key = 'default_tuition_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+              OR (
+                $2 = 1
+                AND (
+                  (s.fee_method = 'monthly' AND COALESCE(s.monthly_fee_paisa, 0) > 0)
+                  OR (s.fee_method = 'class_day' AND COALESCE(s.class_day_rate_paisa, 0) > 0)
+                  OR EXISTS (
+                    SELECT 1 FROM system_settings
+                    WHERE key = 'default_tuition_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                  )
+                )
               )
               OR (
                 s.transport_enabled = 1
@@ -850,7 +895,7 @@ export async function ensureAllObligations(db) {
               )
             ) AS has_charge_potential
      FROM students s`,
-    [currentPeriod],
+    [currentPeriod, tuitionEnabled, otherEnabled],
   );
 
   const candidates = [];
@@ -1141,16 +1186,14 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     { tuition: 0, transport: 0, other: 0 },
   );
 
-  // Determine how much of the current month obligation remains unpaid per component
-  // after allocating payments chronologically across prior and current obligations.
-  const priorObligations = obligationRows.filter((o) => o.period < currentPeriod);
-  const priorAllocated = allocatePaymentPool(priorObligations, paidPaisa);
+  // Current-month component balances must stay within the current month so an
+  // overpayment in an earlier month does not automatically settle the current month.
   const currentMonthRow = obligationRows.find((o) => o.period === currentPeriod) ?? null;
   const currentMonthNet = currentMonthRow
     ? netComponents(currentMonthRow)
     : { tuitionPaisa: 0, transportPaisa: 0, otherPaisa: 0 };
   const currentMonthAlloc = currentMonthRow
-    ? allocatePaymentPool([currentMonthRow], priorAllocated.unallocatedPaisa)
+    ? allocatePaymentPool([currentMonthRow], currentMonthPaidPaisa)
     : { tuitionPaidPaisa: 0, transportPaidPaisa: 0, otherPaidPaisa: 0 };
 
   const previewClassId = currentMonthObligation?.classId ?? student.class_id;
@@ -1163,6 +1206,8 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
         { ...student, transport_enabled: 1, transport_fee_paisa: null },
         previewClassId,
         currentPeriod,
+        null,
+        { ignoreHistory: true },
       )
     : null;
   const van = student.van_id
@@ -1183,7 +1228,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     asOfPeriod,
     expectedPaisa,
     paidPaisa,
-    outstandingPaisa: expectedPaisa - paidPaisa,
+    outstandingPaisa: Math.max(0, expectedPaisa - paidPaisa),
     overpaidPaisa: Math.max(0, paidPaisa - expectedPaisa),
     ...components,
     tuitionPaidPaisa: allocation.tuitionPaidPaisa,
@@ -1195,6 +1240,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
     advancePaisa: allocation.unallocatedPaisa,
     currentMonthExpectedPaisa,
     currentMonthPaidPaisa,
+    currentMonthOverpaidPaisa: Math.max(0, currentMonthPaidPaisa - currentMonthExpectedPaisa),
     currentMonthRemainingPaisa: Math.max(0, currentMonthExpectedPaisa - currentMonthPaidPaisa),
     currentMonthTuitionPaisa: currentMonthNet.tuitionPaisa,
     currentMonthTransportPaisa: currentMonthNet.transportPaisa,
@@ -1240,7 +1286,7 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
  */
 export async function feeComponentTotals(
   db,
-  { fromPeriod, toPeriod, fromDate, toDate, classId, studentId, sessionId } = {},
+  { fromPeriod, toPeriod, fromDate, toDate, classId, studentId, sessionId, activeTransportOnly = false } = {},
 ) {
   const startPeriod = fromPeriod || (fromDate ? periodOf(fromDate) : null);
   const endPeriod = toPeriod || (toDate ? periodOf(toDate) : null);
@@ -1255,6 +1301,11 @@ export async function feeComponentTotals(
   if (classId) where.push(`class_id = ${ph(Number(classId))}`);
   if (studentId) where.push(`student_id = ${ph(Number(studentId))}`);
   if (sessionId) where.push(`session_id = ${ph(Number(sessionId))}`);
+  if (activeTransportOnly) {
+    where.push(
+      "student_id IN (SELECT id FROM students WHERE status = 'active' AND transport_enabled = 1)",
+    );
+  }
   const obligations = await db.all(
     `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
             transport_paisa, other_paisa, discount_paisa
@@ -1270,11 +1321,18 @@ export async function feeComponentTotals(
     payParams.push(value);
     return `$${payParams.length}`;
   };
-  if (startPeriod) payWhere.push(`payment_date >= ${payPh(monthStart(startPeriod))}`);
-  if (endPeriod) payWhere.push(`payment_date <= ${payPh(monthEnd(endPeriod))}`);
+  const payStartDate = fromDate || (fromPeriod ? monthStart(fromPeriod) : null);
+  const payEndDate = toDate || (toPeriod ? monthEnd(toPeriod) : null);
+  if (payStartDate) payWhere.push(`payment_date >= ${payPh(payStartDate)}`);
+  if (payEndDate) payWhere.push(`payment_date <= ${payPh(payEndDate)}`);
   if (classId) payWhere.push(`class_id = ${payPh(Number(classId))}`);
   if (studentId) payWhere.push(`student_id = ${payPh(Number(studentId))}`);
   if (sessionId) payWhere.push(`session_id = ${payPh(Number(sessionId))}`);
+  if (activeTransportOnly) {
+    payWhere.push(
+      "student_id IN (SELECT id FROM students WHERE status = 'active' AND transport_enabled = 1)",
+    );
+  }
   const payments = await db.all(
     `SELECT student_id, periodOfPayment AS period, SUM(amount_paisa) AS paid
      FROM (
@@ -1285,6 +1343,7 @@ export async function feeComponentTotals(
   );
 
   const obligationGroups = new Map();
+  const paidByKey = new Map();
   const totals = {
     tuitionExpectedPaisa: 0,
     transportExpectedPaisa: 0,
@@ -1296,6 +1355,7 @@ export async function feeComponentTotals(
     tuitionCollectedPaisa: 0,
     transportCollectedPaisa: 0,
     otherCollectedPaisa: 0,
+    netTuitionPaisa: 0,
     advancePaisa: 0,
     obligations: 0,
     students: 0,
@@ -1303,10 +1363,12 @@ export async function feeComponentTotals(
   };
   const studentSet = new Set();
   for (const row of obligations) {
+    const net = netComponents(row);
     totals.tuitionExpectedPaisa += row.tuition_paisa ?? 0;
     totals.transportExpectedPaisa += row.transport_paisa ?? 0;
     totals.otherExpectedPaisa += row.other_paisa ?? 0;
     totals.discountPaisa += row.discount_paisa ?? 0;
+    totals.netTuitionPaisa += net.tuitionPaisa;
     totals.expectedPaisa += row.amount_due_paisa;
     totals.obligations += 1;
     studentSet.add(row.student_id);
@@ -1318,18 +1380,21 @@ export async function feeComponentTotals(
     const key = `${row.student_id}:${row.period}`;
     const group = obligationGroups.get(key) ?? [];
     const allocation = allocatePaymentPool(group, row.paid);
+    paidByKey.set(key, (paidByKey.get(key) ?? 0) + Number(row.paid || 0));
     totals.collectedPaisa += row.paid;
     totals.tuitionCollectedPaisa += allocation.tuitionPaidPaisa;
     totals.transportCollectedPaisa += allocation.transportPaidPaisa;
     totals.otherCollectedPaisa += allocation.otherPaidPaisa;
     totals.advancePaisa += allocation.unallocatedPaisa;
   }
+  let perStudentOutstanding = 0;
+  for (const [key, group] of obligationGroups) {
+    const due = group.reduce((sum, item) => sum + Number(item.amount_due_paisa || 0), 0);
+    const paid = paidByKey.get(key) ?? 0;
+    perStudentOutstanding += Math.max(0, due - paid);
+  }
   totals.students = studentSet.size;
-  totals.outstandingPaisa = Math.max(0, totals.expectedPaisa - totals.collectedPaisa);
-  totals.netTuitionPaisa = Math.max(
-    0,
-    totals.tuitionExpectedPaisa - totals.discountPaisa,
-  );
+  totals.outstandingPaisa = perStudentOutstanding;
   return totals;
 }
 
