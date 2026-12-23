@@ -14,7 +14,6 @@ import {
   UserRound,
   UserX,
   Users,
-  X,
 } from 'lucide-react';
 import { apiClient, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -29,6 +28,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  FilterChip,
   IconButton,
   Input,
   Modal,
@@ -819,22 +819,6 @@ function StudentStatusModal({
         </Field>
       </div>
     </Modal>
-  );
-}
-
-function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
-  return (
-    <span className="inline-flex min-h-10 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-3 pr-1 text-xs font-medium text-indigo-700">
-      {label}
-      <button
-        type="button"
-        onClick={onClear}
-        className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
-        aria-label={`Remove ${label} filter`}
-      >
-        <X className="h-4 w-4" />
-      </button>
-    </span>
   );
 }
 

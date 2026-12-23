@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ScrollText, Search } from 'lucide-react';
+import { ChevronDown, ScrollText, Search, SlidersHorizontal } from 'lucide-react';
 import { qs, useApi, useDebounced } from '../lib/api';
-import { formatDateTime } from '../lib/format';
+import { cx, formatDateTime } from '../lib/format';
 import type { AuditRow, Paged } from '../lib/types';
 import {
   Badge,
@@ -52,6 +52,7 @@ export default function AuditLogsPage() {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AuditRow | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     setPage(1);
@@ -70,54 +71,88 @@ export default function AuditLogsPage() {
       />
 
       <div className="card mb-4 p-3">
-        <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_180px_150px_150px]">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search action, entity, reason or user…"
-            className="min-w-0 sm:col-span-2 lg:col-span-1"
-          />
-          <Field className="!mb-0 min-w-0">
-            <Select value={action} onChange={(event) => setAction(event.target.value)} aria-label="Action">
-              <option value="">All actions</option>
-              {(facets.data?.actions ?? []).map((item) => (
-                <option key={item.action} value={item.action}>
-                  {actionLabel(item.action)} ({item.count})
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field className="!mb-0 min-w-0">
-            <Select value={entityType} onChange={(event) => setEntityType(event.target.value)} aria-label="Entity type">
-              <option value="">All entities</option>
-              {(facets.data?.entityTypes ?? []).map((item) => (
-                <option key={item.entity_type} value={item.entity_type}>
-                  {item.entity_type} ({item.count})
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field className="!mb-0 min-w-0 sm:col-span-2 lg:col-span-1">
-            <Select value={userId} onChange={(event) => setUserId(event.target.value)} aria-label="User">
-              <option value="">All users</option>
-              {(facets.data?.users ?? []).map((item) => (
-                <option key={item.user_id} value={item.user_id}>
-                  {item.user_name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search action, entity, reason or user…"
+          className="min-w-0"
+        />
+        <div className="mt-2.5 flex items-center justify-between gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((value) => !value)}
+            aria-expanded={filtersOpen}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Filters
+            {action || entityType || userId || from || to ? (
+              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                {[action, entityType, userId, from, to].filter(Boolean).length}
+              </span>
+            ) : null}
+            <ChevronDown className={cx('h-4 w-4 text-slate-400 transition', filtersOpen && 'rotate-180')} />
+          </button>
+          {action || entityType || userId || from || to ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAction('');
+                setEntityType('');
+                setUserId('');
+                setFrom('');
+                setTo('');
+              }}
+              className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+            >
+              Clear filters
+            </button>
+          ) : null}
         </div>
-        <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[160px_160px_1fr]">
-          <Field className="!mb-0 min-w-0">
-            <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
-          </Field>
-          <Field className="!mb-0 min-w-0">
-            <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
-          </Field>
-          <p className="flex items-center text-xs text-slate-400">
-            Timestamps are shown in local time. Audit entries cannot be edited or deleted.
-          </p>
+        <div className={cx('mt-2.5 space-y-2.5', !filtersOpen && 'hidden lg:block')}>
+          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field className="!mb-0 min-w-0">
+              <Select value={action} onChange={(event) => setAction(event.target.value)} aria-label="Action">
+                <option value="">All actions</option>
+                {(facets.data?.actions ?? []).map((item) => (
+                  <option key={item.action} value={item.action}>
+                    {actionLabel(item.action)} ({item.count})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field className="!mb-0 min-w-0">
+              <Select value={entityType} onChange={(event) => setEntityType(event.target.value)} aria-label="Entity type">
+                <option value="">All entities</option>
+                {(facets.data?.entityTypes ?? []).map((item) => (
+                  <option key={item.entity_type} value={item.entity_type}>
+                    {item.entity_type} ({item.count})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field className="!mb-0 min-w-0">
+              <Select value={userId} onChange={(event) => setUserId(event.target.value)} aria-label="User">
+                <option value="">All users</option>
+                {(facets.data?.users ?? []).map((item) => (
+                  <option key={item.user_id} value={item.user_id}>
+                    {item.user_name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-[160px_160px_1fr]">
+            <Field className="!mb-0 min-w-0">
+              <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
+            </Field>
+            <Field className="!mb-0 min-w-0">
+              <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
+            </Field>
+            <p className="flex items-center text-xs text-slate-400">
+              Timestamps are shown in local time. Audit entries cannot be edited or deleted.
+            </p>
+          </div>
         </div>
       </div>
 

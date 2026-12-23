@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fee management dashboard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fa;color:#19243a;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}button,select,input{font:inherit}button,select{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7257ff;outline-offset:3px}.shell{max-width:1080px;margin:auto;padding:24px 24px 100px}.top{display:flex;align-items:center;justify-content:space-between;padding:12px 0 22px;border-bottom:1px solid #dce1eb}.brand{font-weight:750;display:flex;align-items:center;gap:10px}.mark{background:#4935d6;color:white;border-radius:12px;padding:8px 12px}.avatar{border-radius:50%;background:#d9f4eb;color:#12634b;padding:10px;font-weight:700}.eyebrow{color:#5541cb;font-size:12px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;margin:24px 0 4px}h1{font-size:clamp(30px,5vw,42px);line-height:1.15;margin:0}p{margin:6px 0;color:#526079}.hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.primary{background:#4935d6;color:white;border:0;border-radius:12px;padding:14px 20px;font-weight:700;min-height:48px}.filters{margin:24px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:end}.field{display:grid;gap:4px;flex:1;min-width:140px}label{font-size:13px;font-weight:650;color:#46536a}select,input{background:white;border:1px solid #cbd3e0;border-radius:10px;padding:10px 12px;color:#19243a;min-height:44px;width:100%}.section{display:flex;justify-content:space-between;align-items:center;margin:24px 0 12px}h2{font-size:21px;margin:0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{background:white;border:1px solid #dce1eb;border-radius:16px;padding:18px;min-width:0}.label{font-size:14px;color:#46536a;font-weight:650}.value{font-size:clamp(23px,3vw,32px);font-weight:760;letter-spacing:-.04em;margin:8px 0}.muted{font-size:13px;color:#58657a}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:#5441d8}.green{background:#078563}.red{background:#c5354b}.blue{background:#1678b5}.due{color:#ae243b}.panel{background:white;border:1px solid #dce1eb;border-radius:16px;padding:20px;margin-top:16px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #e6e9f0}.row:last-child{border:0}.secondary{background:white;border:1px solid #cbd3e0;border-radius:10px;padding:10px 14px;color:#4030bd;font-weight:650;min-height:44px}.nav{display:flex;gap:8px;margin-top:24px}.nav button{background:transparent;border:0;color:#526079;padding:10px 14px;border-radius:10px;font-weight:650}.nav button.active{color:#4935d6;background:#e6e3ff}.notice{font-size:13px;color:#526079}dialog{border:1px solid #cbd3e0;border-radius:18px;width:min(420px,92vw);padding:24px;color:#19243a}dialog::backdrop{background:#19243a66}dialog form{display:grid;gap:12px}#message{color:#12634b;font-weight:650} [hidden]{display:none!important}
+@media(max-width:760px){.shell{padding:16px 16px 90px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{padding:14px}.hero .primary{width:100%}.filters{gap:8px;margin:16px 0}.field{min-width:120px}.nav{position:fixed;bottom:0;left:0;right:0;background:white;border-top:1px solid #dce1eb;margin:0;padding:8px 4px max(8px,env(safe-area-inset-bottom));justify-content:space-around;z-index:2;gap:0}.nav button{font-size:12px;padding:10px 6px;flex:1}.top{padding:4px 0 12px}.eyebrow{margin-top:18px}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="top"><div class="brand"><span class="mark">FM</span> Fee Manager</div><span class="avatar" aria-label="Account initials">IK</span></header>
+<div class="eyebrow">Overview</div>
+<div class="hero"><div><h1>Dashboard</h1><p>Track collections and outstanding fees.</p></div><button class="primary" id="collect">＋ Collect payment</button></div>
+<div class="filters" aria-label="Dashboard filters">
+<div class="field"><label for="day">Collection date</label><input id="day" type="date" value="2026-12-23"></div>
+<div class="field"><label for="month">Month</label><input id="month" type="month" value="2026-12"></div>
+<div class="field"><label for="session">Session</label><select id="session"><option>All sessions</option><option>Morning</option><option>Afternoon</option></select></div>
+</div>
+<div id="filterNote" class="notice" aria-live="polite">Showing sample overview for December 2026.</div>
+<div class="section"><h2>Collection summary</h2></div>
+<div class="grid">
+<article class="card"><div class="label"><i class="dot"></i>Today’s collection</div><div class="value" id="today">Rs 0</div><div class="muted" id="todaySub">0 payments</div></article>
+<article class="card"><div class="label"><i class="dot green"></i>Monthly collection</div><div class="value" id="monthly">Rs 26,900</div><div class="muted" id="monthSub">68 payments · 47 students</div></article>
+<article class="card"><div class="label"><i class="dot red"></i>Outstanding fees</div><div class="value due" id="outstanding">Rs 123,000</div><div class="muted">After deductions</div></article>
+<article class="card"><div class="label"><i class="dot blue"></i>Active students</div><div class="value" id="students">186</div><div class="muted" id="classSub">13 classes</div></article>
+</div>
+<div class="section"><h2>Quick actions</h2></div>
+<div class="panel">
+<div class="row"><div><strong>Students</strong><div class="muted">Find a student and view fees</div></div><button class="secondary" data-page="Students">View</button></div>
+<div class="row"><div><strong>Receipts</strong><div class="muted">Review payment records</div></div><button class="secondary" data-page="Receipts">View</button></div>
+</div>
+<section class="panel" id="detail" hidden><h2 id="detailTitle"></h2><p id="detailText"></p></section>
+<nav class="nav" aria-label="Main navigation"><button class="active" data-page="Home">Home</button><button data-page="Students">Students</button><button id="navCollect">Collect</button><button data-page="Receipts">Receipts</button></nav>
+<dialog id="payment"><form id="paymentForm"><h2>Collect payment</h2><p>Enter payment details.</p><label for="student">Student name</label><input id="student" required><label for="amount">Amount (Rs)</label><input id="amount" type="number" min="1" step="0.01" required><button class="primary" type="submit">Record payment</button><button class="secondary" type="button" id="cancel">Cancel</button></form></dialog>
+<div id="message" role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let payments=[];
+const money=n=>'Rs '+n.toLocaleString('en-US',{maximumFractionDigits:2});
+function update(){
+const selected=$('month').value, day=$('day').value, all=$('session').value==='All sessions';
+const base=selected==='2026-12'&&all;const monthPayments=payments.filter(p=>p.day.startsWith(selected));const dayPayments=payments.filter(p=>p.day===day);
+$('today').textContent=money(dayPayments.reduce((s,p)=>s+p.amount,0));$('todaySub').textContent=dayPayments.length+' payments';
+$('monthly').textContent=money((base?26900:0)+monthPayments.reduce((s,p)=>s+p.amount,0));
+$('monthSub').textContent=(base?68:0)+monthPayments.length+' payments'+(base?' · 47 students':'');
+$('outstanding').textContent=base?money(Math.max(0,123000-monthPayments.reduce((s,p)=>s+p.amount,0))):'—';
+$('students').textContent=all?'186':'—';$('classSub').textContent=all?'13 classes':'Sample unavailable';
+$('filterNote').textContent=base?'Showing sample overview for December 2026.':'No original sample totals for this filter selection.';
+}
+['day','month','session'].forEach(id=>$(id).addEventListener('change',update));
+function openPayment(){$('payment').showModal()}
+$('collect').onclick=openPayment;$('navCollect').onclick=openPayment;$('cancel').onclick=()=>$('payment').close();
+$('paymentForm').onsubmit=e=>{e.preventDefault();payments.push({name:$('student').value,amount:Number($('amount').value),day:$('day').value});$('payment').close();$('paymentForm').reset();update();$('message').textContent='Demo payment recorded.'};
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{let page=b.dataset.page;$('detail').hidden=page==='Home';$('detailTitle').textContent=page;$('detailText').textContent=page==='Receipts'?(payments.length?payments.map(p=>p.name+' · '+money(p.amount)).join(' | '):'No demo receipts yet.'):'Student list is available in the full application.';document.querySelectorAll('.nav button').forEach(n=>n.classList.toggle('active',n.dataset.page===page));if(page!=='Home')$('detail').scrollIntoView({behavior:'smooth'});else window.scrollTo({top:0,behavior:'smooth'})});
+</script>
+</body></html>

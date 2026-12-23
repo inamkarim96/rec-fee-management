@@ -144,10 +144,11 @@ export default function StudentPicker({
   const [options, setOptions] = useState<StudentOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [highlight, setHighlight] = useState(0);
-  const [keyboardMenuStyle, setKeyboardMenuStyle] = useState<CSSProperties | undefined>();
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>();
   const [mobileSearch, setMobileSearch] = useState(false);
   const [mobileViewport, setMobileViewport] = useState<CSSProperties>();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const mobileDialogRef = useRef<HTMLDivElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -257,7 +258,9 @@ export default function StudentPicker({
   useEffect(() => {
     if (!open || mobileSearch || disabled) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
@@ -322,8 +325,8 @@ export default function StudentPicker({
   };
 
   useEffect(() => {
-    if (!open || value || mobileSearch) {
-      setKeyboardMenuStyle(undefined);
+    if (!open || value || mobileSearch || isMobile) {
+      setMenuStyle(undefined);
       return;
     }
     const viewport = window.visualViewport;
@@ -333,35 +336,23 @@ export default function StudentPicker({
       const rect = root.getBoundingClientRect();
       const viewportTop = viewport?.offsetTop ?? 0;
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const keyboardVisible =
-        document.body.classList.contains('keyboard-open') ||
-        (viewport?.height != null && viewport.height < window.innerHeight * 0.78);
-      if (!keyboardVisible || isMobile) {
-        setKeyboardMenuStyle(undefined);
-        return;
-      }
-      const above = Math.max(0, rect.top - viewportTop - 8);
-      const below = Math.max(0, viewportBottom - rect.bottom - 8);
-      const placeAbove = below < 220 && above > below;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const width = Math.min(Math.max(rect.width, 460), viewportWidth - 16);
+      const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
+      const below = Math.max(0, viewportBottom - rect.bottom - 12);
+      const above = Math.max(0, rect.top - viewportTop - 12);
+      const placeAbove = below < 200 && above > below;
       const available = placeAbove ? above : below;
-      const height = Math.min(
-        340,
-        available >= 120 ? available : Math.max(120, viewportBottom - viewportTop - 16),
-      );
-      const top =
-        available < 120
-          ? viewportTop + 8
-          : placeAbove
-            ? rect.top - height - 8
-            : rect.bottom + 8;
+      const height = Math.max(160, Math.min(380, available));
+      const top = placeAbove ? rect.top - height - 6 : rect.bottom + 6;
       const nextStyle: CSSProperties = {
         position: 'fixed',
-        left: Math.round(rect.left),
+        left: Math.round(left),
         top: Math.round(top),
-        width: Math.round(rect.width),
+        width: Math.round(width),
         maxHeight: Math.round(height),
       };
-      setKeyboardMenuStyle((previous) => {
+      setMenuStyle((previous) => {
         if (
           previous &&
           previous.left === nextStyle.left &&
@@ -532,7 +523,7 @@ export default function StudentPicker({
             <button
               type="button"
               onClick={clearSelection}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 transition hover:bg-white hover:text-indigo-900"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-white hover:text-indigo-900"
               aria-label="Change student"
             >
               <span>Change</span>
@@ -585,40 +576,41 @@ export default function StudentPicker({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+              className="absolute right-0.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               aria-label="Clear search text"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           ) : null}
         </div>
       )}
 
-      {open && !value && !disabled && !mobileSearch && !isMobile ? (
-        <div
-          style={keyboardMenuStyle}
-          className="absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-        >
-          <div className="hidden grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:grid">
-            <span>Student Name</span>
-            <span>Reg. No.</span>
-            <span>Father&apos;s Name</span>
-            <span className="text-right">Class</span>
-          </div>
-          <div
-            style={keyboardMenuStyle ? { maxHeight: 'calc(100% - 2.75rem)' } : undefined}
-            className="max-h-[60vh] overflow-y-auto overscroll-contain p-1 sm:max-h-72"
-          >
-            {renderResults(false)}
-          </div>
-          {options.length > 0 ? (
-            <div className="hidden items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[10px] text-slate-400 sm:flex">
-              <span>↑↓ navigate · Enter to select · Esc to close</span>
-              <span>{options.length} shown</span>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {open && !value && !disabled && !mobileSearch && !isMobile
+        ? createPortal(
+            <div
+              ref={menuRef}
+              style={menuStyle ?? { position: 'fixed', left: 8, right: 8, top: 72 }}
+              className="z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+            >
+              <div className="hidden shrink-0 grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:grid">
+                <span>Student Name</span>
+                <span>Reg. No.</span>
+                <span>Father&apos;s Name</span>
+                <span className="text-right">Class</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+                {renderResults(false)}
+              </div>
+              {options.length > 0 ? (
+                <div className="hidden shrink-0 items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[10px] text-slate-400 sm:flex">
+                  <span>↑↓ navigate · Enter to select · Esc to close</span>
+                  <span>{options.length} shown</span>
+                </div>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
 
       {mobileSearch && !disabled && !value
         ? createPortal(
@@ -669,7 +661,7 @@ export default function StudentPicker({
                         onQueryChange('');
                         mobileInputRef.current?.focus();
                       }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400"
+                      className="absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400"
                     >
                       <X className="h-4 w-4" />
                     </button>

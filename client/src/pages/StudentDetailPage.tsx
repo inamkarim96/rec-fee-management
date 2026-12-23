@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   ArrowLeftRight,
   CalendarDays,
   CircleDollarSign,
@@ -27,6 +26,7 @@ import {
 } from '../lib/format';
 import type { Enrollment, Obligation, Payment, PromotionRecord, StudentDetail } from '../lib/types';
 import {
+  BackLink,
   Badge,
   Button,
   Card,
@@ -387,7 +387,6 @@ function promotionColumns(): DataTableColumn<PromotionRecord>[] {
 export default function StudentDetailPage() {
   const { id } = useParams();
   const studentId = Number(id);
-  const navigate = useNavigate();
   const { has, bootstrap } = useAuth();
   const toast = useToast();
   const [paymentPage, setPaymentPage] = useState(1);
@@ -427,14 +426,8 @@ export default function StudentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <button
-          type="button"
-          onClick={() => navigate('/students')}
-          className="mb-2 inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to students
-        </button>
+      <div className="no-print mb-2">
+        <BackLink to="/students">Back to students</BackLink>
       </div>
 
       <PageHeader
@@ -587,7 +580,7 @@ export default function StudentDetailPage() {
               description="Contributions appear here once a contribution structure is configured and the student has an active class."
             />
           ) : (
-            <div className="max-h-[420px] overflow-y-auto overscroll-contain">
+            <div className="md:max-h-[420px] md:overflow-y-auto md:overscroll-contain">
               <DataTable
                 rows={[...data.obligations].reverse()}
                 rowKey={(item) => `${item.period}-${item.classId}`}

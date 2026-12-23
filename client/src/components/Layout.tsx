@@ -42,7 +42,7 @@ function SidebarBody({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center gap-3 px-5">
+      <div className="flex h-16 shrink-0 items-center gap-3 px-5 pt-[env(safe-area-inset-top)] lg:pt-0">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-600/25">
           <Building2 className="h-4.5 w-4.5" />
         </div>
@@ -74,7 +74,7 @@ function SidebarBody({
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cx(
-                        'group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition',
+                        'group relative flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition lg:min-h-9',
                         isActive
                           ? 'bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
@@ -106,14 +106,14 @@ function SidebarBody({
         })}
       </nav>
 
-      <div className="shrink-0 border-t border-slate-100 p-3">
+      <div className="shrink-0 border-t border-slate-100 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-3">
         <button
           type="button"
           onClick={() => {
             onNavigate?.();
             onOpenGuide();
           }}
-          className="mb-2 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700"
+          className="mb-2 flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
             <BookOpen className="h-4 w-4" />
@@ -125,7 +125,7 @@ function SidebarBody({
             </span>
           </span>
         </button>
-        <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
+        <div className="flex items-center gap-2.5 rounded-xl px-2 py-1">
           <Avatar name={user?.fullName ?? 'User'} size="sm" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-slate-800">{user?.fullName}</p>
@@ -136,7 +136,7 @@ function SidebarBody({
             onClick={handleLogout}
             title="Sign out"
             aria-label="Sign out"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -399,7 +399,7 @@ export default function Layout() {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="absolute right-2 top-3 inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close menu"
             >
               <X className="h-4 w-4" />
@@ -411,11 +411,11 @@ export default function Layout() {
 
       <div className="min-w-0 lg:pl-[264px]">
         <header className="mobile-app-header no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
-          <div className="flex h-14 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-1 px-1.5 pt-[env(safe-area-inset-top)] sm:h-16 sm:gap-2 sm:px-6 lg:px-8">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="-ml-1 rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+              className="-ml-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -443,7 +443,7 @@ export default function Layout() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 sm:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 sm:hidden"
               aria-label="Search"
             >
               <Search className="h-5 w-5" />
@@ -452,27 +452,19 @@ export default function Layout() {
             <button
               type="button"
               onClick={openGuide}
-              className="hidden h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-white hover:text-slate-900 sm:inline-flex"
+              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-white hover:text-slate-900 sm:inline-flex"
               title="Open user guide"
             >
               <CircleHelp className="h-4 w-4" />
               <span>Guide</span>
             </button>
-            <button
-              type="button"
-              onClick={openGuide}
-              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 sm:hidden"
-              aria-label="Open user guide"
-              title="Open user guide"
-            >
-              <CircleHelp className="h-5 w-5" />
-            </button>
 
-            <div className="relative" ref={menuRef}>
+            <div className="relative shrink-0" ref={menuRef}>
               <button
                 type="button"
                 onClick={() => setMenuOpen((value) => !value)}
-                className="flex items-center gap-2 rounded-xl p-1 pr-1.5 transition hover:bg-slate-100"
+                className="inline-flex h-11 items-center gap-2 rounded-xl p-1 pr-1.5 transition hover:bg-slate-100"
+                aria-label="Account menu"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
               >
@@ -486,7 +478,7 @@ export default function Layout() {
               {menuOpen ? (
                 <div
                   role="menu"
-                  className="animate-slide-up absolute right-0 top-12 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+                  className="animate-slide-up absolute right-0 top-12 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
                 >
                   <div className="border-b border-slate-100 px-4 py-3">
                     <p className="truncate text-sm font-semibold text-slate-900">{user?.fullName}</p>
@@ -501,7 +493,7 @@ export default function Layout() {
                         setMenuOpen(false);
                         setPasswordOpen(true);
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                     >
                       <KeyRound className="h-4 w-4 text-slate-400" />
                       Change password
@@ -538,7 +530,7 @@ function LogoutButton() {
         await logout();
         navigate('/login', { replace: true });
       }}
-      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 transition hover:bg-rose-50"
+      className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 transition hover:bg-rose-50"
     >
       <LogOut className="h-4 w-4" />
       Sign out

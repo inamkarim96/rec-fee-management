@@ -1,12 +1,16 @@
 import {
   useEffect,
+  useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -143,12 +147,16 @@ export function Panel({
   return (
     <section className={cx('card overflow-hidden', className)}>
       {title || action ? (
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex flex-col gap-2.5 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <h2 className="section-title">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
           </div>
-          {action ? <div className="flex min-w-0 flex-wrap items-center gap-2">{action}</div> : null}
+          {action ? (
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+              {action}
+            </div>
+          ) : null}
         </div>
       ) : null}
       <div className={cx(!noPadding && 'p-4 sm:p-6', bodyClassName)}>{children}</div>
@@ -336,16 +344,16 @@ export function SearchInput({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="input h-10 pl-9 pr-8"
+        className="input h-10 pl-9 pr-11"
       />
       {value ? (
         <button
           type="button"
           onClick={() => onChange('')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          className="absolute right-0 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           aria-label="Clear search"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" />
         </button>
       ) : null}
     </div>
@@ -375,6 +383,8 @@ export function Modal({
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   closeOnBackdrop?: boolean;
 }) {
+  const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -383,9 +393,25 @@ export function Modal({
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
+
+    const viewport = window.visualViewport;
+    const updateViewport = () => {
+      if (!viewport) return;
+      setViewportStyle({
+        height: `${Math.round(viewport.height)}px`,
+        top: `${Math.round(viewport.offsetTop)}px`,
+        bottom: 'auto',
+      });
+    };
+    updateViewport();
+    viewport?.addEventListener('resize', updateViewport);
+    viewport?.addEventListener('scroll', updateViewport);
     return () => {
       document.body.style.overflow = originalOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      viewport?.removeEventListener('resize', updateViewport);
+      viewport?.removeEventListener('scroll', updateViewport);
+      setViewportStyle(undefined);
     };
   }, [open, onClose]);
 
@@ -402,18 +428,19 @@ export function Modal({
   return createPortal(
     <div
       className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-slate-950/45 backdrop-blur-[2px] sm:p-6"
+      style={viewportStyle}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
       }}
       role="presentation"
     >
-      <div className="flex min-h-full min-w-0 items-end justify-center sm:items-center">
+      <div className="flex h-full min-h-full min-w-0 items-end justify-center sm:items-center">
         <div
           role="dialog"
           aria-modal="true"
           aria-label={typeof title === 'string' ? title : 'Dialog'}
           className={cx(
-            'app-dialog animate-slide-up relative flex max-h-[92dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-2xl',
+            'app-dialog animate-slide-up relative flex max-h-[92%] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100%-3rem)] sm:rounded-2xl',
             widths[size],
           )}
         >
@@ -426,7 +453,7 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
-              className="-mr-1.5 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="-mr-1.5 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close dialog"
             >
               <X className="h-5 w-5" />
@@ -646,14 +673,14 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cx('flex w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 no-scrollbar sm:inline-flex sm:w-auto', className)}>
+    <div className={cx('flex w-full max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:overflow-x-auto no-scrollbar', className)}>
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           onClick={() => onChange(item.key)}
           className={cx(
-            'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition',
+            'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition sm:min-h-9 sm:shrink-0',
             value === item.key
               ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
               : 'text-slate-500 hover:bg-white/60 hover:text-slate-800',
@@ -741,13 +768,24 @@ export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: nu
   return (
     <div className="divide-y divide-slate-100">
       {Array.from({ length: rows }).map((_, rowIndex) => (
-        <div key={rowIndex} className="flex items-center gap-4 px-4 py-4">
-          {Array.from({ length: cols }).map((__, colIndex) => (
-            <div
-              key={colIndex}
-              className={cx('skeleton h-4', colIndex === 0 ? 'w-40' : 'w-24')}
-            />
-          ))}
+        <div key={rowIndex}>
+          <div className="flex items-start gap-3 px-4 py-3.5 lg:hidden">
+            <div className="skeleton h-9 w-9 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="skeleton h-4 w-2/3" />
+              <div className="skeleton h-3 w-1/3" />
+              <div className="skeleton h-3 w-1/2" />
+            </div>
+            <div className="skeleton h-4 w-14 shrink-0" />
+          </div>
+          <div className="hidden items-center gap-4 px-4 py-4 lg:flex">
+            {Array.from({ length: cols }).map((__, colIndex) => (
+              <div
+                key={colIndex}
+                className={cx('skeleton h-4 min-w-0 flex-1', colIndex === 0 ? 'max-w-40' : 'max-w-24')}
+              />
+            ))}
+          </div>
         </div>
       ))}
     </div>
@@ -818,9 +856,114 @@ export function InfoRow({
   className?: string;
 }) {
   return (
-    <div className={cx('flex items-start justify-between gap-4 py-2.5', className)}>
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
-      <span className="text-right text-sm font-medium text-slate-800">{value}</span>
+    <div className={cx('flex items-start justify-between gap-3 py-2.5 sm:gap-4', className)}>
+      <span className="shrink-0 text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
+      <span className="min-w-0 break-words text-right text-sm font-medium text-slate-800">{value}</span>
+    </div>
+  );
+}
+
+export function BackLink({
+  to,
+  children,
+  className,
+}: {
+  to: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className={cx(
+        'no-print inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700',
+        className,
+      )}
+    >
+      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+      {children}
+    </Link>
+  );
+}
+
+export function FilterChip({
+  label,
+  onClear,
+  className,
+}: {
+  label: ReactNode;
+  onClear: () => void;
+  className?: string;
+}) {
+  const text = typeof label === 'string' ? label : 'filter';
+  return (
+    <span
+      className={cx(
+        'inline-flex min-h-10 max-w-full items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-3 pr-1 text-xs font-medium text-indigo-700',
+        className,
+      )}
+    >
+      <span className="min-w-0 break-words">{label}</span>
+      <button
+        type="button"
+        onClick={onClear}
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
+        aria-label={`Remove ${text} filter`}
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </span>
+  );
+}
+
+type SummaryMetricTone = 'default' | 'strong' | 'positive' | 'negative';
+
+export interface SummaryMetric {
+  label: ReactNode;
+  value: ReactNode;
+  tone?: SummaryMetricTone;
+}
+
+const summaryMetricToneClasses: Record<SummaryMetricTone, string> = {
+  default: 'font-medium text-slate-700',
+  strong: 'font-medium text-slate-900',
+  positive: 'font-medium text-emerald-600',
+  negative: 'font-medium text-rose-600',
+};
+
+/**
+ * Compact labelled money/metric triplets used on mobile data cards.
+ * Labels and values sit on one row on very narrow phones and switch to
+ * three columns from 360px upward.
+ */
+export function SummaryMetrics({
+  items,
+  className,
+}: {
+  items: SummaryMetric[];
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        'grid grid-cols-1 gap-1 text-[11px] min-[360px]:grid-cols-3 min-[360px]:gap-2',
+        className,
+      )}
+    >
+      {items.map((item, index) => (
+        <div
+          key={typeof item.label === 'string' ? item.label : index}
+          className={cx(
+            'flex items-baseline justify-between gap-2 min-[360px]:block',
+            index === items.length - 1 && 'min-[360px]:text-right',
+          )}
+        >
+          <p className="text-slate-400">{item.label}</p>
+          <p className={cx('min-w-0 break-words', summaryMetricToneClasses[item.tone ?? 'default'])}>
+            {item.value}
+          </p>
+        </div>
+      ))}
     </div>
   );
 }

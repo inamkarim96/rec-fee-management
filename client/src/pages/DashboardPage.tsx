@@ -39,6 +39,7 @@ import {
 } from '../components/ui';
 import { BarChart, TrendChart } from '../components/Charts';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
+import { SessionPaymentPositions } from '../components/SessionPaymentPositions';
 
 type RecentPaymentRow = DashboardData['recentPayments'][number];
 
@@ -398,6 +399,13 @@ export default function DashboardPage() {
           </div>
         </div>
       ) : null}
+
+      <SessionPaymentPositions
+        key={`dashboard-session:${sessionId || 'current'}`}
+        sessions={bootstrap?.sessions ?? []}
+        initialSessionId={sessionId || String(bootstrap?.currentSession?.id ?? '')}
+        canOpenStudent={has('students.view')}
+      />
 
       <Panel
         title="Recent payments"

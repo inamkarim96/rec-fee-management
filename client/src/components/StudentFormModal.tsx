@@ -301,7 +301,7 @@ export default function StudentFormModal({
             <CalendarDays className="h-4 w-4 text-indigo-600" />
             <h3 className="text-sm font-semibold text-slate-800">Contribution method & override</h3>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Contribution method" htmlFor="contribution-method">
               <Select
                 id="contribution-method"

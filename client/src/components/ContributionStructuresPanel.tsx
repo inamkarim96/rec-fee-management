@@ -123,12 +123,12 @@ export default function ContributionStructuresPanel({
         subtitle={subtitle}
         noPadding
         action={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             {!fixedCategory ? (
               <Select
                 value={category}
                 onChange={(event) => setCategory(event.target.value as FeeCategory | 'all')}
-                className="h-8 w-32 text-xs"
+                className="h-11 w-[calc(50%-0.25rem)] min-w-0 text-base sm:h-8 sm:w-32 sm:text-xs"
                 aria-label="Filter by category"
               >
                 <option value="all">All categories</option>
@@ -141,7 +141,7 @@ export default function ContributionStructuresPanel({
               <Select
                 value={scope}
                 onChange={(event) => setScope(event.target.value as FeeScope | 'all')}
-                className="h-8 w-32 text-xs"
+                className="h-11 w-[calc(50%-0.25rem)] min-w-0 text-base sm:h-8 sm:w-32 sm:text-xs"
                 aria-label="Filter by scope"
               >
                 <option value="all">All targets</option>
@@ -150,7 +150,7 @@ export default function ContributionStructuresPanel({
               </Select>
             ) : null}
             {canManage ? (
-              <Button size="sm" variant="secondary" icon={<Plus className="h-3.5 w-3.5" />} onClick={openCreate}>
+              <Button size="sm" variant="secondary" className="h-11 w-full sm:h-8 sm:w-auto" icon={<Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />} onClick={openCreate}>
                 Add
               </Button>
             ) : null}
@@ -621,8 +621,8 @@ function StructureCard({
 }) {
   return (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 basis-52 items-center gap-2">
           <span
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
               row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
@@ -631,10 +631,10 @@ function StructureCard({
             {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
           </span>
           <div className="min-w-0">
-            <p className="truncate font-medium text-slate-900">
+            <p className="break-words font-medium leading-snug text-slate-900">
               {row.scope === 'class' ? row.className : row.studentName}
             </p>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="break-words text-[11px] text-slate-400">
               {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
             </p>
           </div>
@@ -665,8 +665,8 @@ function StructureCard({
         {row.isExempt ? <Badge tone="emerald">Full exemption</Badge> : null}
       </div>
 
-      <div className="mt-2.5 flex items-end justify-between gap-3">
-        <div>
+      <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0">
           <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
           <p className="text-sm font-semibold text-slate-900">
             {row.isExempt ? (

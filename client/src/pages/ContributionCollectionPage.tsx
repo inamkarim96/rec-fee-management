@@ -186,7 +186,7 @@ function SearchableClassSelect({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                 aria-label="Clear class search"
               >
                 <X className="h-4 w-4" />
@@ -519,9 +519,8 @@ export default function ContributionCollectionPage() {
   return (
     <div className="pb-6 lg:pb-0">
       <PageHeader
-        eyebrow="Contribution collection"
-        title="Quick Contribution Collection"
-        subtitle="Search any student by name or registration number, verify balance, and record payment in seconds."
+        title="Collect payment"
+        subtitle="Find a student, check their balance, and record a contribution."
       />
 
       {result ? (
@@ -534,13 +533,13 @@ export default function ContributionCollectionPage() {
       <div className="grid min-w-0 gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Panel
           className="relative z-10 min-w-0 !overflow-visible"
-          title="Quick payment entry"
+          title="Student & payment details"
           subtitle={
             selected
               ? `Ready to record payment for ${selected.name} (${selected.registrationNo})`
               : selectedClassId
                 ? 'Type a student name, registration no, or father’s name'
-                : 'Search all students by name or registration number'
+                : 'Select a student to view their balance'
           }
           action={
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -1140,7 +1139,7 @@ export default function ContributionCollectionPage() {
               has('receipts.view') ? (
                 <Link
                   to="/receipts"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                  className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
                 >
                   All receipts <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
@@ -1184,7 +1183,7 @@ export default function ContributionCollectionPage() {
                       {payment.receiptId && has('receipts.view') ? (
                         <Link
                           to={`/receipts/${payment.receiptId}`}
-                          className="-my-1 inline-flex min-h-9 items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                          className="inline-flex min-h-11 items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
                         >
                           <ReceiptText className="h-3 w-3" /> Receipt
                         </Link>
@@ -1319,7 +1318,7 @@ export default function ContributionCollectionPage() {
                   </div>
                   <Link
                     to={`/students/${financialData.student.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                    className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
                   >
                     Open full student profile <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

@@ -415,21 +415,21 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
           <div className="space-y-3">
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {methodsList.map((m) => (
-                <div key={m.value} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div key={m.value} className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-3.5">
+                  <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2.5 sm:basis-auto sm:flex-nowrap sm:gap-3">
                     <input
                       type="checkbox"
                       aria-label={`Enable ${m.label}`}
                       checked={m.active}
                       onChange={() => toggleMethod(m.value)}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     />
                     <Input
                       value={m.label}
                       onChange={(event) => renameMethod(m.value, event.target.value)}
-                      className="h-8 max-w-[220px] text-sm"
+                      className="h-11 min-w-0 flex-1 basis-36 text-base sm:h-8 sm:max-w-[220px] sm:flex-none sm:basis-auto sm:text-sm"
                     />
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+                    <span className="break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
                       {m.value}
                     </span>
                   </div>
@@ -457,12 +457,13 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
                 </Select>
               </Field>
               <Field label="Add custom payment method" htmlFor="new-payment-method">
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 min-[380px]:flex-row">
                   <Input
                     id="new-payment-method"
                     value={newMethodLabel}
                     onChange={(event) => setNewMethodLabel(event.target.value)}
                     placeholder="e.g. JazzCash"
+                    className="min-w-0 flex-1"
                   />
                   <Button
                     type="button"
@@ -470,6 +471,7 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
                     icon={<Plus className="h-4 w-4" />}
                     onClick={addCustomMethod}
                     disabled={!newMethodLabel.trim()}
+                    className="w-full min-[380px]:w-auto"
                   >
                     Add
                   </Button>
@@ -486,7 +488,7 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
         </Panel>
 
         <div className="flex justify-end">
-          <Button variant="primary" icon={<Save className="h-4 w-4" />} onClick={save} loading={saving}>
+          <Button variant="primary" icon={<Save className="h-4 w-4" />} onClick={save} loading={saving} className="w-full sm:w-auto">
             Save settings
           </Button>
         </div>

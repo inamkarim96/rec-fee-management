@@ -28,6 +28,7 @@ import {
   Select,
   StatCard,
   StatusBadge,
+  SummaryMetrics,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
@@ -326,24 +327,13 @@ export default function ClassWiseReportPage() {
                       {formatMoney(data.totals.collectionPaisa)}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11px]">
-                    <div>
-                      <p className="text-slate-400">Billed (all)</p>
-                      <p className="font-medium text-slate-700">
-                        {formatMoney(data.totals.lifetimeExpectedPaisa ?? 0)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Paid (all)</p>
-                      <p className="font-medium text-slate-700">
-                        {formatMoney(data.totals.lifetimePaidPaisa ?? 0)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-slate-400">Remaining</p>
-                      <p className="font-medium text-slate-700">{formatMoney(data.totals.outstandingPaisa)}</p>
-                    </div>
-                  </div>
+                  <SummaryMetrics
+                    items={[
+                      { label: 'Billed (all)', value: formatMoney(data.totals.lifetimeExpectedPaisa ?? 0) },
+                      { label: 'Paid (all)', value: formatMoney(data.totals.lifetimePaidPaisa ?? 0) },
+                      { label: 'Remaining', value: formatMoney(data.totals.outstandingPaisa) },
+                    ]}
+                  />
                 </div>
               }
             />
@@ -358,7 +348,7 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('day')}
-                    className={`min-h-10 rounded-md px-3 text-xs font-medium transition ${
+                    className={`min-h-11 rounded-md px-3 text-xs font-medium transition ${
                       groupBy === 'day'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -369,7 +359,7 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('month')}
-                    className={`min-h-10 rounded-md px-3 text-xs font-medium transition ${
+                    className={`min-h-11 rounded-md px-3 text-xs font-medium transition ${
                       groupBy === 'month'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'

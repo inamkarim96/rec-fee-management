@@ -134,6 +134,21 @@ function sum(rows, key) {
   return rows.reduce((total, row) => total + (row[key] ?? 0), 0);
 }
 
+test('dashboard session payment positions return session totals and statuses', async () => {
+  const result = await state.admin.get(`/dashboard/sessions/${state.sessionId}/payment-positions`);
+  assert.equal(result.status, 200, result.text);
+  assert.equal(result.json.session.id, state.sessionId);
+  assert.ok(result.json.students.length > 0);
+  assert.equal(new Set(result.json.students.map((s) => s.studentId)).size, result.json.students.length);
+  for (const student of result.json.students) {
+    assert.equal(student.outstandingPaisa, Math.max(0, student.expectedPaisa - student.paidPaisa));
+    assert.equal(student.overpaidPaisa, Math.max(0, student.paidPaisa - student.expectedPaisa));
+    if (student.expectedPaisa > 0) assert.equal(student.ratio, student.paidPaisa / student.expectedPaisa);
+    else assert.equal(student.ratio, null);
+  }
+  assertError(await state.admin.get('/dashboard/sessions/0/payment-positions'), 422, 'INVALID_SESSION');
+});
+
 before(async () => {
   if (process.env.TEST_DATABASE_URL) {
     process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;

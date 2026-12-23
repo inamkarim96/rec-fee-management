@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Download, ReceiptText, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, Download, ReceiptText, Search, SlidersHorizontal } from 'lucide-react';
 import { downloadFile, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -13,6 +13,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  FilterChip,
   Input,
   Money,
   Modal,
@@ -108,18 +109,22 @@ export default function ReceiptsPage() {
 
         {activeFilters ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 lg:hidden">
-            {from ? <ReceiptFilterChip label={`From ${formatDate(from)}`} onClear={() => setFrom('')} /> : null}
-            {to ? <ReceiptFilterChip label={`To ${formatDate(to)}`} onClear={() => setTo('')} /> : null}
+            {from ? <FilterChip label={`From ${formatDate(from)}`} onClear={() => setFrom('')} /> : null}
+            {to ? <FilterChip label={`To ${formatDate(to)}`} onClear={() => setTo('')} /> : null}
             {classId ? (
-              <ReceiptFilterChip
+              <FilterChip
                 label={(bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'}
                 onClear={() => setClassId('')}
               />
             ) : null}
             {status !== 'all' ? (
-              <ReceiptFilterChip label={status === 'void' ? 'Void' : 'Active'} onClear={() => setStatus('all')} />
+              <FilterChip label={status === 'void' ? 'Void' : 'Active'} onClear={() => setStatus('all')} />
             ) : null}
-            <button type="button" onClick={resetFilters} className="ml-1 text-xs font-medium text-indigo-600">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-1 inline-flex min-h-11 items-center px-2 text-xs font-semibold text-indigo-600"
+            >
               Clear all
             </button>
           </div>
@@ -212,7 +217,7 @@ export default function ReceiptsPage() {
         }
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
             <Field label="From date" htmlFor="receipt-from">
               <Input
                 id="receipt-from"
@@ -392,18 +397,4 @@ function ReceiptCard({
   );
 }
 
-function ReceiptFilterChip({ label, onClear }: { label: string; onClear: () => void }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-1 pl-2.5 pr-1 text-[11px] font-medium text-indigo-700">
-      {label}
-      <button
-        type="button"
-        onClick={onClear}
-        className="flex h-5 w-5 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
-        aria-label={`Remove ${label} filter`}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </span>
-  );
-}
+

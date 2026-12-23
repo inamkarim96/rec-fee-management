@@ -495,7 +495,7 @@ function promotionColumns({
     {
       key: 'select',
       header: (
-        <label className="-m-2 inline-flex h-10 w-10 cursor-pointer items-center justify-center">
+        <label className="-m-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
             className="h-4 w-4 rounded border-slate-300"
@@ -511,7 +511,7 @@ function promotionColumns({
         const state = rowState[row.studentId] ?? initialRowState(row);
         const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
         return (
-          <label className="-m-2 inline-flex h-9 w-9 cursor-pointer items-center justify-center">
+          <label className="-m-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center">
             <input
               type="checkbox"
               className="h-4 w-4 rounded border-slate-300"
@@ -637,7 +637,7 @@ function PromotionRowCard({
   return (
     <div className={ineligible ? 'opacity-60' : undefined}>
       <label className="-m-2 flex cursor-pointer items-start gap-3 rounded-xl p-2">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center">
           <input
             type="checkbox"
             className="h-5 w-5 rounded border-slate-300"

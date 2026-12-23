@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   CalendarRange,
   ChevronRight,
   CircleDollarSign,
@@ -18,6 +17,7 @@ import { useToast } from '../context/ToastContext';
 import { formatDate, percent } from '../lib/format';
 import type { SessionClassRow, SessionMonthRow, SessionReport, SessionStudent } from '../lib/types';
 import {
+  BackLink,
   Badge,
   Button,
   ConfirmDialog,
@@ -31,6 +31,7 @@ import {
   Select,
   StatCard,
   StatusBadge,
+  SummaryMetrics,
   Tabs,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
@@ -111,12 +112,7 @@ export default function SessionDetailPage() {
   return (
     <div>
       <div className="mb-4">
-        <Link
-          to="/sessions"
-          className="-ml-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-indigo-700"
-        >
-          <ArrowLeft className="h-3.5 w-3.5 shrink-0" /> All academic sessions
-        </Link>
+        <BackLink to="/sessions">All academic sessions</BackLink>
       </div>
 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -497,7 +493,7 @@ function sessionClassColumns(): DataTableColumn<SessionClassRow>[] {
       cell: (row) => (
         <Link
           to={`/classes/${row.classId}`}
-          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+          className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
         >
           Open <ChevronRight className="h-3.5 w-3.5" />
         </Link>
@@ -556,7 +552,7 @@ function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
       cell: (row) => (
         <Link
           to={`/students/${row.studentId}`}
-          className="-my-1 inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+          className="-my-1 inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
         >
           View <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         </Link>
@@ -578,26 +574,23 @@ function MonthCard({ month }: { month: SessionMonthRow }) {
         tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'}
         className="mt-2"
       />
-      <div className="mt-2 grid grid-cols-2 gap-2 text-xs min-[380px]:grid-cols-3">
-        <div className="min-w-0">
-          <p className="text-slate-400">Expected</p>
-          <p className="break-words font-medium text-slate-700 [overflow-wrap:anywhere]">
-            <Money value={month.expectedPaisa} muted />
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="text-slate-400">Collected</p>
-          <p className="break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
-            <Money value={month.collectedPaisa} />
-          </p>
-        </div>
-        <div className="min-w-0 text-left min-[380px]:text-right">
-          <p className="text-slate-400">Outstanding</p>
-          <p className={month.outstandingPaisa > 0 ? 'break-words font-medium text-rose-600 [overflow-wrap:anywhere]' : 'break-words font-medium text-emerald-600'}>
-            {month.outstandingPaisa > 0 ? <Money value={month.outstandingPaisa} /> : 'Clear'}
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={month.expectedPaisa} muted /> },
+          { label: 'Collected', value: <Money value={month.collectedPaisa} />, tone: 'strong' },
+          {
+            label: 'Outstanding',
+            value:
+              month.outstandingPaisa > 0 ? (
+                <Money value={month.outstandingPaisa} tone="negative" />
+              ) : (
+                'Clear'
+              ),
+            tone: month.outstandingPaisa > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
         <span className="break-words">Tuition <Money value={month.tuitionPaisa} muted /></span>
         <span className="break-words">Transport <Money value={month.transportPaisa} muted /></span>
@@ -620,31 +613,28 @@ function SessionClassCard({ row }: { row: SessionClassRow }) {
         </div>
         <Link
           to={`/classes/${row.classId}`}
-          className="-my-1 -mr-1 inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+          className="-my-1 -mr-1 inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
         >
           Open <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         </Link>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 text-xs min-[380px]:grid-cols-3">
-        <div className="min-w-0">
-          <p className="text-slate-400">Expected</p>
-          <p className="break-words font-medium text-slate-700 [overflow-wrap:anywhere]">
-            <Money value={row.expectedPaisa} muted />
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="text-slate-400">Collected</p>
-          <p className="break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
-            <Money value={row.collectedPaisa} />
-          </p>
-        </div>
-        <div className="min-w-0 text-left min-[380px]:text-right">
-          <p className="text-slate-400">Outstanding</p>
-          <p className={row.outstandingPaisa > 0 ? 'break-words font-medium text-rose-600 [overflow-wrap:anywhere]' : 'break-words font-medium text-emerald-600'}>
-            {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={row.expectedPaisa} muted /> },
+          { label: 'Collected', value: <Money value={row.collectedPaisa} />, tone: 'strong' },
+          {
+            label: 'Outstanding',
+            value:
+              row.outstandingPaisa > 0 ? (
+                <Money value={row.outstandingPaisa} tone="negative" />
+              ) : (
+                'Clear'
+              ),
+            tone: row.outstandingPaisa > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
         <span className="break-words">Transport <Money value={row.transportPaisa} muted /></span>
         {row.discountPaisa > 0 ? <span className="break-words">Discount <Money value={row.discountPaisa} muted /></span> : null}

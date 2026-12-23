@@ -52,7 +52,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Finance',
     items: [
-      { to: '/collect', label: 'Quick Contribution Collection', icon: Wallet, permission: 'payments.create' },
+      { to: '/collect', label: 'Collect', icon: Wallet, permission: 'payments.create' },
       { to: '/quick-updates', label: 'Quick Updates', icon: PencilLine, permission: 'students.view' },
       { to: '/receipts', label: 'Receipts', icon: ReceiptText, permission: 'receipts.view' },
       { to: '/contributions', label: 'Contribution Structure', icon: SlidersHorizontal, permission: 'fees.view' },
@@ -88,7 +88,7 @@ export function findNavTitle(pathname: string): string {
     item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`),
   ).sort((a, b) => b.to.length - a.to.length)[0];
   if (match) return match.label;
-  if (pathname === '/quick-collect') return 'Quick Contribution Collection';
+  if (pathname === '/quick-collect') return 'Collect';
   if (pathname.startsWith('/students/')) return 'Student Profile';
   if (pathname.startsWith('/classes/')) return 'Class Detail';
   if (pathname.startsWith('/receipts')) return 'Receipts';

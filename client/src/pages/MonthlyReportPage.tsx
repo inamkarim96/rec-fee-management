@@ -27,6 +27,7 @@ import {
   Select,
   StatCard,
   StatusBadge,
+  SummaryMetrics,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
@@ -345,26 +346,19 @@ function ClassSummaryCard({ row }: { row: MonthlyClassSummary }) {
         tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
         className="mt-2"
       />
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-        <div>
-          <p className="text-slate-400">Expected</p>
-          <p className="font-medium text-slate-700">
-            <Money value={row.expectedPaisa} muted />
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Collected</p>
-          <p className="font-medium text-slate-900">
-            <Money value={row.collectionPaisa} />
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-400">Outstanding</p>
-          <p className={row.outstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-            {row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} /> : 'Clear'}
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={row.expectedPaisa} muted /> },
+          { label: 'Collected', value: <Money value={row.collectionPaisa} />, tone: 'strong' },
+          {
+            label: 'Outstanding',
+            value:
+              row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} tone="negative" /> : 'Clear',
+            tone: row.outstandingPaisa > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
     </>
   );
 }
@@ -467,26 +461,23 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
           )}
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-        <div>
-          <p className="text-slate-400">Expected</p>
-          <p className="font-medium text-slate-700">
-            <Money value={row.monthExpectedPaisa} muted />
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Paid</p>
-          <p className="font-medium text-slate-900">
-            <Money value={row.monthPaidPaisa} />
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-400">Month due</p>
-          <p className={row.monthOutstandingPaisa > 0 ? 'font-medium text-rose-600' : 'font-medium text-emerald-600'}>
-            {row.monthOutstandingPaisa > 0 ? <Money value={row.monthOutstandingPaisa} /> : 'Clear'}
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={row.monthExpectedPaisa} muted /> },
+          { label: 'Paid', value: <Money value={row.monthPaidPaisa} />, tone: 'strong' },
+          {
+            label: 'Month due',
+            value:
+              row.monthOutstandingPaisa > 0 ? (
+                <Money value={row.monthOutstandingPaisa} tone="negative" />
+              ) : (
+                'Clear'
+              ),
+            tone: row.monthOutstandingPaisa > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
       <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
         <span>Overall outstanding</span>
         <Money value={row.outstandingPaisa} muted />

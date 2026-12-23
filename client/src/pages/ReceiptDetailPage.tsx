@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowLeftRight,
   Building2,
   Download,
@@ -24,6 +23,7 @@ import {
 import type { Payment, Receipt } from '../lib/types';
 import { CorrectPaymentModal, ReversePaymentModal } from '../components/PaymentModals';
 import {
+  BackLink,
   Badge,
   Button,
   ErrorState,
@@ -36,7 +36,6 @@ import {
 export default function ReceiptDetailPage() {
   const { id } = useParams();
   const receiptId = Number(id);
-  const navigate = useNavigate();
   const toast = useToast();
   const { has } = useAuth();
   const { data, loading, error, refetch } = useApi<Receipt>(
@@ -80,14 +79,8 @@ export default function ReceiptDetailPage() {
 
   return (
     <div>
-      <div className="no-print mb-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => navigate('/receipts')}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-800"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to receipts
-        </button>
+      <div className="no-print mb-3">
+        <BackLink to="/receipts">Back to receipts</BackLink>
       </div>
 
       <div className="no-print">

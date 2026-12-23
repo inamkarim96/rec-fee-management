@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   ChevronRight,
   GraduationCap,
   TrendingUp,
@@ -15,6 +14,7 @@ import { formatDate, formatMoney, formatMoneyShort, monthLabel, percent } from '
 import type { ClassDetail, ClassDetailStudent, ClassWisePaymentRow } from '../lib/types';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import {
+  BackLink,
   Badge,
   Button,
   EmptyState,
@@ -27,6 +27,7 @@ import {
   ProgressBar,
   StatCard,
   StatusBadge,
+  SummaryMetrics,
 } from '../components/ui';
 
 function classStudentColumns(): DataTableColumn<ClassDetailStudent>[] {
@@ -101,6 +102,7 @@ function ClassStudentCard({
   student: ClassDetailStudent;
   onOpen: (student: ClassDetailStudent) => void;
 }) {
+  const remaining = Math.max(0, student.monthExpectedPaisa - student.monthPaidPaisa);
   return (
     <div
       role="button"
@@ -123,29 +125,22 @@ function ClassStudentCard({
         </div>
         <StatusBadge status={student.paymentStatus} />
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-        <div>
-          <p className="text-slate-400">Expected</p>
-          <p className="font-medium text-slate-700">
-            <Money value={student.monthExpectedPaisa} muted />
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Paid</p>
-          <p className="font-medium text-slate-900">
-            <Money value={student.monthPaidPaisa} />
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-400">Remaining</p>
-          <p className="font-medium">
-            <Money
-              value={student.outstandingPaisa}
-              tone={student.outstandingPaisa > 0 ? 'negative' : 'positive'}
-            />
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={student.monthExpectedPaisa} muted /> },
+          { label: 'Paid', value: <Money value={student.monthPaidPaisa} />, tone: 'strong' },
+          {
+            label: 'Remaining',
+            value: <Money value={remaining} tone={remaining > 0 ? 'negative' : 'positive'} />,
+            tone: remaining > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
+      <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-400">
+        Lifetime: {formatMoney(student.expectedPaisa)} expected · {formatMoney(student.paidPaisa)} paid ·{' '}
+        {formatMoney(student.outstandingPaisa)} due
+      </p>
     </div>
   );
 }
@@ -269,13 +264,7 @@ export default function ClassDetailPage() {
 
   return (
     <div className="space-y-6">
-      <button
-        type="button"
-        onClick={() => navigate('/classes')}
-        className="no-print -ml-1 inline-flex min-h-10 items-center gap-1.5 px-1 text-xs font-medium text-slate-500 transition hover:text-slate-800"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to classes
-      </button>
+      <BackLink to="/classes">Back to classes</BackLink>
 
       <PageHeader
         eyebrow="Class detail"
@@ -292,7 +281,7 @@ export default function ClassDetailPage() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="col-span-2 w-full sm:col-auto sm:w-[160px]"
+              className="col-span-2 h-11 w-full text-base sm:col-auto sm:h-9 sm:w-[160px] sm:text-sm"
               aria-label="Class month"
             />
             {has('payments.create') ? (
@@ -352,7 +341,7 @@ export default function ClassDetailPage() {
         subtitle="Contribution position for each student in this class"
         noPadding
         action={
-          <Link to={`/students?classId=${classId}`} className="link -my-1 inline-flex min-h-10 items-center gap-1 px-1 text-xs">
+          <Link to={`/students?classId=${classId}`} className="link -my-1 inline-flex min-h-11 items-center gap-1 px-1 text-xs">
             Student list <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         }

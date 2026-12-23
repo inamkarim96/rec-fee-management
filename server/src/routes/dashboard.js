@@ -9,9 +9,23 @@ import {
   isValidPeriod,
   todayPKT,
 } from '../util.js';
-import { buildClassDetail, buildDashboardOverview } from '../services/reports.js';
+import { buildClassDetail, buildDashboardOverview, buildSessionPaymentPositions } from '../services/reports.js';
 
 const router = express.Router();
+
+router.get(
+  '/sessions/:id/payment-positions',
+  requirePermission('dashboard.view'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new HttpError(422, 'INVALID_SESSION', 'Choose a valid academic session.');
+    }
+    const result = await buildSessionPaymentPositions(getDb(), id);
+    if (!result) throw new HttpError(404, 'SESSION_NOT_FOUND', 'Academic session not found.');
+    res.json(result);
+  }),
+);
 
 router.get(
   '/overview',

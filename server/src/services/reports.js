@@ -1068,6 +1068,64 @@ export async function buildStudentStatement(db, studentId, { from, to } = {}) {
   };
 }
 
+// Session totals use the same posted payments and scheduled obligations as
+// session reports. Aggregate each side separately to avoid multiplying rows.
+export function sessionPaymentPosition(expected, paid) {
+  const expectedPaisa = Math.max(0, Number(expected) || 0);
+  const paidPaisa = Math.max(0, Number(paid) || 0);
+  const status = paidPaisa > expectedPaisa ? 'OVERPAID'
+    : expectedPaisa === 0 ? 'NO_DUES'
+      : paidPaisa === expectedPaisa ? 'PAID'
+        : paidPaisa > 0 ? 'PARTIAL' : 'UNPAID';
+  return {
+    expectedPaisa,
+    paidPaisa,
+    outstandingPaisa: Math.max(0, expectedPaisa - paidPaisa),
+    overpaidPaisa: Math.max(0, paidPaisa - expectedPaisa),
+    ratio: expectedPaisa > 0 ? paidPaisa / expectedPaisa : null,
+    status,
+  };
+}
+
+export async function buildSessionPaymentPositions(db, sessionId) {
+  await ensureAllObligations(db);
+  const session = await sessionRow(db, sessionId);
+  if (!session) return null;
+  const rows = await db.all(
+    `WITH obligations AS (
+       SELECT student_id, SUM(amount_due_paisa) AS expected
+       FROM fee_obligations WHERE session_id = $1 GROUP BY student_id
+     ), paid AS (
+       SELECT student_id, SUM(amount_paisa) AS total
+       FROM payments WHERE session_id = $1 AND status = 'posted' GROUP BY student_id
+     ), cohort AS (
+       SELECT student_id FROM student_enrollments WHERE session_id = $1
+       UNION SELECT student_id FROM obligations
+       UNION SELECT student_id FROM paid
+     )
+     SELECT s.id, s.name, s.registration_no, c.name AS class_name,
+            COALESCE(o.expected, 0) AS expected, COALESCE(p.total, 0) AS paid
+     FROM cohort
+     JOIN students s ON s.id = cohort.student_id
+     LEFT JOIN student_enrollments e ON e.student_id = s.id AND e.session_id = $1
+     LEFT JOIN classes c ON c.id = e.class_id
+     LEFT JOIN obligations o ON o.student_id = s.id
+     LEFT JOIN paid p ON p.student_id = s.id
+     ORDER BY LOWER(s.name), s.id`,
+    [Number(sessionId)],
+  );
+  return {
+    session: serializeSessionLite(session),
+    students: rows.map((row) => ({
+      studentId: row.id,
+      name: row.name,
+      registrationNo: row.registration_no,
+      className: row.class_name ?? null,
+      ...sessionPaymentPosition(row.expected, row.paid),
+    })),
+  };
+}
+
 export async function buildDashboardOverview(db, { date, month, sessionId }) {
   await ensureAllObligations(db);
   const today = date || todayPKT();
@@ -1530,8 +1588,13 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
       totalTransactions: allStats.transactions ?? 0,
       totalPaidStudents: allStats.students ?? 0,
       totalExpectedPaisa: expectedTotal,
-      outstandingPaisa: balanceStats.outstanding ?? 0,
-      overpaidPaisa: balanceStats.overpaid ?? 0,
+      // Outstanding for the selected month is the net expected minus collected amount:
+      // overpayments from some students offset what other students still owe.
+      outstandingPaisa: Math.max(
+        0,
+        (Number(balanceStats.outstanding) || 0) - (Number(balanceStats.overpaid) || 0),
+      ),
+      overpaidPaisa: Number(balanceStats.overpaid) || 0,
       netOutstandingPaisa: expectedTotal - (allStats.total ?? 0),
       totalStudents: studentStats.total ?? 0,
       activeStudents: studentStats.active ?? 0,

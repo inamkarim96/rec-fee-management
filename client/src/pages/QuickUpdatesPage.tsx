@@ -138,7 +138,7 @@ function TransportModal({ view, onClose, onDone }: { view: StudentFinancialView;
       <p><strong>Reason:</strong> {reason}</p>
       <p className="text-slate-500">This applies from the current month. Earlier monthly obligations remain preserved.</p>
     </div> : <div className="space-y-4">
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-4 w-4 rounded border-slate-300" /> Student uses transport</label>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="h-5 w-5 rounded border-slate-300" /> Student uses transport</label>
       <Field label="Van" htmlFor="quick-van"><Select id="quick-van" value={van} disabled={!enabled} onChange={(event) => setVan(event.target.value)}>
         <option value="">No van assigned</option>
         {(bootstrap?.vans ?? []).filter((item) => item.active || String(item.id) === van).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}

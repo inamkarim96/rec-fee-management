@@ -41,6 +41,7 @@ import {
   ProgressBar,
   Select,
   StatCard,
+  SummaryMetrics,
   Tabs,
   Textarea,
 } from '../components/ui';
@@ -101,7 +102,7 @@ export default function ContributionStructurePage() {
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-[150px] text-xs"
+              className="h-11 w-full text-base sm:h-9 sm:w-[150px] sm:text-xs"
               aria-label="Contribution month"
             />
           </div>
@@ -334,30 +335,18 @@ function ClassSummaryCard({
           <Badge tone="amber">Not configured</Badge>
         )}
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-        <div>
-          <p className="text-slate-400">Expected</p>
-          <p className="font-medium text-slate-700">
-            <Money value={row.expectedPaisa} muted />
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Collected</p>
-          <p className="font-medium text-slate-900">
-            <Money value={row.collectionPaisa} />
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Outstanding</p>
-          <p className="font-medium">
-            {row.outstandingPaisa > 0 ? (
-              <Money value={row.outstandingPaisa} tone="negative" />
-            ) : (
-              <span className="text-emerald-600">Clear</span>
-            )}
-          </p>
-        </div>
-      </div>
+      <SummaryMetrics
+        className="mt-2"
+        items={[
+          { label: 'Expected', value: <Money value={row.expectedPaisa} muted /> },
+          { label: 'Collected', value: <Money value={row.collectionPaisa} />, tone: 'strong' },
+          {
+            label: 'Outstanding',
+            value: row.outstandingPaisa > 0 ? <Money value={row.outstandingPaisa} tone="negative" /> : 'Clear',
+            tone: row.outstandingPaisa > 0 ? 'negative' : 'positive',
+          },
+        ]}
+      />
       <div className="mt-2 flex items-center gap-2">
         <ProgressBar
           value={rate}
