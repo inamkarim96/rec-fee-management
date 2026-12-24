@@ -353,7 +353,7 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     if (!student) continue;
     const obligation = monthObligations.get(studentId);
     const payment = monthPayments.get(studentId);
-    const duesEligible = Boolean(obligation) || isDuesMember(student);
+    const duesEligible = isDuesMember(student);
     const reportClassId =
       obligation?.class_id ?? payment?.classId ?? student.class_id ?? null;
     if (classId && Number(reportClassId) !== Number(classId)) {
@@ -367,12 +367,15 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     ) {
       continue;
     }
-    const monthExpected = obligation?.amount_due_paisa ?? 0;
+    // Only students in the current dues cohort contribute expected/outstanding
+    // amounts. Payments from inactive or out-of-cohort students still count as
+    // collection, but must not inflate dues or be flagged as overpayments.
+    const monthExpected = duesEligible ? obligation?.amount_due_paisa ?? 0 : 0;
     const monthPaid = payment?.totalPaisa ?? 0;
-    const paymentBasis = obligation ? monthExpected : monthPaid;
-    const expectedTotal = cumulativeExpected.get(studentId) ?? 0;
+    const paymentBasis = duesEligible ? (obligation ? monthExpected : monthPaid) : monthPaid;
+    const expectedTotal = duesEligible ? cumulativeExpected.get(studentId) ?? 0 : 0;
     const paidTotal = cumulativePaid.get(studentId) ?? 0;
-    const outstanding = outstandingByStudent.get(studentId) ?? 0;
+    const outstanding = duesEligible ? outstandingByStudent.get(studentId) ?? 0 : 0;
     const klass = classById.get(reportClassId);
     rows.push({
       studentId,
@@ -389,10 +392,10 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
       monthPaymentBasisPaisa: paymentBasis,
       monthOverpaidPaisa: Math.max(0, monthPaid - paymentBasis),
       monthOutstandingPaisa: Math.max(0, monthExpected - monthPaid),
-      tuitionExpectedPaisa: obligation?.tuition_paisa ?? 0,
-      transportExpectedPaisa: obligation?.transport_paisa ?? 0,
-      otherExpectedPaisa: obligation?.other_paisa ?? 0,
-      discountPaisa: obligation?.discount_paisa ?? 0,
+      tuitionExpectedPaisa: duesEligible ? obligation?.tuition_paisa ?? 0 : 0,
+      transportExpectedPaisa: duesEligible ? obligation?.transport_paisa ?? 0 : 0,
+      otherExpectedPaisa: duesEligible ? obligation?.other_paisa ?? 0 : 0,
+      discountPaisa: duesEligible ? obligation?.discount_paisa ?? 0 : 0,
       sessionId: obligation?.session_id ?? (sessionId ? Number(sessionId) : null),
       paymentDates: payment?.dates ?? [],
       paymentCount: payment?.count ?? 0,
@@ -500,7 +503,17 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     toPeriod: period,
     classId: classId ? Number(classId) : undefined,
     sessionId: sessionId ? Number(sessionId) : undefined,
+    activeTransportOnly: transportOnlyMode,
   });
+  const expectedComponents = rows.reduce(
+    (totals, row) => ({
+      tuitionExpectedPaisa: totals.tuitionExpectedPaisa + row.tuitionExpectedPaisa,
+      transportExpectedPaisa: totals.transportExpectedPaisa + row.transportExpectedPaisa,
+      otherExpectedPaisa: totals.otherExpectedPaisa + row.otherExpectedPaisa,
+      discountPaisa: totals.discountPaisa + row.discountPaisa,
+    }),
+    { tuitionExpectedPaisa: 0, transportExpectedPaisa: 0, otherExpectedPaisa: 0, discountPaisa: 0 },
+  );
   const summary = {
     totalStudents: rows.length,
     activeStudents: [...meta.values()].filter(
@@ -525,10 +538,10 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     totalOutstanding: formatPaisa(totalOutstanding, { symbol: true }),
     totalOverpaidPaisa: totalOverpaid,
     collectionRate: totalExpected > 0 ? round2((totalCollection / totalExpected) * 100) : 0,
-    tuitionExpectedPaisa: componentTotals.tuitionExpectedPaisa,
-    transportExpectedPaisa: componentTotals.transportExpectedPaisa,
-    otherExpectedPaisa: componentTotals.otherExpectedPaisa,
-    discountPaisa: componentTotals.discountPaisa,
+    tuitionExpectedPaisa: expectedComponents.tuitionExpectedPaisa,
+    transportExpectedPaisa: expectedComponents.transportExpectedPaisa,
+    otherExpectedPaisa: expectedComponents.otherExpectedPaisa,
+    discountPaisa: expectedComponents.discountPaisa,
     tuitionCollectedPaisa: componentTotals.tuitionCollectedPaisa,
     transportCollectedPaisa: componentTotals.transportCollectedPaisa,
     otherCollectedPaisa: componentTotals.otherCollectedPaisa,

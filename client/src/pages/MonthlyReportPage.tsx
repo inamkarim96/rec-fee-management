@@ -126,7 +126,7 @@ export default function MonthlyReportPage() {
             <StatCard
               label="Expected"
               value={<Money value={data.summary.totalExpectedPaisa} />}
-              sub={`${data.summary.totalStudents} students`}
+              sub={`${data.summary.activeStudents} dues students`}
               icon={CircleDollarSign}
               tone="indigo"
             />

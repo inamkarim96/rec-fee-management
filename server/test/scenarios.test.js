@@ -319,6 +319,95 @@ test('an earlier month overpayment does not settle the next month', async () => 
   assert.equal(row.outstandingPaisa, row.monthExpectedPaisa);
 });
 
+test('monthly expected and outstanding exclude inactive or out-of-cohort students while keeping their collection', async () => {
+  await state.admin.put('/settings', { tuition_fee_enabled: false, other_fee_enabled: false });
+  let studentId = null;
+  try {
+    const created = await state.admin.post('/students', {
+      registrationNo: `INACTIVE-DUES-${Date.now()}`,
+      name: 'Inactive Transport Student',
+      fatherName: 'Test Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class1.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+      transportFee: '800.00',
+    });
+    assert.equal(created.status, 201, created.text);
+    studentId = created.json.student.id;
+    const monthlyUrl = `/reports/monthly?month=${state.period}`;
+    const dashboardUrl = `/dashboard/overview?date=${state.today}&month=${state.period}`;
+
+    const seeded = await state.admin.get(monthlyUrl);
+    assert.equal(seeded.status, 200, seeded.text);
+    const activeRow = seeded.json.rows.find((item) => item.studentId === studentId);
+    assert.ok(activeRow);
+    assert.equal(activeRow.duesEligible, true);
+    assert.equal(activeRow.monthExpectedPaisa, 80000);
+
+    const payment = await state.admin.post('/payments', {
+      studentId,
+      classId: state.class1.id,
+      paymentDate: state.today,
+      amount: '600.00',
+      idempotencyKey: 'inactive-dues-payment',
+    });
+    assert.equal(payment.status, 201, payment.text);
+
+    const before = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    for (const response of before) assert.equal(response.status, 200, response.text);
+    const beforeRow = before[1].json.rows.find((item) => item.studentId === studentId);
+    assert.equal(beforeRow.monthOutstandingPaisa, 20000);
+    assert.equal(beforeRow.outstandingPaisa, 20000);
+
+    const deactivated = await state.admin.post(`/students/${studentId}/status`, {
+      status: 'inactive',
+      date: state.today,
+      reason: 'Inactive dues exclusion regression',
+    });
+    assert.equal(deactivated.status, 200, deactivated.text);
+
+    const after = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    for (const response of after) assert.equal(response.status, 200, response.text);
+    const report = after[1].json;
+    const row = report.rows.find((item) => item.studentId === studentId);
+    assert.ok(row);
+    assert.equal(row.studentStatus, 'inactive');
+    assert.equal(row.duesEligible, false);
+    assert.equal(row.monthExpectedPaisa, 0);
+    assert.equal(row.monthOutstandingPaisa, 0);
+    assert.equal(row.outstandingPaisa, 0);
+    assert.equal(row.monthPaidPaisa, 60000);
+    assert.equal(row.monthOverpaidPaisa, 0);
+    assert.equal(row.monthPaymentBasisPaisa, 60000);
+    assert.equal(row.status, 'PAID');
+
+    assert.equal(report.summary.totalExpectedPaisa, before[1].json.summary.totalExpectedPaisa - 80000);
+    assert.equal(report.summary.totalCollectionPaisa, before[1].json.summary.totalCollectionPaisa);
+    assert.equal(report.summary.totalOutstandingPaisa, before[1].json.summary.totalOutstandingPaisa - 20000);
+    assert.equal(report.summary.totalOverpaidPaisa, before[1].json.summary.totalOverpaidPaisa);
+    assert.equal(after[0].json.kpis.totalExpectedPaisa, before[0].json.kpis.totalExpectedPaisa - 80000);
+    assert.equal(after[0].json.kpis.outstandingPaisa, before[0].json.kpis.outstandingPaisa - 20000);
+    assert.equal(after[0].json.kpis.monthCollectionPaisa, before[0].json.kpis.monthCollectionPaisa);
+
+    const classSummary = report.classSummary.find((item) => item.classId === state.class1.id);
+    const beforeClass = before[1].json.classSummary.find((item) => item.classId === state.class1.id);
+    assert.equal(classSummary.expectedPaisa, beforeClass.expectedPaisa - 80000);
+    assert.equal(classSummary.collectionPaisa, beforeClass.collectionPaisa);
+    assert.equal(classSummary.outstandingPaisa, beforeClass.outstandingPaisa - 20000);
+  } finally {
+    if (studentId) {
+      await state.admin.post(`/students/${studentId}/status`, {
+        status: 'active',
+        date: state.today,
+        reason: 'Restore regression fixture',
+      });
+    }
+    await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
+    await state.admin.get(`/reports/monthly?month=${state.period}`);
+  }
+});
+
 test('dashboard collection and credits reconcile with posted payments', async () => {
   const { getDb } = await import('../src/db.js');
   const db = getDb();
