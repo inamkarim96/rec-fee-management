@@ -17,6 +17,8 @@ export interface DataTableColumn<T> {
   align?: 'left' | 'right' | 'center';
   /** Hide the header text visually (for example an actions column). */
   srOnlyHeader?: boolean;
+  /** Keep this column pinned to the right edge when the desktop table scrolls horizontally. */
+  sticky?: boolean;
   className?: string;
   headerClassName?: string;
   /** Override the label shown on generated phone cards. */
@@ -83,24 +85,27 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className={cx('divide-y divide-slate-100 lg:hidden')}>
+      <div className={cx('divide-y divide-line lg:hidden')}>
         {rows.map((row, index) => {
           const expanded = Boolean(isExpanded?.(row, index));
           return (
             <div
               key={rowKey(row, index)}
-              className={cx('px-4 py-3', onRowClick && 'cursor-pointer transition hover:bg-indigo-50/40')}
+              className={cx(
+                'px-4 py-4',
+                onRowClick && 'cursor-pointer transition hover:bg-primary-soft/40',
+              )}
               onClick={onRowClick ? () => onRowClick(row, index) : undefined}
             >
               {renderCard ? renderCard(row, index) : <GeneratedCard row={row} index={index} columns={columns} />}
               {expanded && renderExpanded ? (
-                <div className="mt-2 border-t border-slate-100 pt-2">{renderExpanded(row, index)}</div>
+                <div className="mt-3 border-t border-line pt-3">{renderExpanded(row, index)}</div>
               ) : null}
             </div>
           );
         })}
         {mobileSummary ? (
-          <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">{mobileSummary}</div>
+          <div className="border-t border-line bg-slate-50 px-4 py-4">{mobileSummary}</div>
         ) : null}
       </div>
 
@@ -115,6 +120,7 @@ export function DataTable<T>({
                     'th',
                     alignClass[column.align ?? 'left'],
                     column.showFrom ? showFromClass[column.showFrom] : null,
+                    column.sticky && 'sticky right-0 z-20 border-l border-line bg-slate-50',
                     column.headerClassName,
                   )}
                 >
@@ -127,7 +133,7 @@ export function DataTable<T>({
             {rows.map((row, index) => (
               <Fragment key={rowKey(row, index)}>
                 <tr
-                  className={cx('tr', onRowClick && 'cursor-pointer', rowClassName?.(row, index))}
+                  className={cx('group', 'tr', onRowClick && 'cursor-pointer', rowClassName?.(row, index))}
                   onClick={onRowClick ? () => onRowClick(row, index) : undefined}
                 >
                   {columns.map((column) => (
@@ -137,6 +143,8 @@ export function DataTable<T>({
                         'td',
                         alignClass[column.align ?? 'left'],
                         column.showFrom ? showFromClass[column.showFrom] : null,
+                        column.sticky &&
+                          'sticky right-0 z-10 border-l border-line bg-white transition-colors group-hover:bg-primary-soft/50 group-focus-within:bg-primary-soft/50',
                         column.className,
                       )}
                     >
@@ -145,8 +153,8 @@ export function DataTable<T>({
                   ))}
                 </tr>
                 {isExpanded?.(row, index) && renderExpanded ? (
-                  <tr className="bg-slate-50/60">
-                    <td colSpan={columns.length} className="px-4 py-3">
+                  <tr className="bg-slate-50">
+                    <td colSpan={columns.length} className="px-4 py-4">
                       {renderExpanded(row, index)}
                     </td>
                   </tr>
@@ -180,22 +188,22 @@ function GeneratedCard<T>({
   return (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
+        <div className="min-w-0 flex-1 text-base font-semibold text-ink">
           {primary ? primary.cell(row, index) : null}
         </div>
-        {highlight ? <div className="shrink-0 text-right">{highlight.cell(row, index)}</div> : null}
+        {highlight ? <div className="shrink-0 text-right text-sm font-semibold">{highlight.cell(row, index)}</div> : null}
       </div>
 
       {details.length > 0 ? (
-        <div className="mt-2 space-y-1">
+        <div className="mt-2.5 space-y-1.5">
           {details.map((column) =>
             column.srOnlyHeader ? (
-              <div key={column.key} className="flex justify-end pt-1">
+              <div key={column.key} className="flex justify-end pt-2">
                 {column.cell(row, index)}
               </div>
             ) : (
-              <div key={column.key} className="flex items-start justify-between gap-3 text-xs">
-                <span className="shrink-0 text-slate-400">{column.mobileLabel ?? column.header}</span>
+              <div key={column.key} className="flex items-start justify-between gap-3 text-sm">
+                <span className="shrink-0 text-muted">{column.mobileLabel ?? column.header}</span>
                 <span className="min-w-0 break-words text-right text-slate-700">{column.cell(row, index)}</span>
               </div>
             ),

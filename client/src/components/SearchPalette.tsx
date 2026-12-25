@@ -102,11 +102,11 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
       })),
       ...results.payments.map((payment) => ({
         key: `payment-${payment.id}`,
-        label: payment.transactionNo,
-        sub: `${payment.studentName} · ${formatMoney(payment.amountPaisa)} · ${formatDate(payment.paymentDate)}`,
+        label: payment.receiptNo || payment.transactionNo,
+        sub: `${payment.receiptNo && payment.transactionNo ? `${payment.transactionNo} · ` : ''}${payment.studentName} · ${formatMoney(payment.amountPaisa)} · ${formatDate(payment.paymentDate)}`,
         to: `/receipts?search=${encodeURIComponent(payment.transactionNo)}`,
         icon: ReceiptText,
-        tone: 'bg-emerald-50 text-emerald-600',
+        tone: 'bg-emerald-50 text-emerald-700',
       })),
       ...results.classes.map((klass) => ({
         key: `class-${klass.id}`,
@@ -114,7 +114,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
         sub: klass.active ? 'Active class' : 'Inactive class',
         to: `/classes/${klass.id}`,
         icon: GraduationCap,
-        tone: 'bg-amber-50 text-amber-600',
+        tone: 'bg-amber-50 text-amber-700',
       })),
     ];
   }, [results]);
@@ -158,41 +158,42 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
       }}
       role="presentation"
     >
-      <div className="animate-slide-up flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-[0_30px_90px_-20px_rgba(15,23,42,0.5)] sm:mt-[6vh] sm:rounded-2xl">
+      <div className="animate-slide-up flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white shadow-[0_30px_90px_-20px_rgba(15,23,42,0.5)] sm:mt-[6vh] sm:rounded-2xl">
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
-        <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 py-1.5 sm:gap-3 sm:px-4 sm:py-3">
-          <Search className="ml-1 h-5 w-5 shrink-0 text-slate-400" />
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 sm:gap-3 sm:px-4 sm:py-3">
+          <Search className="ml-1 h-5 w-5 shrink-0 text-muted" />
           <input
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search students, receipts, classes…"
             enterKeyHint="search"
-            className="h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400 sm:h-8 sm:text-[15px]"
+            aria-label="Search students, receipts and classes"
+            className="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-slate-400"
           />
-          {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-500" /> : null}
+          {loading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" /> : null}
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 sm:h-9 sm:w-9"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-slate-100 hover:text-ink"
             aria-label="Close search"
           >
-            <X className="h-5 w-5 sm:h-4 sm:w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 sm:max-h-[60vh]">
           {term.length < 2 ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-medium text-slate-600">Search across the whole system</p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="text-base font-medium text-slate-700">Search across the whole system</p>
+              <p className="mt-1 text-sm text-muted">
                 Type at least two characters — student name, registration no, receipt no or class.
               </p>
             </div>
           ) : items.length === 0 && !loading ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-medium text-slate-600">No results for “{term}”</p>
-              <p className="mt-1 text-xs text-slate-400">Try a different name, number or class.</p>
+              <p className="text-base font-medium text-slate-700">No results for “{term}”</p>
+              <p className="mt-1 text-sm text-muted">Try a different name, number or class.</p>
             </div>
           ) : (
             <div className="space-y-1">
@@ -203,32 +204,32 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
                   onMouseEnter={() => setActive(index)}
                   onClick={() => go(item)}
                   className={cx(
-                    'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition sm:py-2.5',
+                    'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition',
                     index === active ? 'bg-slate-100' : 'hover:bg-slate-50',
                   )}
                 >
                   <span
                     className={cx(
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
                       item.tone,
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
+                    <item.icon className="h-5 w-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-900">
+                    <span className="block truncate text-base font-medium text-ink">
                       {item.label}
                     </span>
-                    <span className="block truncate text-xs text-slate-500">{item.sub}</span>
+                    <span className="block truncate text-sm text-muted">{item.sub}</span>
                   </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[11px] text-slate-400 sm:pb-2">
+        <div className="flex items-center justify-between border-t border-line bg-slate-50/70 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-sm text-muted sm:pb-2">
           <span className="hidden items-center gap-3 sm:flex">
             <span>
               <span className="kbd">↑</span> <span className="kbd">↓</span> navigate

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, Download, ReceiptText, Search, SlidersHorizontal } from 'lucide-react';
 import { downloadFile, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -45,7 +45,9 @@ interface ReceiptRow {
 export default function ReceiptsPage() {
   const { bootstrap } = useAuth();
   const toast = useToast();
-  const [search, setSearch] = useState('');
+  const location = useLocation();
+  const urlSearch = new URLSearchParams(location.search).get('search') ?? '';
+  const [search, setSearch] = useState(urlSearch);
   const debounced = useDebounced(search, 300);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -68,6 +70,12 @@ export default function ReceiptsPage() {
     setPage(1);
   }, [debounced, from, to, classId, status]);
 
+  useEffect(() => {
+    setSearch(urlSearch);
+    // Sync only when navigation changes so typing in the search field is not overwritten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
   const params = { search: debounced, from, to, classId, status, page, pageSize: 20 };
   const { data, loading, error, refetch } = useApi<Paged<ReceiptRow>>(`/receipts${qs(params)}`);
 
@@ -87,20 +95,24 @@ export default function ReceiptsPage() {
         subtitle="Every receipt issued, including voided receipts retained for audit."
       />
 
-      <div className="card mb-4 p-3">
+      <div className="card mb-4 p-4">
         <div className="flex items-center gap-2 lg:hidden">
           <div className="min-w-0 flex-1">
-            <SearchInput value={search} onChange={setSearch} placeholder="Receipt no, student or reg. no…" />
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Receipt no, student or reg. no…"
+            />
           </div>
           <Button
             variant="secondary"
-            icon={<SlidersHorizontal className="h-4 w-4" />}
+            icon={<SlidersHorizontal className="h-5 w-5" />}
             onClick={() => setFiltersOpen(true)}
             className="shrink-0"
           >
             Filters
             {activeFilters ? (
-              <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-semibold text-white">
+              <span className="ml-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-sm font-semibold text-white">
                 {activeFilters}
               </span>
             ) : null}
@@ -108,38 +120,71 @@ export default function ReceiptsPage() {
         </div>
 
         {activeFilters ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 lg:hidden">
-            {from ? <FilterChip label={`From ${formatDate(from)}`} onClear={() => setFrom('')} /> : null}
+          <div className="mt-3 flex flex-wrap items-center gap-2 lg:hidden">
+            {from ? (
+              <FilterChip label={`From ${formatDate(from)}`} onClear={() => setFrom('')} />
+            ) : null}
             {to ? <FilterChip label={`To ${formatDate(to)}`} onClear={() => setTo('')} /> : null}
             {classId ? (
               <FilterChip
-                label={(bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'}
+                label={
+                  (bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'
+                }
                 onClear={() => setClassId('')}
               />
             ) : null}
             {status !== 'all' ? (
-              <FilterChip label={status === 'void' ? 'Void' : 'Active'} onClear={() => setStatus('all')} />
+              <FilterChip
+                label={status === 'void' ? 'Void' : 'Active'}
+                onClear={() => setStatus('all')}
+              />
             ) : null}
             <button
               type="button"
               onClick={resetFilters}
-              className="ml-1 inline-flex min-h-11 items-center px-2 text-xs font-semibold text-indigo-600"
+              className="ml-1 inline-flex min-h-12 items-center px-2 text-sm font-semibold text-primary hover:underline"
             >
               Clear all
             </button>
           </div>
         ) : null}
 
-        <div className="hidden gap-2.5 lg:grid lg:grid-cols-[1fr_150px_150px_170px_150px]">
-          <SearchInput value={search} onChange={setSearch} placeholder="Receipt no, transaction no, student or registration…" />
-          <Field className="!mb-0">
-            <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
+        <div className="hidden gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_160px_160px_180px_160px]">
+          <Field label="Search receipts" htmlFor="receipts-search">
+            <SearchInput
+              id="receipts-search"
+              value={search}
+              onChange={setSearch}
+              placeholder="Receipt no, transaction no, student or registration…"
+            />
           </Field>
-          <Field className="!mb-0">
-            <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
+          <Field label="From date" htmlFor="receipts-from">
+            <Input
+              id="receipts-from"
+              type="date"
+              value={from}
+              max={to}
+              onChange={(event) => setFrom(event.target.value)}
+              aria-label="From date"
+            />
           </Field>
-          <Field className="!mb-0">
-            <Select value={classId} onChange={(event) => setClassId(event.target.value)} aria-label="Class">
+          <Field label="To date" htmlFor="receipts-to">
+            <Input
+              id="receipts-to"
+              type="date"
+              value={to}
+              min={from}
+              onChange={(event) => setTo(event.target.value)}
+              aria-label="To date"
+            />
+          </Field>
+          <Field label="Class" htmlFor="receipts-class">
+            <Select
+              id="receipts-class"
+              value={classId}
+              onChange={(event) => setClassId(event.target.value)}
+              aria-label="Class"
+            >
               <option value="">All classes</option>
               {(bootstrap?.classes ?? []).map((klass) => (
                 <option key={klass.id} value={klass.id}>
@@ -148,8 +193,13 @@ export default function ReceiptsPage() {
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0">
-            <Select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Receipt status">
+          <Field label="Receipt status" htmlFor="receipts-status">
+            <Select
+              id="receipts-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              aria-label="Receipt status"
+            >
               <option value="all">All receipts</option>
               <option value="active">Active</option>
               <option value="void">Void</option>
@@ -195,7 +245,7 @@ export default function ReceiptsPage() {
         )}
       </div>
 
-      <div className="mt-3 flex items-center gap-2 text-xs text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
         <Badge tone="slate">Tip</Badge>
         Voided receipts remain listed and are marked clearly; they are never deleted.
       </div>
@@ -274,11 +324,11 @@ function receiptColumns({
         <>
           <Link
             to={`/receipts/${receipt.id}`}
-            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+            className="font-mono text-sm font-semibold text-primary hover:underline"
           >
             {receipt.receiptNo}
           </Link>
-          <p className="mt-0.5 font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
+          <p className="mt-0.5 font-mono text-sm text-muted">{receipt.transactionNo}</p>
         </>
       ),
     },
@@ -287,8 +337,8 @@ function receiptColumns({
       header: 'Student',
       cell: (receipt) => (
         <>
-          <p className="font-medium text-slate-900">{receipt.studentName}</p>
-          <p className="text-[11px] text-slate-400">{receipt.registrationNo}</p>
+          <p className="font-medium text-ink">{receipt.studentName}</p>
+          <p className="text-sm text-muted">{receipt.registrationNo}</p>
         </>
       ),
     },
@@ -322,17 +372,18 @@ function receiptColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (receipt) => (
         <div className="flex items-center justify-end gap-1">
           <Link to={`/receipts/${receipt.id}`}>
-            <Button size="sm" variant="ghost" icon={<Search className="h-3.5 w-3.5" />}>
+            <Button size="sm" variant="ghost" icon={<Search className="h-4 w-4" />}>
               View
             </Button>
           </Link>
           <Button
             size="sm"
             variant="secondary"
-            icon={<Download className="h-3.5 w-3.5" />}
+            icon={<Download className="h-4 w-4" />}
             onClick={() => onDownload(receipt)}
           >
             PDF
@@ -356,29 +407,29 @@ function ReceiptCard({
         <div className="min-w-0">
           <Link
             to={`/receipts/${receipt.id}`}
-            className="font-mono text-sm font-semibold text-indigo-600 hover:underline"
+            className="font-mono text-base font-semibold text-primary hover:underline"
           >
             {receipt.receiptNo}
           </Link>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{receipt.transactionNo}</p>
+          <p className="mt-0.5 truncate font-mono text-sm text-muted">{receipt.transactionNo}</p>
         </div>
         <StatusBadge status={receipt.status} />
       </div>
-      <div className="mt-2 flex items-end justify-between gap-2">
+      <div className="mt-2.5 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-slate-900">{receipt.studentName}</p>
-          <p className="truncate text-[11px] text-slate-400">
+          <p className="truncate text-base font-medium text-ink">{receipt.studentName}</p>
+          <p className="truncate text-sm text-muted">
             {receipt.registrationNo} · {receipt.className}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-sm text-muted">
             {formatDate(receipt.paymentDate)} · {paymentMethodLabel(receipt.method)}
           </p>
         </div>
         <Money value={receipt.amountPaisa} className="shrink-0 text-base font-semibold" />
       </div>
-      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+      <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
         <Link to={`/receipts/${receipt.id}`} className="flex-1">
-          <Button size="sm" variant="ghost" className="w-full" icon={<Search className="h-3.5 w-3.5" />}>
+          <Button size="sm" variant="ghost" className="w-full" icon={<Search className="h-4 w-4" />}>
             View
           </Button>
         </Link>
@@ -386,12 +437,12 @@ function ReceiptCard({
           size="sm"
           variant="secondary"
           className="flex-1"
-          icon={<Download className="h-3.5 w-3.5" />}
+          icon={<Download className="h-4 w-4" />}
           onClick={() => onDownload(receipt)}
         >
           PDF
         </Button>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+        <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
       </div>
     </>
   );

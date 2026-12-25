@@ -31,21 +31,21 @@ type ButtonSize = 'sm' | 'md' | 'lg';
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-700 disabled:bg-indigo-300',
+    'bg-primary text-white shadow-sm shadow-primary/15 hover:bg-primary-hover disabled:bg-primary/40',
   secondary:
-    'border border-slate-200 bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 disabled:text-slate-400',
-  ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-400',
+    'border border-line bg-white text-ink shadow-[0_1px_2px_rgba(20,33,61,0.04)] hover:bg-slate-50 disabled:text-slate-400',
+  ghost: 'text-slate-700 hover:bg-slate-100 hover:text-ink disabled:text-slate-400',
   danger:
-    'bg-rose-600 text-white shadow-sm shadow-rose-600/20 hover:bg-rose-700 disabled:bg-rose-300',
+    'bg-rose-600 text-white shadow-sm shadow-rose-600/15 hover:bg-rose-700 disabled:bg-rose-300',
   success:
-    'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 disabled:bg-emerald-300',
-  dark: 'bg-slate-900 text-white shadow-sm hover:bg-slate-800 disabled:bg-slate-400',
+    'bg-emerald-700 text-white shadow-sm shadow-emerald-700/15 hover:bg-emerald-800 disabled:bg-emerald-300',
+  dark: 'bg-ink text-white shadow-sm hover:bg-slate-800 disabled:bg-slate-400',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'h-10 gap-1.5 rounded-lg px-3 text-xs sm:h-8 sm:px-2.5',
-  md: 'h-11 gap-2 rounded-xl px-4 text-sm sm:h-10 sm:px-3.5',
-  lg: 'h-12 gap-2 rounded-xl px-5 text-sm sm:h-11',
+  sm: 'min-h-12 gap-2 rounded-xl px-3.5 text-sm',
+  md: 'min-h-12 gap-2 rounded-xl px-4 text-sm',
+  lg: 'min-h-12 gap-2.5 rounded-xl px-5 text-base',
 };
 
 export function Button({
@@ -67,7 +67,7 @@ export function Button({
     <button
       type="button"
       className={cx(
-        'inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:active:scale-100',
+        'inline-flex select-none items-center justify-center whitespace-nowrap font-semibold transition active:scale-[0.985] disabled:cursor-not-allowed disabled:active:scale-100',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -75,7 +75,7 @@ export function Button({
       disabled={disabled || loading}
       {...props}
     >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
+      {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : icon}
       {children}
     </button>
   );
@@ -98,15 +98,17 @@ export function IconButton({
       title={label}
       aria-label={label}
       className={cx(
-        'inline-flex h-11 w-11 items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 sm:rounded-lg',
-        variant === 'ghost' && 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
-        variant === 'secondary' && 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
-        variant === 'danger' && 'text-rose-500 hover:bg-rose-50 hover:text-rose-700',
+        'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'ghost' && 'text-slate-600 hover:bg-slate-100 hover:text-ink',
+        variant === 'secondary' && 'border border-line bg-white text-slate-600 hover:bg-slate-50 hover:text-ink',
+        variant === 'primary' && 'bg-primary text-white hover:bg-primary-hover',
+        variant === 'danger' && 'text-rose-600 hover:bg-rose-50 hover:text-rose-700',
+        variant === 'success' && 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800',
         className,
       )}
       {...props}
     >
-      <Icon className="h-4 w-4" />
+      <Icon className="h-5 w-5" />
     </button>
   );
 }
@@ -147,10 +149,10 @@ export function Panel({
   return (
     <section className={cx('card overflow-hidden', className)}>
       {title || action ? (
-        <div className="flex flex-col gap-2.5 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-3 sm:px-6 sm:py-4">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-3 sm:px-5">
           <div className="min-w-0">
             <h2 className="section-title">{title}</h2>
-            {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
           </div>
           {action ? (
             <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
@@ -159,7 +161,7 @@ export function Panel({
           ) : null}
         </div>
       ) : null}
-      <div className={cx(!noPadding && 'p-4 sm:p-6', bodyClassName)}>{children}</div>
+      <div className={cx(!noPadding && 'p-4 sm:p-5', bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -179,7 +181,7 @@ export function PageHeader({
     <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0">
         {eyebrow ? (
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+          <div className="mb-1 text-sm font-semibold text-primary">
             {eyebrow}
           </div>
         ) : null}
@@ -222,7 +224,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset',
         tones[tone],
         className,
       )}
@@ -236,7 +238,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset',
         statusTone(status),
       )}
     >
@@ -277,9 +279,9 @@ export function Field({
       ) : null}
       {children}
       {error ? (
-        <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p>
+        <p className="mt-1.5 text-sm font-medium text-rose-600">{error}</p>
       ) : hint ? (
-        <p className="mt-1.5 text-xs text-slate-500">{hint}</p>
+        <p className="mt-1.5 text-sm text-muted">{hint}</p>
       ) : null}
     </div>
   );
@@ -306,7 +308,7 @@ export function Select({
       </select>
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+        className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500"
       />
     </span>
   );
@@ -318,7 +320,7 @@ export function Textarea({
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }) {
   return (
-    <textarea className={cx('input min-h-[84px] resize-y', invalid && 'input-error', className)} {...props} />
+    <textarea className={cx('input min-h-[112px] resize-y', invalid && 'input-error', className)} {...props} />
   );
 }
 
@@ -328,32 +330,35 @@ export function SearchInput({
   placeholder = 'Search…',
   className,
   autoFocus,
+  id,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
+  id?: string;
 }) {
   return (
     <div className={cx('relative', className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
       <input
+        id={id}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="input h-10 pl-9 pr-11"
+        className="input pl-10 pr-12"
       />
       {value ? (
         <button
           type="button"
           onClick={() => onChange('')}
-          className="absolute right-0 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          className="absolute right-0 top-1/2 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-ink"
           aria-label="Clear search"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" />
         </button>
       ) : null}
     </div>
@@ -427,7 +432,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-slate-950/45 backdrop-blur-[2px] sm:p-6"
+      className="animate-fade-in fixed inset-0 z-[100] overflow-y-auto bg-ink/45 backdrop-blur-[2px] sm:p-6"
       style={viewportStyle}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
@@ -440,20 +445,20 @@ export function Modal({
           aria-modal="true"
           aria-label={typeof title === 'string' ? title : 'Dialog'}
           className={cx(
-            'app-dialog animate-slide-up relative flex max-h-[92%] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_30px_80px_-20px_rgba(15,23,42,0.4)] sm:max-h-[calc(100%-3rem)] sm:rounded-2xl',
+            'app-dialog animate-slide-up relative flex max-h-[92%] w-full min-w-0 flex-col overflow-hidden rounded-t-xl border border-line bg-white shadow-float sm:max-h-[calc(100%-3rem)] sm:rounded-xl',
             widths[size],
           )}
         >
-          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 sm:hidden" />
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
-              {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
+              <h2 className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
+              {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="-mr-1.5 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-ink"
               aria-label="Close dialog"
             >
               <X className="h-5 w-5" />
@@ -461,7 +466,7 @@ export function Modal({
           </div>
           <div className="app-dialog-body min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
           {footer ? (
-            <div className="modal-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
+            <div className="modal-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-slate-50 px-4 py-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
               {footer}
             </div>
           ) : null}
@@ -515,15 +520,15 @@ export function ConfirmDialog({
       <div className="flex gap-3">
         <div
           className={cx(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-            tone === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600',
+            'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl',
+            tone === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-primary-soft text-primary',
           )}
         >
           <AlertTriangle className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
           {description ? (
-            <div className="text-sm leading-relaxed text-slate-600">{description}</div>
+            <div className="text-base leading-relaxed text-slate-700">{description}</div>
           ) : null}
           {children ? <div className="mt-4">{children}</div> : null}
         </div>
@@ -536,14 +541,15 @@ export function ConfirmDialog({
 /* Data display                                                               */
 /* -------------------------------------------------------------------------- */
 
-const statTones: Record<string, { wrap: string; icon: string; accent: string }> = {
-  indigo: { wrap: 'bg-indigo-50 ring-1 ring-inset ring-indigo-100', icon: 'text-indigo-600', accent: 'bg-indigo-500' },
-  emerald: { wrap: 'bg-emerald-50 ring-1 ring-inset ring-emerald-100', icon: 'text-emerald-600', accent: 'bg-emerald-500' },
-  amber: { wrap: 'bg-amber-50 ring-1 ring-inset ring-amber-100', icon: 'text-amber-600', accent: 'bg-amber-500' },
-  rose: { wrap: 'bg-rose-50 ring-1 ring-inset ring-rose-100', icon: 'text-rose-600', accent: 'bg-rose-500' },
-  sky: { wrap: 'bg-sky-50 ring-1 ring-inset ring-sky-100', icon: 'text-sky-600', accent: 'bg-sky-500' },
-  violet: { wrap: 'bg-violet-50 ring-1 ring-inset ring-violet-100', icon: 'text-violet-600', accent: 'bg-violet-500' },
-  slate: { wrap: 'bg-slate-100 ring-1 ring-inset ring-slate-200', icon: 'text-slate-600', accent: 'bg-slate-400' },
+const statTones: Record<string, { wrap: string; icon: string }> = {
+  indigo: { wrap: 'bg-primary-soft', icon: 'text-primary' },
+  emerald: { wrap: 'bg-emerald-50', icon: 'text-emerald-700' },
+  amber: { wrap: 'bg-amber-50', icon: 'text-amber-700' },
+  rose: { wrap: 'bg-rose-50', icon: 'text-rose-700' },
+  due: { wrap: 'bg-due/10', icon: 'text-due' },
+  sky: { wrap: 'bg-sky-50', icon: 'text-sky-700' },
+  violet: { wrap: 'bg-violet-50', icon: 'text-violet-700' },
+  slate: { wrap: 'bg-slate-100', icon: 'text-slate-600' },
 };
 
 export function StatCard({
@@ -568,30 +574,23 @@ export function StatCard({
     <div
       onClick={onClick}
       className={cx(
-        'card group relative overflow-hidden p-3.5 sm:p-5',
-        onClick &&
-          'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md hover:ring-1 hover:ring-indigo-200',
+        'card group relative min-w-0 p-4',
+        onClick && 'cursor-pointer transition hover:shadow-md hover:ring-1 hover:ring-primary/30',
         className,
       )}
     >
-      <span className={cx('absolute inset-x-0 top-0 h-1', colors.accent)} aria-hidden="true" />
-      <div className="flex items-start justify-between gap-2 sm:gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 sm:text-[12px]">{label}</p>
-          <div className="mt-1.5 min-w-0 break-words text-[15px] font-semibold leading-tight tracking-tight text-slate-900 tabular-nums sm:mt-2 sm:text-[22px] xl:text-[26px]">
+          <p className="text-sm font-medium text-muted">{label}</p>
+          <div className="mt-1.5 min-w-0 break-words text-xl font-semibold leading-tight tracking-tight text-ink tabular-nums sm:text-2xl">
             {value}
           </div>
         </div>
-        <div
-          className={cx(
-            'hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:flex sm:h-10 sm:w-10',
-            colors.wrap,
-          )}
-        >
-          <Icon className={cx('h-4.5 w-4.5 sm:h-5 sm:w-5', colors.icon)} />
+        <div className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', colors.wrap)}>
+          <Icon className={cx('h-5 w-5', colors.icon)} />
         </div>
       </div>
-      {sub ? <div className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-slate-500 sm:mt-2 sm:text-xs">{sub}</div> : null}
+      {sub ? <div className="mt-2 line-clamp-2 text-xs leading-snug text-muted">{sub}</div> : null}
     </div>
   );
 }
@@ -606,26 +605,16 @@ export function Avatar({
   className?: string;
 }) {
   const sizes = {
-    xs: 'h-7 w-7 text-[10px]',
-    sm: 'h-8 w-8 text-[11px]',
-    md: 'h-10 w-10 text-xs',
+    xs: 'h-7 w-7 text-xs',
+    sm: 'h-8 w-8 text-xs',
+    md: 'h-12 w-12 text-xs',
     lg: 'h-12 w-12 text-sm',
     xl: 'h-16 w-16 text-lg',
   };
-  const palette = [
-    'from-indigo-500 to-violet-500',
-    'from-emerald-500 to-teal-500',
-    'from-amber-500 to-orange-500',
-    'from-sky-500 to-blue-500',
-    'from-rose-500 to-pink-500',
-    'from-fuchsia-500 to-purple-500',
-  ];
-  const hash = [...name].reduce((acc, char) => acc + char.charCodeAt(0), 0);
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-semibold text-white shadow-sm',
-        palette[hash % palette.length],
+        'inline-flex shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary-soft font-semibold text-primary',
         sizes[size],
         className,
       )}
@@ -646,8 +635,8 @@ export function ProgressBar({
   className?: string;
 }) {
   const tones = {
-    indigo: 'bg-indigo-500',
-    emerald: 'bg-emerald-500',
+    indigo: 'bg-primary',
+    emerald: 'bg-emerald-600',
     amber: 'bg-amber-500',
     rose: 'bg-rose-500',
   };
@@ -673,25 +662,25 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cx('flex w-full max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:overflow-x-auto no-scrollbar', className)}>
+    <div className={cx('flex w-full max-w-full flex-wrap gap-1 rounded-xl border border-line bg-slate-100 p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:overflow-x-auto no-scrollbar', className)}>
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           onClick={() => onChange(item.key)}
           className={cx(
-            'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition sm:min-h-9 sm:shrink-0',
+            'inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition sm:flex-none sm:shrink-0',
             value === item.key
-              ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
-              : 'text-slate-500 hover:bg-white/60 hover:text-slate-800',
+              ? 'bg-white font-semibold text-primary shadow-sm ring-1 ring-line'
+              : 'text-muted hover:bg-white/70 hover:text-ink',
           )}
         >
           {item.label}
           {item.count !== undefined ? (
             <span
               className={cx(
-                'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                value === item.key ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-500',
+                'rounded-full px-2 py-0.5 text-xs font-semibold',
+                value === item.key ? 'bg-primary-soft text-primary' : 'bg-slate-200 text-slate-600',
               )}
             >
               {item.count}
@@ -716,25 +705,25 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
         <Icon className="h-6 w-6" />
       </div>
-      <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
-      {description ? <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p> : null}
+      <h3 className="mt-4 text-lg font-semibold text-ink">{title}</h3>
+      {description ? <p className="mt-1 max-w-sm text-sm text-muted">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 className={cx('h-5 w-5 animate-spin text-indigo-600', className)} />;
+  return <Loader2 className={cx('h-5 w-5 animate-spin text-primary', className)} />;
 }
 
 export function PageLoader({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-slate-500">
+    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-muted">
       <Spinner className="h-6 w-6" />
-      <p className="text-sm">{label}</p>
+      <p className="text-base">{label}</p>
     </div>
   );
 }
@@ -748,12 +737,12 @@ export function ErrorState({
 }) {
   return (
     <div className="card flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
         <AlertTriangle className="h-6 w-6" />
       </div>
       <div>
-        <h3 className="text-sm font-semibold text-slate-900">Could not load this page</h3>
-        <p className="mt-1 max-w-md text-sm text-slate-500">{message}</p>
+        <h3 className="text-lg font-semibold text-ink">Could not load this page</h3>
+        <p className="mt-1 max-w-md text-sm text-muted">{message}</p>
       </div>
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
@@ -811,11 +800,11 @@ export function Pagination({
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-col gap-2 border-t border-slate-100 px-3 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+    <div className="flex flex-col gap-3 border-t border-line px-4 py-3 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
       <p className="text-center sm:text-left">
-        Showing <span className="font-medium text-slate-700">{start}</span>–
-        <span className="font-medium text-slate-700">{end}</span> of{' '}
-        <span className="font-medium text-slate-700">{total.toLocaleString()}</span> {label}
+        Showing <span className="font-semibold text-ink">{start}</span>–
+        <span className="font-semibold text-ink">{end}</span> of{' '}
+        <span className="font-semibold text-ink">{total.toLocaleString()}</span> {label}
       </p>
       <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
         <Button
@@ -824,11 +813,11 @@ export function Pagination({
           className="flex-1 sm:flex-none"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          icon={<ChevronLeft className="h-3.5 w-3.5" />}
+          icon={<ChevronLeft className="h-4 w-4" />}
         >
           Previous
         </Button>
-        <span className="shrink-0 px-1 text-xs font-medium text-slate-600">
+        <span className="shrink-0 px-1 text-sm font-medium text-slate-700">
           Page {page} of {Math.max(1, totalPages)}
         </span>
         <Button
@@ -839,7 +828,7 @@ export function Pagination({
           onClick={() => onPageChange(page + 1)}
         >
           Next
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
     </div>
@@ -857,8 +846,8 @@ export function InfoRow({
 }) {
   return (
     <div className={cx('flex items-start justify-between gap-3 py-2.5 sm:gap-4', className)}>
-      <span className="shrink-0 text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
-      <span className="min-w-0 break-words text-right text-sm font-medium text-slate-800">{value}</span>
+      <span className="shrink-0 text-sm font-medium text-muted">{label}</span>
+      <span className="min-w-0 break-words text-right text-sm font-semibold text-ink">{value}</span>
     </div>
   );
 }
@@ -876,11 +865,11 @@ export function BackLink({
     <Link
       to={to}
       className={cx(
-        'no-print inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700',
+        'no-print inline-flex min-h-12 items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted transition hover:bg-slate-100 hover:text-primary',
         className,
       )}
     >
-      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+      <ArrowLeft className="h-4 w-4 shrink-0" />
       {children}
     </Link>
   );
@@ -899,7 +888,7 @@ export function FilterChip({
   return (
     <span
       className={cx(
-        'inline-flex min-h-10 max-w-full items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-3 pr-1 text-xs font-medium text-indigo-700',
+        'inline-flex min-h-12 max-w-full items-center gap-0.5 rounded-full border border-primary/25 bg-primary-soft py-0.5 pl-3 pr-1 text-sm font-medium text-primary',
         className,
       )}
     >
@@ -907,10 +896,10 @@ export function FilterChip({
       <button
         type="button"
         onClick={onClear}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-indigo-500 transition hover:bg-indigo-100"
+        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-primary transition hover:bg-primary/10"
         aria-label={`Remove ${text} filter`}
       >
-        <X className="h-4 w-4" />
+        <X className="h-5 w-5" />
       </button>
     </span>
   );
@@ -926,9 +915,9 @@ export interface SummaryMetric {
 
 const summaryMetricToneClasses: Record<SummaryMetricTone, string> = {
   default: 'font-medium text-slate-700',
-  strong: 'font-medium text-slate-900',
-  positive: 'font-medium text-emerald-600',
-  negative: 'font-medium text-rose-600',
+  strong: 'font-semibold text-ink',
+  positive: 'font-semibold text-emerald-700',
+  negative: 'font-semibold text-due',
 };
 
 /**
@@ -946,7 +935,7 @@ export function SummaryMetrics({
   return (
     <div
       className={cx(
-        'grid grid-cols-1 gap-1 text-[11px] min-[360px]:grid-cols-3 min-[360px]:gap-2',
+        'grid grid-cols-1 gap-1.5 text-sm min-[360px]:grid-cols-3 min-[360px]:gap-3',
         className,
       )}
     >
@@ -958,7 +947,7 @@ export function SummaryMetrics({
             index === items.length - 1 && 'min-[360px]:text-right',
           )}
         >
-          <p className="text-slate-400">{item.label}</p>
+          <p className="text-xs text-muted min-[360px]:mb-0.5">{item.label}</p>
           <p className={cx('min-w-0 break-words', summaryMetricToneClasses[item.tone ?? 'default'])}>
             {item.value}
           </p>
@@ -980,23 +969,23 @@ export function Money({
   tone?: 'default' | 'positive' | 'negative' | 'sky' | 'indigo';
 }) {
   const toneClass = muted
-    ? 'text-slate-500'
+    ? 'text-muted'
     : tone === 'positive'
       ? 'text-emerald-700'
       : tone === 'negative'
-        ? 'text-rose-600'
+        ? 'text-due'
         : tone === 'sky'
           ? 'text-sky-700'
           : tone === 'indigo'
-            ? 'text-indigo-700'
-            : 'text-slate-900';
+            ? 'text-primary'
+            : 'text-ink';
   const formatted = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format((value ?? 0) / 100);
   return (
     <span className={cx('tabular-nums', toneClass, className)}>
-      <span className="mr-0.5 text-[0.85em] font-normal text-slate-400">Rs</span>
+      <span className="mr-0.5 text-[0.9em] font-normal text-muted">Rs</span>
       {formatted}
     </span>
   );

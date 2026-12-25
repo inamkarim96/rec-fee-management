@@ -74,8 +74,8 @@ function TopicBody({
       {topic.steps.length > 0 ? (
         <ol className="space-y-2">
           {topic.steps.map((step, index) => (
-            <li key={index} className="flex gap-2.5 text-[13px] leading-relaxed text-slate-600">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-semibold text-indigo-700">
+            <li key={index} className="flex gap-2.5 text-sm leading-relaxed text-slate-700">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
                 {index + 1}
               </span>
               <span className="min-w-0">{step}</span>
@@ -85,15 +85,15 @@ function TopicBody({
       ) : null}
 
       {topic.tips && topic.tips.length > 0 ? (
-        <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-sky-700">
-            <Lightbulb className="h-3.5 w-3.5" />
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-800">
+            <Lightbulb className="h-4 w-4" />
             Tips
           </p>
           <ul className="mt-1.5 space-y-1.5">
             {topic.tips.map((tip, index) => (
-              <li key={index} className="flex gap-2 text-xs leading-relaxed text-sky-900">
-                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
+              <li key={index} className="flex gap-2 text-sm leading-relaxed text-sky-900">
+                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" aria-hidden="true" />
                 <span className="min-w-0">{tip}</span>
               </li>
             ))}
@@ -102,15 +102,15 @@ function TopicBody({
       ) : null}
 
       {topic.avoid && topic.avoid.length > 0 ? (
-        <div className="rounded-xl border border-amber-100 bg-amber-50/80 p-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700">
-            <AlertTriangle className="h-3.5 w-3.5" />
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-800">
+            <AlertTriangle className="h-4 w-4" />
             Avoid
           </p>
           <ul className="mt-1.5 space-y-1.5">
             {topic.avoid.map((item, index) => (
-              <li key={index} className="flex gap-2 text-xs leading-relaxed text-amber-900">
-                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+              <li key={index} className="flex gap-2 text-sm leading-relaxed text-amber-900">
+                <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
                 <span className="min-w-0">{item}</span>
               </li>
             ))}
@@ -121,9 +121,9 @@ function TopicBody({
       {topic.faqs && topic.faqs.length > 0 ? (
         <dl className="space-y-2.5">
           {topic.faqs.map((faq) => (
-            <div key={faq.question} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <dt className="text-[13px] font-semibold leading-snug text-slate-800">{faq.question}</dt>
-              <dd className="mt-1 text-xs leading-relaxed text-slate-600">{faq.answer}</dd>
+            <div key={faq.question} className="rounded-xl border border-line bg-slate-50/70 p-3.5">
+              <dt className="text-base font-semibold leading-snug text-ink">{faq.question}</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-slate-700">{faq.answer}</dd>
             </div>
           ))}
         </dl>
@@ -133,10 +133,10 @@ function TopicBody({
         <button
           type="button"
           onClick={() => onOpenPage(topic.link as GuideLink)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-xs font-semibold text-indigo-600 transition hover:text-indigo-800"
+          className="inline-flex min-h-12 items-center gap-1.5 rounded-xl px-1 text-sm font-semibold text-primary transition hover:text-primary-hover"
         >
           {topic.link.label}
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-4 w-4" />
         </button>
       ) : null}
     </div>
@@ -310,20 +310,20 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-title"
-        className="animate-guide-in absolute inset-y-0 right-0 flex w-full flex-col overflow-hidden bg-white shadow-[-20px_0_60px_-20px_rgba(15,23,42,0.35)] sm:w-[460px] sm:max-w-[92vw] sm:rounded-l-2xl sm:border-l sm:border-slate-200"
+        className="animate-guide-in absolute inset-y-0 right-0 flex w-full flex-col overflow-hidden bg-white shadow-[-20px_0_60px_-20px_rgba(15,23,42,0.35)] sm:w-[460px] sm:max-w-[92vw] sm:rounded-l-2xl sm:border-l sm:border-line"
       >
         {/* Header */}
-        <div className="shrink-0 border-b border-slate-100 bg-white px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5">
+        <div className="shrink-0 border-b border-line bg-white px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-600/25">
-                <BookOpen className="h-4.5 w-4.5" />
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-sm shadow-primary/25">
+                <BookOpen className="h-6 w-6" />
               </span>
               <div className="min-w-0">
-                <h2 id="guide-title" className="truncate text-[15px] font-semibold tracking-tight text-slate-900">
+                <h2 id="guide-title" className="truncate text-lg font-semibold text-ink">
                   User guide
                 </h2>
-                <p className="truncate text-[11px] text-slate-500">
+                <p className="truncate text-sm text-muted">
                   How to use the system properly{user ? ` · ${user.fullName}` : ''}
                 </p>
               </div>
@@ -332,7 +332,7 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
               ref={closeRef}
               type="button"
               onClick={close}
-              className="-mr-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="-mr-1 inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close user guide"
             >
               <X className="h-5 w-5" />
@@ -340,23 +340,23 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
           </div>
 
           <div className="relative mt-3">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search the guide: receipts, promotions, import…"
               aria-label="Search the user guide"
-              className="input h-11 pl-9 pr-11 sm:h-10"
+              className="input pl-10 pr-12"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                className="absolute right-0 top-1/2 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-muted transition hover:bg-slate-100 hover:text-ink"
                 aria-label="Clear guide search"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             ) : null}
           </div>
@@ -371,32 +371,32 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
           {!searching && contextTopic ? (
             <section
               aria-label="Help for this page"
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="rounded-xl border border-line bg-white p-4 shadow-sm"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-indigo-600">
-                    <BookOpen className="h-3.5 w-3.5" />
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <BookOpen className="h-4 w-4" />
                     On this page
                   </p>
-                  <h3 className="mt-1 text-[15px] font-semibold tracking-tight text-slate-900">
+                  <h3 className="mt-1 text-lg font-semibold text-ink">
                     {contextTopic.title}
                   </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{contextTopic.summary}</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-muted">{contextTopic.summary}</p>
                 </div>
               </div>
               <div className="mt-3">
                 <TopicBody topic={contextTopic} canOpenLink={canOpenLink} onOpenPage={openPage} />
               </div>
               {context.length > 1 ? (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
-                  <span className="text-[11px] font-medium text-slate-400">More for this page:</span>
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  <span className="text-sm font-medium text-muted">More for this page:</span>
                   {context.slice(1).map((topic) => (
                     <button
                       key={topic.id}
                       type="button"
                       onClick={() => jumpToTopic(topic)}
-                      className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700"
+                      className="min-h-12 rounded-xl bg-slate-100 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-primary-soft hover:text-primary"
                     >
                       {topic.title}
                     </button>
@@ -410,27 +410,27 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
           {!searching && activeChecklist ? (
             <section
               aria-label="Quick-start checklist"
-              className="rounded-2xl border border-indigo-100 bg-gradient-to-b from-indigo-50/80 to-white p-4"
+              className="rounded-xl border border-primary/20 bg-primary-soft/40 p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-indigo-600">
-                    <ListChecks className="h-3.5 w-3.5" />
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <ListChecks className="h-4 w-4" />
                     Quick-start checklist
                   </p>
-                  <h3 className="mt-1 text-sm font-semibold tracking-tight text-slate-900">
+                  <h3 className="mt-1 text-base font-semibold text-ink">
                     {activeChecklist.title}
                   </h3>
-                  <p className="text-xs leading-relaxed text-slate-500">{activeChecklist.audience}</p>
+                  <p className="text-sm leading-relaxed text-muted">{activeChecklist.audience}</p>
                 </div>
                 {checklistDone > 0 ? (
                   <button
                     type="button"
                     onClick={resetChecklist}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-slate-500 transition hover:bg-white hover:text-slate-800"
+                    className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-slate-600 transition hover:bg-white hover:text-ink"
                     title="Reset this checklist"
                   >
-                    <RotateCcw className="h-3 w-3" />
+                    <RotateCcw className="h-4 w-4" />
                     Reset
                   </button>
                 ) : null}
@@ -448,10 +448,10 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                         aria-selected={selected}
                         onClick={() => setActiveChecklistId(checklist.id)}
                         className={cx(
-                          'inline-flex min-h-11 items-center rounded-full px-3 text-[11px] font-semibold transition',
+                          'inline-flex min-h-12 items-center rounded-xl px-3.5 text-sm font-semibold transition',
                           selected
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50',
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'bg-white text-slate-700 ring-1 ring-line hover:bg-slate-50',
                         )}
                       >
                         {checklist.title.replace(' quick start', '')}
@@ -462,15 +462,15 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
               ) : null}
 
               <div className="mt-3 flex items-center gap-2">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-indigo-100">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-primary/20">
                   <div
-                    className="h-full rounded-full bg-indigo-500 transition-all"
+                    className="h-full rounded-full bg-primary transition-all"
                     style={{
                       width: `${activeChecklist.items.length ? Math.round((checklistDone / activeChecklist.items.length) * 100) : 0}%`,
                     }}
                   />
                 </div>
-                <span className="shrink-0 text-[11px] font-medium tabular-nums text-slate-500">
+                <span className="shrink-0 text-sm font-medium tabular-nums text-muted">
                   {checklistDone}/{activeChecklist.items.length}
                 </span>
               </div>
@@ -482,17 +482,17 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                   const link = item.link && canOpenLink(item.link) ? item.link : null;
                   return (
                     <li key={key}>
-                      <div className="flex items-start gap-2 rounded-xl bg-white/90 p-2.5 ring-1 ring-slate-100 transition hover:ring-indigo-200">
-                        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                      <div className="flex items-start gap-2 rounded-xl bg-white/90 p-2.5 ring-1 ring-line transition hover:ring-primary/30">
+                        <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleChecklistItem(key)}
-                            className="h-5 w-5 shrink-0 rounded border-slate-300 accent-indigo-600"
+                            className="h-5 w-5 shrink-0 rounded border-slate-300 accent-primary"
                           />
                           <span
                             className={cx(
-                              'min-w-0 text-xs leading-relaxed',
+                              'min-w-0 text-sm leading-relaxed',
                               checked ? 'text-slate-400 line-through' : 'text-slate-700',
                             )}
                           >
@@ -503,7 +503,7 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                           <button
                             type="button"
                             onClick={() => openPage(link)}
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-indigo-500 transition hover:bg-indigo-50 hover:text-indigo-700"
+                            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-primary transition hover:bg-primary-soft hover:text-primary-hover"
                             aria-label={`Open ${link.label}`}
                             title={link.label}
                           >
@@ -520,11 +520,11 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
 
           {/* Manual */}
           <div>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <p className="text-sm font-semibold text-slate-600">
                 {searching ? 'Search results' : 'Full guide'}
               </p>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-sm text-muted">
                 {searching
                   ? `${matchCount} ${matchCount === 1 ? 'topic' : 'topics'}`
                   : `${countTopics(sections)} topics`}
@@ -532,18 +532,18 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
             </div>
 
             {searching && !hasResults ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-10 text-center">
-                <CircleHelp className="mx-auto h-7 w-7 text-slate-300" />
-                <p className="mt-3 text-sm font-semibold text-slate-800">
+              <div className="rounded-xl border border-dashed border-line bg-white px-6 py-10 text-center">
+                <CircleHelp className="mx-auto h-8 w-8 text-slate-400" />
+                <p className="mt-3 text-base font-semibold text-ink">
                   No guide topics match “{trimmedQuery}”
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                <p className="mt-1 text-sm leading-relaxed text-muted">
                   Try another word such as receipt, promotion, import, monthly or password.
                 </p>
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="mt-2 inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-semibold text-indigo-600 transition hover:bg-slate-50 hover:text-indigo-800"
+                  className="mt-2 inline-flex min-h-12 items-center rounded-xl px-3.5 text-sm font-semibold text-primary transition hover:bg-slate-50 hover:text-primary-hover"
                 >
                   Clear search
                 </button>
@@ -562,15 +562,15 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                         }
                         aria-expanded={!isCollapsed}
                         disabled={searching}
-                        className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white disabled:cursor-default disabled:hover:bg-transparent"
+                        className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white disabled:cursor-default disabled:hover:bg-transparent"
                       >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200">
-                          <Icon className="h-4 w-4" />
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 ring-1 ring-line">
+                          <Icon className="h-5 w-5" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight text-slate-900">
+                        <span className="min-w-0 flex-1 truncate text-base font-semibold text-ink">
                           {section.title}
                         </span>
-                        <span className="shrink-0 text-[11px] text-slate-400">
+                        <span className="shrink-0 text-sm text-muted">
                           {section.topics.length} {section.topics.length === 1 ? 'topic' : 'topics'}
                         </span>
                         {!searching ? (
@@ -591,7 +591,7 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                               <div
                                 key={topic.id}
                                 id={`guide-topic-${topic.id}`}
-                                className="scroll-mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white"
+                                className="scroll-mt-3 overflow-hidden rounded-xl border border-line bg-white"
                               >
                                 <button
                                   type="button"
@@ -600,27 +600,27 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
                                   }
                                   aria-expanded={isOpen}
                                   disabled={searching}
-                                  className="flex w-full items-center gap-2 px-3.5 py-3 text-left transition hover:bg-slate-50 disabled:cursor-default disabled:hover:bg-transparent"
+                                  className="flex min-h-12 w-full items-center gap-2 px-3.5 py-3 text-left transition hover:bg-slate-50 disabled:cursor-default disabled:hover:bg-transparent"
                                 >
                                   <span className="min-w-0 flex-1">
-                                    <span className="block text-[13px] font-semibold leading-snug text-slate-800">
+                                    <span className="block text-base font-semibold leading-snug text-slate-800">
                                       {topic.title}
                                     </span>
-                                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                                    <span className="mt-0.5 block text-sm leading-relaxed text-muted">
                                       {topic.summary}
                                     </span>
                                   </span>
                                   {!searching ? (
                                     <ChevronDown
                                       className={cx(
-                                        'h-4 w-4 shrink-0 text-slate-400 transition',
+                                        'h-4 w-4 shrink-0 text-muted transition',
                                         isOpen && 'rotate-180',
                                       )}
                                     />
                                   ) : null}
                                 </button>
                                 {isOpen ? (
-                                  <div className="border-t border-slate-100 px-3.5 py-3.5">
+                                  <div className="border-t border-line px-3.5 py-3.5">
                                     <TopicBody topic={topic} canOpenLink={canOpenLink} onOpenPage={openPage} />
                                   </div>
                                 ) : null}
@@ -636,7 +636,7 @@ export default function GuideDrawer({ open, onClose }: { open: boolean; onClose:
             )}
           </div>
 
-          <p className="px-2 text-center text-[11px] leading-relaxed text-slate-400">
+          <p className="px-2 text-center text-sm leading-relaxed text-muted">
             Checklist progress is saved on this device only. Need access to a page? Ask your administrator.
           </p>
         </div>

@@ -95,7 +95,7 @@ export default function ClassesPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Classes"
+        eyebrow="School setup"
         title="Classes"
         subtitle={`Class-wise contribution performance for ${monthLabel(data.month)}.`}
         actions={
@@ -114,10 +114,29 @@ export default function ClassesPage() {
         }
       />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Active students" value={totalStudents.toLocaleString()} icon={UserRound} tone="sky" sub={`${data.rows.length} classes`} />
-        <StatCard label="This month" value={<Money value={monthCollection} />} icon={TrendingUp} tone="emerald" sub={monthLabel(data.month)} />
-        <StatCard label="Outstanding" value={<Money value={outstanding} />} icon={Wallet} tone={outstanding > 0 ? 'rose' : 'emerald'} sub="Across all classes" />
+      <div className="mb-5 grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Active students"
+          value={totalStudents.toLocaleString()}
+          icon={UserRound}
+          tone="sky"
+          sub={`${data.rows.length} classes`}
+        />
+        <StatCard
+          label="This month"
+          value={<Money value={monthCollection} />}
+          icon={TrendingUp}
+          tone="emerald"
+          sub={monthLabel(data.month)}
+        />
+        <StatCard
+          label="Outstanding"
+          value={<Money value={outstanding} tone={outstanding > 0 ? 'negative' : 'default'} />}
+          icon={Wallet}
+          tone={outstanding > 0 ? 'due' : 'emerald'}
+          sub="Across all classes"
+          className="min-[380px]:col-span-2 sm:col-span-1"
+        />
       </div>
 
       {data.rows.length === 0 ? (
@@ -142,19 +161,19 @@ export default function ClassesPage() {
               ? ((klass.overallCollectionPaisa ?? 0) / klass.overallExpectedPaisa) * 100
               : 0;
             return (
-              <div key={klass.id} className="card group relative p-5 transition hover:-translate-y-0.5 hover:shadow-md">
-                <Link to={`/classes/${klass.id}`} className="absolute inset-0 rounded-2xl" aria-label={`Open ${klass.name}`} />
+              <div key={klass.id} className="card group relative p-4 transition hover:shadow-md sm:p-5">
+                <Link to={`/classes/${klass.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${klass.name}`} />
                 <div className="pointer-events-none relative">
                   <div className="flex min-w-0 items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                         <GraduationCap className="h-5 w-5" />
                       </span>
                       <div className="min-w-0">
-                        <h3 className="break-words text-[15px] font-semibold text-slate-900 group-hover:text-indigo-700">
+                        <h3 className="break-words text-base font-semibold text-ink group-hover:text-primary">
                           {klass.name}
                         </h3>
-                        <p className="break-words text-[11px] text-slate-400">
+                        <p className="break-words text-sm text-muted">
                           {klass.code ? `${klass.code} · ` : ''}
                           {klass.totalStudents ?? 0} active students
                         </p>
@@ -164,37 +183,45 @@ export default function ClassesPage() {
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">This month</p>
-                      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                    <div className="rounded-xl border border-line bg-slate-50 p-3">
+                      <p className="text-sm font-medium text-muted">This month</p>
+                      <p className="mt-0.5 text-base font-semibold text-ink">
                         {formatMoneyShort(klass.monthCollectionPaisa ?? 0)}
                       </p>
                     </div>
-                    <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Today</p>
-                      <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                    <div className="rounded-xl border border-line bg-slate-50 p-3">
+                      <p className="text-sm font-medium text-muted">Today</p>
+                      <p className="mt-0.5 text-base font-semibold text-ink">
                         {formatMoneyShort(klass.todayCollectionPaisa ?? 0)}
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-4">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Lifetime collection</span>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted">Lifetime collection</span>
                       <span className="font-semibold text-slate-600">{percent(rate, 0)}</span>
                     </div>
                     <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'} className="mt-1.5" />
-                    <p className="mt-1.5 text-[11px] text-slate-400">
+                    <p className="mt-1.5 text-sm text-muted">
                       {formatMoney(klass.overallCollectionPaisa ?? 0)} of {formatMoney(klass.overallExpectedPaisa ?? 0)}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <span className={klass.outstandingPaisa ? 'text-xs font-medium text-rose-600' : 'text-xs font-medium text-emerald-600'}>
-                      {klass.outstandingPaisa ? `${formatMoneyShort(klass.outstandingPaisa)} outstanding` : 'All dues clear'}
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
+                    <span
+                      className={
+                        klass.outstandingPaisa
+                          ? 'text-sm font-medium text-due'
+                          : 'text-sm font-medium text-emerald-700'
+                      }
+                    >
+                      {klass.outstandingPaisa
+                        ? `${formatMoneyShort(klass.outstandingPaisa)} outstanding`
+                        : 'All dues clear'}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
-                      Open <ChevronRight className="h-3.5 w-3.5" />
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
+                      Open <ChevronRight className="h-4 w-4" />
                     </span>
                   </div>
                 </div>

@@ -77,10 +77,10 @@ export function PaymentDetailModal({
       }
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3.5">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Amount</p>
-            <p className="mt-0.5 text-2xl font-semibold tracking-tight text-slate-900">
+            <p className="text-sm font-medium text-muted">Amount</p>
+            <p className="mt-0.5 text-2xl font-semibold text-ink">
               <Money value={payment.amountPaisa} />
             </p>
           </div>
@@ -99,33 +99,33 @@ export function PaymentDetailModal({
           />
         </div>
 
-        <div className="rounded-xl border border-slate-200 p-4 text-sm">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <p className="text-slate-500">
-              Class: <span className="font-medium text-slate-800">{payment.className}</span>
+        <div className="rounded-xl border border-line p-4 text-sm">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <p className="text-muted">
+              Class: <span className="font-medium text-ink">{payment.className}</span>
             </p>
-            <p className="text-slate-500">
-              Entered by: <span className="font-medium text-slate-800">{payment.enteredByName}</span>
+            <p className="text-muted">
+              Entered by: <span className="font-medium text-ink">{payment.enteredByName}</span>
             </p>
-            <p className="text-slate-500">
-              Recorded: <span className="font-medium text-slate-800">{formatDateTime(payment.createdAt)}</span>
+            <p className="text-muted">
+              Recorded: <span className="font-medium text-ink">{formatDateTime(payment.createdAt)}</span>
             </p>
             {payment.reversalReason ? (
-              <p className="text-slate-500">
+              <p className="text-muted">
                 Reversal reason:{' '}
-                <span className="font-medium text-slate-800">{payment.reversalReason}</span>
+                <span className="font-medium text-ink">{payment.reversalReason}</span>
               </p>
             ) : null}
             {payment.replacementTransactionNo ? (
-              <p className="text-slate-500">
+              <p className="text-muted">
                 Replaced by:{' '}
-                <span className="font-medium text-slate-800">{payment.replacementTransactionNo}</span>
+                <span className="font-medium text-ink">{payment.replacementTransactionNo}</span>
               </p>
             ) : null}
           </div>
           {payment.remarks ? (
-            <p className="mt-3 border-t border-slate-100 pt-3 text-slate-500">
-              Remarks: <span className="text-slate-800">{payment.remarks}</span>
+            <p className="mt-3 border-t border-line pt-3 text-muted">
+              Remarks: <span className="text-ink">{payment.remarks}</span>
             </p>
           ) : null}
         </div>
@@ -133,7 +133,7 @@ export function PaymentDetailModal({
         {payment.receiptId ? (
           <Link
             to={`/receipts/${payment.receiptId}`}
-            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl text-sm font-semibold text-primary hover:text-primary-hover"
           >
             <FileText className="h-4 w-4" />
             Open receipt {payment.receiptNo}
@@ -156,14 +156,14 @@ function Detail({
   sub?: string;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-        <Icon className="h-4 w-4" />
+    <div className="flex items-start gap-3">
+      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+        <Icon className="h-5 w-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{label}</p>
-        <p className="truncate text-sm font-medium text-slate-800">{value}</p>
-        {sub ? <p className="truncate text-xs text-slate-400">{sub}</p> : null}
+        <p className="text-sm font-medium text-muted">{label}</p>
+        <p className="truncate text-base font-medium text-ink">{value}</p>
+        {sub ? <p className="truncate text-sm text-muted">{sub}</p> : null}
       </div>
     </div>
   );
@@ -388,34 +388,34 @@ export function CorrectPaymentModal({
     >
       {reviewing && payment ? <div className="space-y-4 text-sm">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 p-3">
-            <p className="mb-2 font-semibold text-slate-900">Original</p>
+          <div className="rounded-xl border border-line p-3.5">
+            <p className="mb-2 font-semibold text-ink">Original</p>
             <p>{formatDate(payment.paymentDate)} · <Money value={payment.amountPaisa} /></p>
             <p>{payment.methodLabel} · {payment.sessionName ?? 'No session'}</p>
-            <p className="break-words text-slate-500">{payment.reference || 'No reference'} · {payment.remarks || 'No remarks'}</p>
+            <p className="break-words text-muted">{payment.reference || 'No reference'} · {payment.remarks || 'No remarks'}</p>
           </div>
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
-            <p className="mb-2 font-semibold text-slate-900">Corrected</p>
+          <div className="rounded-xl border border-primary/30 bg-primary-soft/50 p-3.5">
+            <p className="mb-2 font-semibold text-ink">Corrected</p>
             <p>{formatDate(paymentDate)} · <Money value={Math.round(Number(amount) * 100)} /></p>
             <p>{bootstrap?.paymentMethods.find((item) => item.value === method)?.label ?? paymentMethodLabel(method)} · {targetSession?.name ?? 'No session'}</p>
-            <p className="break-words text-slate-500">{reference || 'No reference'} · {remarks || 'No remarks'}</p>
+            <p className="break-words text-muted">{reference || 'No reference'} · {remarks || 'No remarks'}</p>
           </div>
         </div>
         <p><strong>Reason:</strong> {reason}</p>
-        {sessionChanged ? <label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-amber-900">
-          <input type="checkbox" checked={sessionConfirmed} onChange={(event) => setSessionConfirmed(event.target.checked)} />
+        {sessionChanged ? <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-amber-50 p-3.5 text-amber-900">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={sessionConfirmed} onChange={(event) => setSessionConfirmed(event.target.checked)} />
           Confirm that this correction changes the academic session.
         </label> : null}
-        {duplicate ? <p className="text-amber-700">A similar payment exists. Confirm only if this is a separate payment.</p> : null}
+        {duplicate ? <p className="text-amber-800">A similar payment exists. Confirm only if this is a separate payment.</p> : null}
         {error ? <p className="text-rose-600">{error}</p> : null}
-        <p className="text-xs text-slate-500">The original receipt will be voided and a replacement will be issued.</p>
+        <p className="text-sm text-muted">The original receipt will be voided and a replacement will be issued.</p>
       </div> : <div className="space-y-4">
         {duplicate ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-medium">Possible duplicate</p>
-              <p className="mt-0.5 text-xs">{duplicate}</p>
+              <p className="mt-0.5 text-sm">{duplicate}</p>
             </div>
           </div>
         ) : null}
@@ -493,7 +493,7 @@ export function CorrectPaymentModal({
           />
         </Field>
 
-        <div className="rounded-xl bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
+        <div className="rounded-xl bg-slate-50 px-3.5 py-3 text-sm leading-relaxed text-muted">
           The original payment will be marked <Badge tone="amber">Corrected</Badge> and its receipt
           voided. A new payment and receipt are created and linked for full traceability.
         </div>

@@ -1,0 +1,138 @@
+/* Design tokens for colours, typography, and minimum readable text sizes.
+   Imported into index.css after @import "tailwindcss". */
+
+@theme {
+  --font-sans: "Source Sans 3", "Segoe UI", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", Arial, sans-serif;
+
+  /* Core brand & semantic palette */
+  --color-page: #f3f6f5;
+  --color-surface: #ffffff;
+  --color-ink: #14213d;
+  --color-muted: #5f6b7a;
+  --color-line: #d9e0dd;
+  --color-primary: #0f6b4f;
+  --color-primary-hover: #0c5741;
+  --color-primary-soft: #e7f2ee;
+  --color-due: #8a4b00;
+  --color-due-soft: #fef3e2;
+
+  /* Map existing indigo/slate palette tokens onto the school fee theme */
+  --color-indigo-50: #eaf4f0;
+  --color-indigo-100: #cfe5dd;
+  --color-indigo-200: #a7d0c2;
+  --color-indigo-300: #74b5a1;
+  --color-indigo-400: #3e937a;
+  --color-indigo-500: #178065;
+  --color-indigo-600: #0f6b4f;
+  --color-indigo-700: #0c5741;
+  --color-indigo-800: #0b4636;
+  --color-indigo-900: #0a3a2e;
+  --color-indigo-950: #052019;
+
+  --color-slate-50: #f3f6f5;
+  --color-slate-100: #e8eeec;
+  --color-slate-200: #d9e0dd;
+  --color-slate-300: #bfcac6;
+  --color-slate-400: #647082;
+  --color-slate-500: #5b6779;
+  --color-slate-600: #46546a;
+  --color-slate-700: #33415a;
+  --color-slate-800: #22304b;
+  --color-slate-900: #14213d;
+  --color-slate-950: #0b162c;
+
+  /* Type scale: 16px body text and 14px minimum supporting text (no 10-11px text) */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.3;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.25;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(20, 33, 61, 0.04);
+  --shadow-float: 0 18px 40px -12px rgba(20, 33, 61, 0.2), 0 8px 16px -8px rgba(20, 33, 61, 0.1);
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    min-height: 100dvh;
+  }
+
+  #root {
+    min-width: 0;
+  }
+
+  @media (max-width: 1023px) {
+    body {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button,
+    a,
+    [role="button"] {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+  }
+
+  /* Keep form controls at least 16px on phones to avoid iOS Safari auto-zoom. */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  ::selection {
+    background-color: #cfe5dd;
+    color: #0a3a2e;
+  }
+
+  input[type="date"],
+  input[type="month"] {
+    color-scheme: light;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 3px solid rgba(15, 107, 79, 0.4);
+    outline-offset: 2px;
+  }
+}

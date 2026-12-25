@@ -136,7 +136,7 @@ export default function ContributionStructuresPanel({
               <Select
                 value={category}
                 onChange={(event) => setCategory(event.target.value as FeeCategory | 'all')}
-                className="h-11 w-[calc(50%-0.25rem)] min-w-0 text-base sm:h-8 sm:w-32 sm:text-xs"
+                className="w-[calc(50%-0.25rem)] min-w-0 sm:w-36"
                 aria-label="Filter by category"
               >
                 <option value="all">All categories</option>
@@ -149,7 +149,7 @@ export default function ContributionStructuresPanel({
               <Select
                 value={scope}
                 onChange={(event) => setScope(event.target.value as FeeScope | 'all')}
-                className="h-11 w-[calc(50%-0.25rem)] min-w-0 text-base sm:h-8 sm:w-32 sm:text-xs"
+                className="w-[calc(50%-0.25rem)] min-w-0 sm:w-36"
                 aria-label="Filter by scope"
               >
                 <option value="all">All targets</option>
@@ -158,7 +158,7 @@ export default function ContributionStructuresPanel({
               </Select>
             ) : null}
             {canManage ? (
-              <Button size="sm" variant="secondary" className="h-11 w-full sm:h-8 sm:w-auto" icon={<Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />} onClick={openCreate}>
+              <Button size="sm" variant="secondary" className="w-full sm:w-auto" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>
                 Add
               </Button>
             ) : null}
@@ -476,16 +476,16 @@ export function FeeStructureModal({
           </Field>
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm text-slate-700">
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-3.5 py-3 text-sm text-slate-700">
           <input
             type="checkbox"
             checked={isExempt}
             onChange={(event) => setIsExempt(event.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300"
           />
           <span>
             Full exemption
-            <span className="block text-xs text-slate-500">No contribution is charged for this category and period.</span>
+            <span className="block text-sm text-muted">No contribution is charged for this category and period.</span>
           </span>
         </label>
 
@@ -517,19 +517,19 @@ function structureColumns({
       header: 'Applies to',
       primary: true,
       cell: (row) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <span
-            className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-              row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+              row.scope === 'class' ? 'bg-primary-soft text-primary' : 'bg-violet-50 text-violet-700'
             }`}
           >
-            {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+            {row.scope === 'class' ? <GraduationCap className="h-5 w-5" /> : <UserRound className="h-5 w-5" />}
           </span>
-          <div>
-            <p className="font-medium text-slate-900">
+          <div className="min-w-0">
+            <p className="font-medium text-ink">
               {row.scope === 'class' ? row.className : row.studentName}
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-sm text-muted">
               {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
             </p>
           </div>
@@ -557,11 +557,11 @@ function structureColumns({
       highlight: true,
       cell: (row) =>
         row.isExempt ? (
-          <span className="text-xs font-semibold text-emerald-600">Exempt</span>
+          <span className="text-sm font-semibold text-emerald-700">Exempt</span>
         ) : (
           <span className="font-medium">
             <Money value={row.amountPaisa} />
-            <span className="text-[11px] font-normal text-slate-400">
+            <span className="text-sm font-normal text-muted">
               {row.method === 'class_day' ? ' / day' : ' / month'}
             </span>
           </span>
@@ -578,7 +578,7 @@ function structureColumns({
         ) : row.discountPaisa > 0 ? (
           <Money value={row.discountPaisa} muted />
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
     },
     {
@@ -586,7 +586,7 @@ function structureColumns({
       header: 'Effective',
       showFrom: 'lg',
       cell: (row) => (
-        <span className="text-xs text-slate-600">
+        <span className="text-sm text-slate-700">
           {monthLabel(row.effectiveFrom)}
           {row.effectiveTo ? ` → ${monthLabel(row.effectiveTo)}` : ' → ongoing'}
         </span>
@@ -600,8 +600,9 @@ function structureColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           <IconButton
             label="Edit contribution structure"
             icon={Pencil}
@@ -636,25 +637,25 @@ function StructureCard({
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 basis-52 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
           <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-              row.scope === 'class' ? 'bg-indigo-50 text-indigo-600' : 'bg-violet-50 text-violet-600'
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+              row.scope === 'class' ? 'bg-primary-soft text-primary' : 'bg-violet-50 text-violet-700'
             }`}
           >
-            {row.scope === 'class' ? <GraduationCap className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+            {row.scope === 'class' ? <GraduationCap className="h-5 w-5" /> : <UserRound className="h-5 w-5" />}
           </span>
           <div className="min-w-0">
-            <p className="break-words font-medium leading-snug text-slate-900">
+            <p className="break-words text-base font-semibold leading-snug text-ink">
               {row.scope === 'class' ? row.className : row.studentName}
             </p>
-            <p className="break-words text-[11px] text-slate-400">
+            <p className="break-words text-sm text-muted">
               {row.scope === 'class' ? 'Class contribution' : `Student override · ${row.registrationNo ?? '—'}`}
             </p>
           </div>
         </div>
         {canManage ? (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             <IconButton
               label="Edit contribution structure"
               icon={Pencil}
@@ -681,28 +682,28 @@ function StructureCard({
 
       <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Amount</p>
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-sm font-medium text-muted">Amount</p>
+          <p className="text-base font-semibold text-ink">
             {row.isExempt ? (
-              <span className="text-emerald-600">Exempt</span>
+              <span className="text-emerald-700">Exempt</span>
             ) : (
               <>
                 <Money value={row.amountPaisa} />
-                <span className="text-[11px] font-normal text-slate-400">
+                <span className="text-sm font-normal text-muted">
                   {row.method === 'class_day' ? ' / day' : ' / month'}
                 </span>
               </>
             )}
           </p>
           {!row.isExempt && row.discountPaisa > 0 ? (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-sm text-muted">
               Discount <Money value={row.discountPaisa} muted />
             </p>
           ) : null}
         </div>
-        <p className="text-right text-[11px] text-slate-500">
+        <p className="text-right text-sm text-muted">
           {monthLabel(row.effectiveFrom)}
-          <span className="block text-slate-400">
+          <span className="block text-muted">
             {row.effectiveTo ? `to ${monthLabel(row.effectiveTo)}` : 'ongoing'}
           </span>
         </p>

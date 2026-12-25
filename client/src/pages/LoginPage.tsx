@@ -194,37 +194,37 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-slate-50">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(99,102,241,0.12),transparent_55%)]" />
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-page">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(15,107,79,0.12),transparent_55%)]" />
 
       <div className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:py-10">
         <div className="w-full min-w-0 max-w-sm">
-          <div className="mb-9 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-600/25">
+          <div className="mb-8 flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-lg shadow-primary/25">
               <Building2 className="h-5 w-5" />
             </div>
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-slate-900">{orgName}</p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">
+            <div className="min-w-0">
+              <p className="break-words text-base font-semibold text-ink">{orgName}</p>
+              <p className="text-sm text-muted">
                 Contribution Management System
               </p>
             </div>
           </div>
 
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h2>
-          <p className="mt-1.5 text-sm text-slate-500">
+          <h2 className="text-2xl font-semibold text-ink">Welcome back</h2>
+          <p className="mt-1.5 text-sm text-muted">
             Sign in to manage student contributions and collections.
           </p>
 
           {googleClientId ? (
             <div className="mt-6">
-              <div ref={googleButtonRef} className="flex min-h-[44px] w-full min-w-0 max-w-full justify-center overflow-hidden" />
+              <div ref={googleButtonRef} className="flex min-h-12 w-full min-w-0 max-w-full justify-center overflow-hidden" />
               <div className="relative my-5 flex items-center">
-                <div className="flex-1 border-t border-slate-200" />
-                <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                <div className="flex-1 border-t border-line" />
+                <span className="px-3 text-sm text-muted">
                   Or sign in with username
                 </span>
-                <div className="flex-1 border-t border-slate-200" />
+                <div className="flex-1 border-t border-line" />
               </div>
             </div>
           ) : null}
@@ -232,7 +232,7 @@ export default function LoginPage() {
           <form onSubmit={submit} className={googleClientId ? 'space-y-4' : 'mt-8 space-y-4'}>
             <Field label="Username" required htmlFor="login-username">
               <div className="relative">
-                <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <Input
                   id="login-username"
                   value={username}
@@ -253,7 +253,7 @@ export default function LoginPage() {
             ) : null}
             <Field label="Password" required htmlFor="login-password" error={lockRemaining > 0 ? null : error}>
               <div className="relative">
-                <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <Input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
@@ -267,10 +267,10 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-600 sm:right-1"
+                  className="absolute right-0 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-50 hover:text-ink sm:right-1"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
             </Field>
@@ -288,22 +288,22 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+          <div className="mt-8 rounded-xl border border-line bg-white p-4">
+            <p className="text-sm font-semibold text-ink">
               Administrator access
             </p>
-            <p className="mt-2.5 text-sm text-slate-600">
+            <p className="mt-1.5 text-sm text-slate-600">
               Use the administrator credentials configured for this deployment.
             </p>
           </div>
 
-          <p className="mt-6 text-center text-xs text-slate-400">
+          <p className="mt-6 text-center text-sm text-muted">
             Protected by role-based access control and audit logging.
           </p>
         </div>
       </div>
 
-      <p className="relative px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-xs text-slate-400">
+      <p className="relative px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-sm text-muted">
         © {new Date().getFullYear()} {orgName}. All financial records are preserved.
       </p>
     </div>

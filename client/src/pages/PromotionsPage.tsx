@@ -197,6 +197,11 @@ export default function PromotionsPage() {
     }
   };
 
+  const openRevert = (batch: PromotionBatch) => {
+    setReverting(batch);
+    setRevertReason('');
+  };
+
   const submitRevert = async () => {
     if (!reverting) return;
     setRevertBusy(true);
@@ -220,7 +225,7 @@ export default function PromotionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Academics"
+        eyebrow="School setup"
         title="Student promotions"
         subtitle="Preview and apply class promotions between academic sessions. Every change is tracked and reversible."
       />
@@ -240,9 +245,11 @@ export default function PromotionsPage() {
         <div className="space-y-5">
           <Panel title="Select sessions" subtitle="Choose the completed session and the session students are moving into.">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="From session (completed)" required>
+              <Field label="From session (completed)" required htmlFor="promo-from-session">
                 <Select
+                  id="promo-from-session"
                   value={fromSessionId}
+                  aria-label="From session"
                   onChange={(event) => {
                     setFromSessionId(event.target.value);
                     setApplyError(null);
@@ -256,9 +263,11 @@ export default function PromotionsPage() {
                   ))}
                 </Select>
               </Field>
-              <Field label="To session (target)" required>
+              <Field label="To session (target)" required htmlFor="promo-to-session">
                 <Select
+                  id="promo-to-session"
                   value={toSessionId}
+                  aria-label="To session"
                   onChange={(event) => {
                     setToSessionId(event.target.value);
                     setApplyError(null);
@@ -277,7 +286,7 @@ export default function PromotionsPage() {
             </div>
 
             {fromSessionId && toSessionId ? (
-              <div className="mt-4 grid gap-4 sm:grid-cols-4">
+              <div className="mt-4 grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                 <StatCard label="Eligible students" value={preview.data?.summary.total ?? 0} icon={Users} tone="sky" />
                 <StatCard label="Will promote" value={decisionSummary.promote} icon={ArrowUpCircle} tone="emerald" />
                 <StatCard label="Will graduate" value={decisionSummary.graduate} icon={CheckCircle2} tone="violet" />
@@ -314,17 +323,18 @@ export default function PromotionsPage() {
               title="Promotion preview"
               subtitle="Review each student's proposed class. Adjust decisions or choose a different class before applying."
               action={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => toggleAll(true)}>
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+                  <Button size="sm" variant="secondary" onClick={() => toggleAll(true)}>
                     Select all
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => toggleAll(false)}>
+                  <Button size="sm" variant="secondary" onClick={() => toggleAll(false)}>
                     Clear
                   </Button>
                   <Button
                     size="sm"
                     variant="primary"
-                    icon={<ArrowRight className="h-3.5 w-3.5" />}
+                    className="col-span-2 w-full sm:w-auto"
+                    icon={<ArrowRight className="h-4 w-4" />}
                     disabled={!canApply}
                     onClick={() => {
                       setApplyError(null);
@@ -366,7 +376,7 @@ export default function PromotionsPage() {
                   />
                 )}
               />
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-muted">
                 <span>
                   {selectedRows.length} of {rows.length} students selected
                 </span>
@@ -402,11 +412,11 @@ export default function PromotionsPage() {
               rowKey={(batch) => batch.id}
               columns={promotionBatchColumns({
                 canManage,
-                onRevert: (batch) => {
-                  setReverting(batch);
-                  setRevertReason('');
-                },
+                onRevert: openRevert,
               })}
+              renderCard={(batch) => (
+                <PromotionBatchCard batch={batch} canManage={canManage} onRevert={openRevert} />
+              )}
             />
           )}
         </Panel>
@@ -428,22 +438,23 @@ export default function PromotionsPage() {
       >
         <div className="space-y-3">
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm">
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
-              <InfoRow label="Promote" value={decisionSummary.promote} className="py-1" />
-              <InfoRow label="Repeat" value={decisionSummary.repeat} className="py-1" />
-              <InfoRow label="Graduate" value={decisionSummary.graduate} className="py-1" />
-              <InfoRow label="Withdraw" value={decisionSummary.withdraw} className="py-1" />
+            <div className="grid grid-cols-2 gap-2 text-sm text-slate-700">
+              <InfoRow label="Promote" value={decisionSummary.promote} className="py-1.5" />
+              <InfoRow label="Repeat" value={decisionSummary.repeat} className="py-1.5" />
+              <InfoRow label="Graduate" value={decisionSummary.graduate} className="py-1.5" />
+              <InfoRow label="Withdraw" value={decisionSummary.withdraw} className="py-1.5" />
             </div>
           </div>
-          <Field label="Notes (optional)">
+          <Field label="Notes (optional)" htmlFor="promo-notes">
             <Textarea
+              id="promo-notes"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Reason or reference for this promotion batch…"
               maxLength={500}
             />
           </Field>
-          {applyError ? <p className="text-xs font-medium text-rose-600">{applyError}</p> : null}
+          {applyError ? <p className="text-sm font-medium text-rose-600">{applyError}</p> : null}
         </div>
       </ConfirmDialog>
 
@@ -461,8 +472,9 @@ export default function PromotionsPage() {
         tone="danger"
         loading={revertBusy}
       >
-        <Field label="Reason (optional)">
+        <Field label="Reason (optional)" htmlFor="promo-revert-reason">
           <Textarea
+            id="promo-revert-reason"
             value={revertReason}
             onChange={(event) => setRevertReason(event.target.value)}
             placeholder="Why is this promotion being reverted?"
@@ -471,7 +483,7 @@ export default function PromotionsPage() {
         </Field>
       </ConfirmDialog>
 
-      <p className="mt-5 text-xs text-slate-400">
+      <p className="mt-5 text-sm text-muted">
         Promotions never delete historical payments, classes or sessions. Every action is written to the audit log.
       </p>
     </div>
@@ -495,7 +507,7 @@ function promotionColumns({
     {
       key: 'select',
       header: (
-        <label className="-m-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center">
+        <label className="-m-2 inline-flex h-12 w-12 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
             className="h-4 w-4 rounded border-slate-300"
@@ -511,7 +523,7 @@ function promotionColumns({
         const state = rowState[row.studentId] ?? initialRowState(row);
         const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
         return (
-          <label className="-m-2 inline-flex h-11 w-11 cursor-pointer items-center justify-center">
+          <label className="-m-2 inline-flex h-12 w-12 cursor-pointer items-center justify-center">
             <input
               type="checkbox"
               className="h-4 w-4 rounded border-slate-300"
@@ -530,8 +542,8 @@ function promotionColumns({
       primary: true,
       cell: (row) => (
         <>
-          <span className="font-medium text-slate-900">{row.studentName}</span>
-          <p className="text-[11px] text-slate-400">
+          <span className="font-medium text-ink">{row.studentName}</span>
+          <p className="text-sm text-muted">
             {row.registrationNo} · {row.fatherName}
           </p>
         </>
@@ -558,18 +570,20 @@ function promotionColumns({
         const state = rowState[row.studentId] ?? initialRowState(row);
         const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
         return (
-          <Select
-            value={state.decision}
-            disabled={ineligible}
-            onChange={(event) => setRow(row.studentId, { decision: event.target.value as Decision })}
-            className="h-9 w-36 text-sm"
-          >
-            {DECISION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
+          <div className="w-44 max-w-full">
+            <Select
+              value={state.decision}
+              disabled={ineligible}
+              aria-label={`Decision for ${row.studentName}`}
+              onChange={(event) => setRow(row.studentId, { decision: event.target.value as Decision })}
+            >
+              {DECISION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         );
       },
     },
@@ -581,38 +595,40 @@ function promotionColumns({
         const ineligible = row.alreadyPromoted || row.alreadyEnrolled;
         if (state.decision === 'promote') {
           return (
-            <Select
-              value={state.toClassId}
-              disabled={ineligible}
-              onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
-              className="h-9 w-36 text-sm"
-            >
-              <option value="">Auto (next class)</option>
-              {classes.map((klass) => (
-                <option key={klass.id} value={klass.id}>
-                  {klass.name}
-                </option>
-              ))}
-            </Select>
+            <div className="w-44 max-w-full">
+              <Select
+                value={state.toClassId}
+                disabled={ineligible}
+                aria-label={`New class for ${row.studentName}`}
+                onChange={(event) => setRow(row.studentId, { toClassId: event.target.value })}
+              >
+                <option value="">Auto (next class)</option>
+                {classes.map((klass) => (
+                  <option key={klass.id} value={klass.id}>
+                    {klass.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
           );
         }
         if (state.decision === 'repeat') {
-          return <span className="text-xs text-slate-500">Repeat {row.fromClassName}</span>;
+          return <span className="text-sm text-muted">Repeat {row.fromClassName}</span>;
         }
-        return <span className="text-xs text-slate-400">—</span>;
+        return <span className="text-sm text-muted">—</span>;
       },
     },
     {
       key: 'notes',
       header: 'Notes',
-      className: 'max-w-[220px] text-xs text-slate-500',
+      className: 'max-w-[220px] text-sm text-muted',
       cell: (row) =>
         row.warning ? (
-          <span className="inline-flex items-center gap-1 text-amber-700">
-            <AlertTriangle className="h-3.5 w-3.5" /> {row.warning}
+          <span className="inline-flex items-start gap-1.5 text-amber-800">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {row.warning}
           </span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-muted">—</span>
         ),
     },
   ];
@@ -637,7 +653,7 @@ function PromotionRowCard({
   return (
     <div className={ineligible ? 'opacity-60' : undefined}>
       <label className="-m-2 flex cursor-pointer items-start gap-3 rounded-xl p-2">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center">
           <input
             type="checkbox"
             className="h-5 w-5 rounded border-slate-300"
@@ -649,26 +665,26 @@ function PromotionRowCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <span className="break-words font-medium text-slate-900">{row.studentName}</span>
+            <span className="break-words text-base font-semibold text-ink">{row.studentName}</span>
             <Badge tone="slate">{row.fromClassName}</Badge>
             {row.isFinal ? <Badge tone="violet">Final</Badge> : null}
           </span>
-          <span className="block break-words text-[11px] text-slate-400">
+          <span className="block break-words text-sm text-muted">
             {row.registrationNo} · {row.fatherName}
           </span>
         </span>
       </label>
 
-      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block min-w-0">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">
             Decision
           </span>
           <Select
             value={state.decision}
             disabled={ineligible}
+            aria-label={`Decision for ${row.studentName}`}
             onChange={(event) => onDecision(event.target.value as Decision)}
-            className="h-11 w-full text-base sm:h-10 sm:text-sm"
           >
             {DECISION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -678,15 +694,15 @@ function PromotionRowCard({
           </Select>
         </label>
         <label className="block min-w-0">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">
             New class
           </span>
           {state.decision === 'promote' ? (
             <Select
               value={state.toClassId}
               disabled={ineligible}
+              aria-label={`New class for ${row.studentName}`}
               onChange={(event) => onClassChange(event.target.value)}
-              className="h-11 w-full text-base sm:h-10 sm:text-sm"
             >
               <option value="">Auto</option>
               {classes.map((klass) => (
@@ -696,7 +712,7 @@ function PromotionRowCard({
               ))}
             </Select>
           ) : (
-            <p className="flex min-h-11 items-center text-sm text-slate-500 sm:min-h-10 sm:text-xs">
+            <p className="flex min-h-12 items-center text-sm text-muted">
               {state.decision === 'repeat' ? `Repeat ${row.fromClassName}` : '—'}
             </p>
           )}
@@ -704,8 +720,8 @@ function PromotionRowCard({
       </div>
 
       {row.warning ? (
-        <p className="mt-2 flex items-start gap-1 text-xs text-amber-700">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {row.warning}
+        <p className="mt-2 flex items-start gap-1.5 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {row.warning}
         </p>
       ) : null}
     </div>
@@ -726,8 +742,8 @@ function promotionBatchColumns({
       primary: true,
       cell: (batch) => (
         <>
-          <span className="font-medium text-slate-900">#{batch.id}</span>
-          {batch.notes ? <p className="text-[11px] text-slate-400">{batch.notes}</p> : null}
+          <span className="font-medium text-ink">#{batch.id}</span>
+          {batch.notes ? <p className="text-sm text-muted">{batch.notes}</p> : null}
         </>
       ),
     },
@@ -735,9 +751,9 @@ function promotionBatchColumns({
       key: 'sessions',
       header: 'Sessions',
       cell: (batch) => (
-        <span className="inline-flex items-center gap-1 text-sm text-slate-600">
+        <span className="inline-flex items-center gap-1 text-sm text-slate-700">
           {batch.fromSessionName}
-          <ArrowRight className="h-3 w-3 text-slate-400" />
+          <ArrowRight className="h-4 w-4 text-muted" />
           {batch.toSessionName}
         </span>
       ),
@@ -747,11 +763,11 @@ function promotionBatchColumns({
       header: 'Applied',
       cell: (batch) => (
         <>
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-muted">
             {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
           </span>
           {batch.appliedByName ? (
-            <p className="text-[11px] text-slate-400">by {batch.appliedByName}</p>
+            <p className="text-sm text-muted">by {batch.appliedByName}</p>
           ) : null}
         </>
       ),
@@ -764,7 +780,7 @@ function promotionBatchColumns({
         <>
           <StatusBadge status={batch.status} />
           {batch.revertedAt ? (
-            <p className="text-[11px] text-slate-400">Reverted {formatDateTime(batch.revertedAt)}</p>
+            <p className="text-sm text-muted">Reverted {formatDateTime(batch.revertedAt)}</p>
           ) : null}
         </>
       ),
@@ -774,19 +790,69 @@ function promotionBatchColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (batch) =>
         canManage && batch.status === 'applied' ? (
           <Button
             size="sm"
             variant="secondary"
-            icon={<RotateCcw className="h-3.5 w-3.5" />}
+            icon={<RotateCcw className="h-4 w-4" />}
             onClick={() => onRevert(batch)}
           >
             Revert
           </Button>
         ) : (
-          <span className="text-xs text-slate-400">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
     },
   ];
+}
+
+function PromotionBatchCard({
+  batch,
+  canManage,
+  onRevert,
+}: {
+  batch: PromotionBatch;
+  canManage: boolean;
+  onRevert: (batch: PromotionBatch) => void;
+}) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-ink">#{batch.id}</p>
+          {batch.notes ? <p className="break-words text-sm text-muted">{batch.notes}</p> : null}
+        </div>
+        <StatusBadge status={batch.status} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
+        <span className="break-words">{batch.fromSessionName}</span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
+        <span className="break-words">{batch.toSessionName}</span>
+      </div>
+
+      <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm text-muted">
+        <p>
+          Applied {batch.appliedAt ? formatDateTime(batch.appliedAt) : '—'}
+          {batch.appliedByName ? ` by ${batch.appliedByName}` : ''}
+        </p>
+        {batch.revertedAt ? <p>Reverted {formatDateTime(batch.revertedAt)}</p> : null}
+      </div>
+
+      {canManage && batch.status === 'applied' ? (
+        <div className="mt-3 flex justify-end">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<RotateCcw className="h-4 w-4" />}
+            onClick={() => onRevert(batch)}
+          >
+            Revert
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
 }

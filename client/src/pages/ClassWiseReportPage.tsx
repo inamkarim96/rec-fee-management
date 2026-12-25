@@ -31,6 +31,7 @@ import {
   SummaryMetrics,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
+import ReportTabs from '../components/ReportTabs';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 type ClassStudent = ClassWiseReport['classes'][number]['detail'][number];
@@ -105,16 +106,37 @@ export default function ClassWiseReportPage() {
         }
       />
 
-      <div className="no-print card mb-5 p-3">
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[160px_160px_160px_1fr]">
-          <Field label="From date" className="!mb-0">
-            <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
+      <ReportTabs />
+
+      <div className="no-print card mb-5 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="From date" className="min-w-0" htmlFor="classwise-from">
+            <Input
+              id="classwise-from"
+              type="date"
+              value={from}
+              max={to}
+              onChange={(event) => setFrom(event.target.value)}
+              aria-label="From date"
+            />
           </Field>
-          <Field label="To date" className="!mb-0">
-            <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
+          <Field label="To date" className="min-w-0" htmlFor="classwise-to">
+            <Input
+              id="classwise-to"
+              type="date"
+              value={to}
+              min={from}
+              onChange={(event) => setTo(event.target.value)}
+              aria-label="To date"
+            />
           </Field>
-          <Field label="Session" className="!mb-0">
-            <Select value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+          <Field label="Academic session" className="min-w-0" htmlFor="classwise-session">
+            <Select
+              id="classwise-session"
+              value={sessionId}
+              onChange={(event) => setSessionId(event.target.value)}
+              aria-label="Filter by session"
+            >
               <option value="">All sessions</option>
               {(bootstrap?.sessions ?? []).map((session) => (
                 <option key={session.id} value={session.id}>
@@ -123,8 +145,13 @@ export default function ClassWiseReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Class" className="!mb-0">
-            <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+          <Field label="Class" className="min-w-0" htmlFor="classwise-class">
+            <Select
+              id="classwise-class"
+              value={classId}
+              onChange={(event) => setClassId(event.target.value)}
+              aria-label="Filter by class"
+            >
               <option value="">All classes</option>
               {(bootstrap?.classes ?? []).map((klass) => (
                 <option key={klass.id} value={klass.id}>
@@ -142,7 +169,7 @@ export default function ClassWiseReportPage() {
         <ErrorState message={error} onRetry={refetch} />
       ) : data ? (
         <div className="print-area space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Collected"
               value={<Money value={data.totals.collectionPaisa} />}
@@ -159,10 +186,15 @@ export default function ClassWiseReportPage() {
             />
             <StatCard
               label="Remaining (all time)"
-              value={<Money value={data.totals.outstandingPaisa} tone={data.totals.outstandingPaisa > 0 ? 'negative' : 'positive'} />}
+              value={
+                <Money
+                  value={data.totals.outstandingPaisa}
+                  tone={data.totals.outstandingPaisa > 0 ? 'negative' : 'positive'}
+                />
+              }
               sub={`${data.totals.studentsWithOutstanding} students with dues`}
               icon={TrendingUp}
-              tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+              tone={data.totals.outstandingPaisa > 0 ? 'due' : 'emerald'}
             />
             <StatCard
               label="Collection rate"
@@ -177,12 +209,12 @@ export default function ClassWiseReportPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span className="chip">
-              <Users className="h-3.5 w-3.5" /> {data.filters.className}
+              <Users className="h-4 w-4" /> {data.filters.className}
             </span>
             <span className="chip">
-              <BarChart3 className="h-3.5 w-3.5" /> {formatDate(data.from)} → {formatDate(data.to)}
+              <BarChart3 className="h-4 w-4" /> {formatDate(data.from)} → {formatDate(data.to)}
             </span>
           </div>
 
@@ -206,65 +238,80 @@ export default function ClassWiseReportPage() {
                     <button
                       type="button"
                       onClick={() => toggle(klass.classId)}
-                      className="flex w-full flex-col gap-3 px-5 py-4 text-left transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                      aria-expanded={isOpen}
+                      className="flex w-full flex-col gap-4 px-4 py-4 text-left transition hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                           <Users className="h-5 w-5" />
                         </span>
                         <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-slate-900">
+                          <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
                             <span className="break-words">{klass.className}</span>
-                            {klass.active ? null : <Badge tone="slate" className="shrink-0">Inactive</Badge>}
+                            {klass.active ? null : (
+                              <Badge tone="slate" className="shrink-0">
+                                Inactive
+                              </Badge>
+                            )}
                           </p>
-                          <p className="break-words text-[11px] text-slate-400">
+                          <p className="break-words text-sm text-muted">
                             {klass.totalStudents} students · {klass.studentsPaid} paid ·{' '}
                             {klass.studentsWithOutstanding} with dues
                           </p>
-                          <p className="break-words text-[11px] text-slate-400">
+                          <p className="break-words text-sm text-muted">
                             Billed {formatMoney(klass.lifetimeExpectedPaisa ?? 0)} · Paid{' '}
                             {formatMoney(klass.lifetimePaidPaisa ?? 0)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                        <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Expected (range)</p>
-                          <p className="text-sm font-semibold text-slate-800">{formatMoney(klass.expectedPaisa)}</p>
+                      <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+                        <div className="min-w-0 sm:text-right">
+                          <p className="text-sm text-muted">Expected (range)</p>
+                          <p className="text-base font-semibold text-ink">
+                            {formatMoney(klass.expectedPaisa)}
+                          </p>
                         </div>
-                        <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Collected (range)</p>
-                          <p className="text-sm font-semibold text-emerald-700">{formatMoney(klass.collectionPaisa)}</p>
+                        <div className="min-w-0 sm:text-right">
+                          <p className="text-sm text-muted">Collected (range)</p>
+                          <p className="text-base font-semibold text-emerald-700">
+                            {formatMoney(klass.collectionPaisa)}
+                          </p>
                         </div>
-                        <div className="text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Remaining (all)</p>
-                          <p className={`text-sm font-semibold ${klass.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        <div className="min-w-0 sm:text-right">
+                          <p className="text-sm text-muted">Remaining (all)</p>
+                          <p
+                            className={`text-base font-semibold ${
+                              klass.outstandingPaisa > 0 ? 'text-due' : 'text-emerald-700'
+                            }`}
+                          >
                             {formatMoney(klass.outstandingPaisa)}
                           </p>
                         </div>
-                        <div className="flex w-28 items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2 sm:w-32">
                           <ProgressBar
                             value={rate}
                             tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
                             className="flex-1"
                           />
-                          <span className="w-9 text-right text-[11px] font-medium text-slate-500">
+                          <span className="w-12 text-right text-sm font-medium text-slate-600">
                             {percent(rate, 0)}
                           </span>
                         </div>
-                        {isOpen ? (
-                          <ChevronDown className="h-4 w-4 text-slate-400" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 text-slate-400" />
-                        )}
+                        <span className="hidden text-slate-500 sm:inline-flex">
+                          {isOpen ? (
+                            <ChevronDown className="h-5 w-5" />
+                          ) : (
+                            <ChevronRight className="h-5 w-5" />
+                          )}
+                        </span>
                       </div>
                     </button>
 
                     {isOpen ? (
-                      <div className="border-t border-slate-100">
+                      <div className="border-t border-line">
                         {klass.detail.length === 0 ? (
-                          <p className="px-5 py-6 text-center text-sm text-slate-400">
+                          <p className="px-4 py-6 text-center text-sm text-muted">
                             No students in this class.
                           </p>
                         ) : (
@@ -276,7 +323,7 @@ export default function ClassWiseReportPage() {
                             isExpanded={(student) => Boolean(student.payments?.length)}
                             renderExpanded={(student) =>
                               student.payments?.length ? (
-                                <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                                <div className="overflow-hidden rounded-xl border border-line bg-white">
                                   <DataTable
                                     rows={student.payments}
                                     rowKey={(payment) => payment.id}
@@ -305,25 +352,25 @@ export default function ClassWiseReportPage() {
               rows={studentDetailRows}
               rowKey={(row) => row.key}
               columns={studentDetailColumns()}
-              empty={<p className="px-5 py-6 text-center text-sm text-slate-400">No students in this report.</p>}
+              empty={<p className="px-5 py-6 text-center text-sm text-muted">No students in this report.</p>}
               footer={
-                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
+                <tr className="border-t border-line bg-slate-50 text-sm font-semibold text-ink">
                   <td className="td" colSpan={3}>
                     Total · {data.totals.totalStudents} students
                   </td>
                   <td className="td text-right">{formatMoney(data.totals.lifetimeExpectedPaisa ?? 0)}</td>
                   <td className="td text-right">{formatMoney(data.totals.lifetimePaidPaisa ?? 0)}</td>
-                  <td className="td text-right">{formatMoney(data.totals.outstandingPaisa)}</td>
+                  <td className="td text-right text-due">{formatMoney(data.totals.outstandingPaisa)}</td>
                   <td className="td text-right">{formatMoney(data.totals.collectionPaisa)}</td>
                 </tr>
               }
               mobileSummary={
-                <div className="space-y-1.5 text-xs">
+                <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold uppercase tracking-wide text-slate-500">
+                    <span className="font-semibold text-muted">
                       Total · {data.totals.totalStudents} students
                     </span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-ink">
                       {formatMoney(data.totals.collectionPaisa)}
                     </span>
                   </div>
@@ -344,14 +391,14 @@ export default function ClassWiseReportPage() {
               title={groupBy === 'day' ? 'Collections by day' : 'Collections by month'}
               subtitle="Each payment is listed with the student's name in PDF and Excel exports."
               action={
-                <div className="no-print inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <div className="no-print inline-flex rounded-xl border border-line bg-slate-50 p-1">
                   <button
                     type="button"
                     onClick={() => setGroupBy('day')}
-                    className={`min-h-11 rounded-md px-3 text-xs font-medium transition ${
+                    className={`min-h-12 rounded-lg px-3.5 text-sm font-medium transition ${
                       groupBy === 'day'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-ink shadow-sm'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Day-wise
@@ -359,10 +406,10 @@ export default function ClassWiseReportPage() {
                   <button
                     type="button"
                     onClick={() => setGroupBy('month')}
-                    className={`min-h-11 rounded-md px-3 text-xs font-medium transition ${
+                    className={`min-h-12 rounded-lg px-3.5 text-sm font-medium transition ${
                       groupBy === 'month'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-ink shadow-sm'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Month-wise
@@ -371,14 +418,14 @@ export default function ClassWiseReportPage() {
               }
               noPadding
             >
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line">
                 {(groupBy === 'day' ? data.paymentGroups.byDay : data.paymentGroups.byMonth).map((group) => (
                   <div key={group.key}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/80 px-4 py-2 text-xs">
-                      <span className="font-semibold text-slate-700">{group.label}</span>
-                      <span className="text-slate-500">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-3 text-sm">
+                      <span className="font-semibold text-ink">{group.label}</span>
+                      <span className="text-muted">
                         {group.students} students · {group.transactions} transactions ·{' '}
-                        <span className="font-semibold text-slate-900">{formatMoney(group.amountPaisa)}</span>
+                        <span className="font-semibold text-ink">{formatMoney(group.amountPaisa)}</span>
                       </span>
                     </div>
                     <DataTable
@@ -393,7 +440,7 @@ export default function ClassWiseReportPage() {
           ) : null}
 
           <Panel title="Report totals" subtitle={`${formatDate(data.from)} to ${formatDate(data.to)}`}>
-            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
               <Total label="Students" value={data.totals.totalStudents.toLocaleString()} />
               <Total label="Paid students" value={data.totals.studentsPaid.toLocaleString()} />
               <Total label="Transactions" value={data.totals.transactions.toLocaleString()} />
@@ -404,7 +451,7 @@ export default function ClassWiseReportPage() {
               <Total
                 label="Remaining (all time)"
                 value={formatMoney(data.totals.outstandingPaisa)}
-                tone={data.totals.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+                tone={data.totals.outstandingPaisa > 0 ? 'due' : 'emerald'}
               />
             </div>
           </Panel>
@@ -422,8 +469,8 @@ function classStudentColumns(): DataTableColumn<ClassStudent>[] {
       primary: true,
       cell: (student) => (
         <>
-          <p className="font-medium text-slate-900">{student.studentName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="font-medium text-ink">{student.studentName}</p>
+          <p className="text-sm text-muted">
             {student.registrationNo} · s/o {student.fatherName}
           </p>
         </>
@@ -473,8 +520,9 @@ function classStudentColumns(): DataTableColumn<ClassStudent>[] {
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (student) => (
-        <Link to={`/students/${student.studentId}`} className="link text-xs">
+        <Link to={`/students/${student.studentId}`} className="link inline-flex min-h-12 items-center text-sm">
           View
         </Link>
       ),
@@ -488,12 +536,16 @@ function classPaymentColumns(): DataTableColumn<ClassPayment>[] {
     {
       key: 'receiptNo',
       header: 'Receipt No.',
-      cell: (payment) => <span className="font-mono text-[11px] text-slate-600">{payment.receiptNo ?? '—'}</span>,
+      cell: (payment) => (
+        <span className="font-mono text-sm text-slate-600">{payment.receiptNo ?? '—'}</span>
+      ),
     },
     {
       key: 'transactionNo',
       header: 'Transaction No.',
-      cell: (payment) => <span className="font-mono text-[11px] text-slate-500">{payment.transactionNo}</span>,
+      cell: (payment) => (
+        <span className="font-mono text-sm text-muted">{payment.transactionNo}</span>
+      ),
     },
     { key: 'method', header: 'Method', cell: (payment) => payment.methodLabel },
     {
@@ -501,7 +553,7 @@ function classPaymentColumns(): DataTableColumn<ClassPayment>[] {
       header: 'Amount',
       align: 'right',
       cell: (payment) => (
-        <span className="font-medium text-slate-900">
+        <span className="font-medium text-ink">
           <Money value={payment.amountPaisa} />
         </span>
       ),
@@ -509,7 +561,7 @@ function classPaymentColumns(): DataTableColumn<ClassPayment>[] {
     {
       key: 'remarks',
       header: 'Remarks',
-      cell: (payment) => <span className="text-slate-500">{payment.remarks ?? '—'}</span>,
+      cell: (payment) => <span className="text-muted">{payment.remarks ?? '—'}</span>,
     },
   ];
 }
@@ -519,28 +571,28 @@ function ClassStudentCard({ student }: { student: ClassStudent }) {
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium text-slate-900">{student.studentName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-base font-medium text-ink">{student.studentName}</p>
+          <p className="text-sm text-muted">
             {student.registrationNo} · s/o {student.fatherName}
           </p>
         </div>
         <StatusBadge status={student.status} />
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+      <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <div>
-          <p className="text-slate-400">Billed (all time)</p>
+          <p className="text-muted">Billed (all time)</p>
           <p className="font-medium text-slate-700">
             <Money value={student.lifetimeExpectedPaisa ?? student.expectedPaisa} muted />
           </p>
         </div>
         <div>
-          <p className="text-slate-400">Paid (all time)</p>
-          <p className="font-medium text-slate-900">
+          <p className="text-muted">Paid (all time)</p>
+          <p className="font-medium text-ink">
             <Money value={student.lifetimePaidPaisa ?? student.paidPaisa} />
           </p>
         </div>
         <div>
-          <p className="text-slate-400">Remaining</p>
+          <p className="text-muted">Remaining</p>
           <p className="font-medium">
             <Money
               value={student.outstandingPaisa}
@@ -549,20 +601,20 @@ function ClassStudentCard({ student }: { student: ClassStudent }) {
           </p>
         </div>
         <div>
-          <p className="text-slate-400">Paid in range</p>
-          <p className="font-medium text-slate-900">
+          <p className="text-muted">Paid in range</p>
+          <p className="font-medium text-ink">
             <Money value={student.paidPaisa} />
           </p>
         </div>
       </div>
       {student.payments?.length ? null : (
-        <p className="mt-2 text-[11px] text-slate-400">No payments in this range.</p>
+        <p className="mt-2 text-sm text-muted">No payments in this range.</p>
       )}
       <Link
         to={`/students/${student.studentId}`}
-        className="-ml-1 mt-1 inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        className="link -ml-1 mt-1 inline-flex min-h-12 items-center gap-1 px-1 text-sm font-semibold"
       >
-        View student <ChevronRight className="h-3.5 w-3.5" />
+        View student <ChevronRight className="h-4 w-4" />
       </Link>
     </>
   );
@@ -570,17 +622,17 @@ function ClassStudentCard({ student }: { student: ClassStudent }) {
 
 function ClassPaymentCard({ payment }: { payment: ClassPayment }) {
   return (
-    <div className="flex items-start justify-between gap-2 text-[11px]">
+    <div className="flex items-start justify-between gap-3 text-sm">
       <div className="min-w-0">
-        <p className="font-medium text-slate-700">
+        <p className="font-medium text-ink">
           {formatDate(payment.paymentDate)} · {payment.methodLabel}
         </p>
-        <p className="truncate text-slate-400">
+        <p className="break-words text-muted">
           {payment.receiptNo ?? 'No receipt'} · {payment.transactionNo}
           {payment.remarks ? ` · ${payment.remarks}` : ''}
         </p>
       </div>
-      <Money value={payment.amountPaisa} className="shrink-0 font-semibold text-slate-900" />
+      <Money value={payment.amountPaisa} className="shrink-0 font-semibold text-ink" />
     </div>
   );
 }
@@ -590,18 +642,18 @@ function studentDetailColumns(): DataTableColumn<StudentDetailRow>[] {
     {
       key: 'class',
       header: 'Class',
-      cell: (row) => <span className="text-slate-500">{row.className}</span>,
+      cell: (row) => <span className="text-muted">{row.className}</span>,
     },
     {
       key: 'student',
       header: 'Student',
       primary: true,
-      cell: (row) => <span className="font-medium text-slate-900">{row.studentName}</span>,
+      cell: (row) => <span className="font-medium text-ink">{row.studentName}</span>,
     },
     {
       key: 'registrationNo',
       header: 'Reg. No.',
-      cell: (row) => <span className="text-slate-500">{row.registrationNo}</span>,
+      cell: (row) => <span className="text-muted">{row.registrationNo}</span>,
     },
     {
       key: 'billed',
@@ -620,7 +672,7 @@ function studentDetailColumns(): DataTableColumn<StudentDetailRow>[] {
       header: 'Remaining',
       align: 'right',
       cell: (row) => (
-        <span className={`font-medium ${row.outstandingPaisa > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+        <span className={`font-medium ${row.outstandingPaisa > 0 ? 'text-due' : 'text-emerald-700'}`}>
           {formatMoney(row.outstandingPaisa)}
         </span>
       ),
@@ -641,22 +693,24 @@ function paymentGroupColumns(): DataTableColumn<PaymentGroupRow>[] {
       key: 'student',
       header: 'Student',
       primary: true,
-      cell: (payment) => <span className="font-medium text-slate-900">{payment.studentName}</span>,
+      cell: (payment) => <span className="font-medium text-ink">{payment.studentName}</span>,
     },
     {
       key: 'registrationNo',
       header: 'Reg. No.',
-      cell: (payment) => <span className="text-slate-500">{payment.registrationNo}</span>,
+      cell: (payment) => <span className="text-muted">{payment.registrationNo}</span>,
     },
     {
       key: 'class',
       header: 'Class',
-      cell: (payment) => <span className="text-slate-500">{payment.className}</span>,
+      cell: (payment) => <span className="text-muted">{payment.className}</span>,
     },
     {
       key: 'receiptNo',
       header: 'Receipt No.',
-      cell: (payment) => <span className="font-mono text-xs text-slate-500">{payment.receiptNo ?? '—'}</span>,
+      cell: (payment) => (
+        <span className="font-mono text-sm text-muted">{payment.receiptNo ?? '—'}</span>
+      ),
     },
     {
       key: 'method',
@@ -669,7 +723,7 @@ function paymentGroupColumns(): DataTableColumn<PaymentGroupRow>[] {
       align: 'right',
       highlight: true,
       cell: (payment) => (
-        <span className="font-medium text-slate-900">
+        <span className="font-medium text-ink">
           <Money value={payment.amountPaisa} />
         </span>
       ),
@@ -677,17 +731,25 @@ function paymentGroupColumns(): DataTableColumn<PaymentGroupRow>[] {
   ];
 }
 
-function Total({ label, value, tone }: { label: string; value: string; tone?: 'rose' | 'emerald' }) {
+function Total({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: 'due' | 'emerald';
+}) {
   return (
-    <div>
-      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">{label}</p>
+    <div className="min-w-0">
+      <p className="text-sm font-medium text-muted">{label}</p>
       <p
         className={
-          tone === 'rose'
-            ? 'mt-0.5 font-semibold text-rose-600'
+          tone === 'due'
+            ? 'mt-0.5 text-base font-semibold text-due'
             : tone === 'emerald'
-              ? 'mt-0.5 font-semibold text-emerald-600'
-              : 'mt-0.5 font-semibold text-slate-900'
+              ? 'mt-0.5 text-base font-semibold text-emerald-700'
+              : 'mt-0.5 text-base font-semibold text-ink'
         }
       >
         {value}

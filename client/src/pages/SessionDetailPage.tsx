@@ -117,7 +117,7 @@ export default function SessionDetailPage() {
 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
             Academic session
             <StatusBadge status={session.status} />
             {session.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
@@ -133,7 +133,7 @@ export default function SessionDetailPage() {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Enrolled students"
           value={data.counts.enrolled.toLocaleString()}
@@ -157,10 +157,15 @@ export default function SessionDetailPage() {
         />
         <StatCard
           label="Outstanding"
-          value={<Money value={data.money.outstandingPaisa} />}
-          sub={<span className="text-slate-500">Discounts <Money value={data.money.discountPaisa} muted /></span>}
+          value={
+            <Money
+              value={data.money.outstandingPaisa}
+              tone={data.money.outstandingPaisa > 0 ? 'negative' : 'default'}
+            />
+          }
+          sub={<span className="text-muted">Discounts <Money value={data.money.discountPaisa} muted /></span>}
           icon={CircleDollarSign}
-          tone={data.money.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+          tone={data.money.outstandingPaisa > 0 ? 'due' : 'emerald'}
         />
       </div>
 
@@ -181,7 +186,7 @@ export default function SessionDetailPage() {
             title="Lifecycle"
             subtitle="Newly admitted students, promotion outcomes and current enrolments for this session."
           >
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="grid gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
               <LifecycleStat label="Newly admitted" value={data.counts.admitted} tone="sky" />
               <LifecycleStat label="Promoted" value={data.counts.promoted} tone="emerald" />
               <LifecycleStat label="Repeated" value={data.counts.repeated} tone="amber" />
@@ -246,8 +251,13 @@ export default function SessionDetailPage() {
                 </Button>
               ) : null}
               <div className="w-full min-w-0 sm:w-48">
-                <Field label="Filter by class">
-                  <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+                <Field label="Filter by class" htmlFor="session-class-filter">
+                  <Select
+                    id="session-class-filter"
+                    value={classId}
+                    onChange={(event) => setClassId(event.target.value)}
+                    aria-label="Filter by class"
+                  >
                     <option value="">All classes</option>
                     {(bootstrap?.classes ?? []).map((klass) => (
                       <option key={klass.id} value={klass.id}>
@@ -318,8 +328,8 @@ function LifecycleStat({
   };
   return (
     <div className={`min-w-0 rounded-xl border px-3.5 py-3 ${tones[tone]}`}>
-      <div className="flex items-start gap-1.5 text-[11px] font-semibold uppercase tracking-wide">
-        <GraduationCap className="mt-0.5 h-3.5 w-3.5 shrink-0" />{' '}
+      <div className="flex items-start gap-1.5 text-sm font-semibold">
+        <GraduationCap className="mt-0.5 h-4 w-4 shrink-0" />{' '}
         <span className="min-w-0 break-words">{label}</span>
       </div>
       <p className="mt-1 break-words text-xl font-semibold tabular-nums sm:text-2xl">{value.toLocaleString()}</p>
@@ -333,7 +343,7 @@ function monthColumns(): DataTableColumn<SessionMonthRow>[] {
       key: 'month',
       header: 'Month',
       primary: true,
-      cell: (month) => <span className="font-medium text-slate-900">{month.monthLabel}</span>,
+      cell: (month) => <span className="font-medium text-ink">{month.monthLabel}</span>,
     },
     {
       key: 'expected',
@@ -358,11 +368,11 @@ function monthColumns(): DataTableColumn<SessionMonthRow>[] {
       align: 'right',
       cell: (month) =>
         month.outstandingPaisa > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={month.outstandingPaisa} tone="negative" />
           </span>
         ) : (
-          <span className="text-emerald-600">Clear</span>
+          <span className="text-emerald-700">Clear</span>
         ),
     },
     {
@@ -419,7 +429,7 @@ function monthColumns(): DataTableColumn<SessionMonthRow>[] {
         return (
           <div className="flex items-center gap-2">
             <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate > 0 ? 'amber' : 'rose'} />
-            <span className="w-9 shrink-0 text-right text-[11px] text-slate-500">{percent(rate)}</span>
+            <span className="w-12 shrink-0 text-right text-sm text-muted">{percent(rate)}</span>
           </div>
         );
       },
@@ -433,7 +443,7 @@ function sessionClassColumns(): DataTableColumn<SessionClassRow>[] {
       key: 'class',
       header: 'Class',
       primary: true,
-      cell: (row) => <span className="font-medium text-slate-900">{row.className}</span>,
+      cell: (row) => <span className="font-medium text-ink">{row.className}</span>,
     },
     { key: 'students', header: 'Students', align: 'right', cell: (row) => row.students },
     {
@@ -460,11 +470,11 @@ function sessionClassColumns(): DataTableColumn<SessionClassRow>[] {
       align: 'right',
       cell: (row) =>
         row.outstandingPaisa > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={row.outstandingPaisa} tone="negative" />
           </span>
         ) : (
-          <span className="text-emerald-600">Clear</span>
+          <span className="text-emerald-700">Clear</span>
         ),
     },
     {
@@ -494,12 +504,13 @@ function sessionClassColumns(): DataTableColumn<SessionClassRow>[] {
       header: '',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => (
         <Link
           to={`/classes/${row.classId}`}
-          className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+          className="link inline-flex min-h-12 items-center gap-1 text-sm"
         >
-          Open <ChevronRight className="h-3.5 w-3.5" />
+          Open <ChevronRight className="h-4 w-4" />
         </Link>
       ),
     },
@@ -514,10 +525,10 @@ function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
       primary: true,
       cell: (row) => (
         <>
-          <Link to={`/students/${row.studentId}`} className="font-medium text-slate-900 hover:text-indigo-700">
+          <Link to={`/students/${row.studentId}`} className="font-medium text-ink hover:text-primary">
             {row.name}
           </Link>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-sm text-muted">
             {row.registrationNo} · {row.fatherName}
           </p>
         </>
@@ -532,14 +543,14 @@ function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
       key: 'enrolled',
       header: 'Enrolled',
       showFrom: 'lg',
-      cell: (row) => <span className="text-sm text-slate-500">{formatDate(row.enrolledOn)}</span>,
+      cell: (row) => <span className="text-sm text-muted">{formatDate(row.enrolledOn)}</span>,
     },
     {
       key: 'completed',
       header: 'Completed',
       showFrom: 'lg',
       cell: (row) => (
-        <span className="text-sm text-slate-500">{row.completedOn ? formatDate(row.completedOn) : '—'}</span>
+        <span className="text-sm text-muted">{row.completedOn ? formatDate(row.completedOn) : '—'}</span>
       ),
     },
     {
@@ -553,12 +564,13 @@ function sessionStudentColumns(): DataTableColumn<SessionStudent>[] {
       header: '',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => (
         <Link
           to={`/students/${row.studentId}`}
-          className="-my-1 inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+          className="inline-flex min-h-12 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-primary transition hover:bg-primary-soft hover:text-primary-hover"
         >
-          View <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          View <ChevronRight className="h-4 w-4 shrink-0" />
         </Link>
       ),
     },
@@ -570,8 +582,8 @@ function MonthCard({ month, tuitionEnabled, otherEnabled }: { month: SessionMont
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 break-words font-medium text-slate-900">{month.monthLabel}</p>
-        <span className="shrink-0 text-xs font-semibold text-slate-600">{percent(rate)}</span>
+        <p className="min-w-0 break-words text-base font-medium text-ink">{month.monthLabel}</p>
+        <span className="shrink-0 text-sm font-semibold text-slate-600">{percent(rate)}</span>
       </div>
       <ProgressBar
         value={rate}
@@ -595,7 +607,7 @@ function MonthCard({ month, tuitionEnabled, otherEnabled }: { month: SessionMont
           },
         ]}
       />
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
         {tuitionEnabled ? <span className="break-words">Tuition <Money value={month.tuitionPaisa} muted /></span> : null}
         <span className="break-words">Transport <Money value={month.transportPaisa} muted /></span>
         {otherEnabled ? <span className="break-words">Other <Money value={month.otherPaisa} muted /></span> : null}
@@ -612,14 +624,14 @@ function SessionClassCard({ row }: { row: SessionClassRow }) {
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="break-words font-medium text-slate-900">{row.className}</p>
-          <p className="text-[11px] text-slate-400">{row.students} students</p>
+          <p className="break-words text-base font-medium text-ink">{row.className}</p>
+          <p className="text-sm text-muted">{row.students} students</p>
         </div>
         <Link
           to={`/classes/${row.classId}`}
-          className="-my-1 -mr-1 inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+          className="inline-flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold text-primary transition hover:bg-primary-soft hover:text-primary-hover"
         >
-          Open <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          Open <ChevronRight className="h-4 w-4 shrink-0" />
         </Link>
       </div>
       <SummaryMetrics
@@ -639,7 +651,7 @@ function SessionClassCard({ row }: { row: SessionClassRow }) {
           },
         ]}
       />
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
         <span className="break-words">Transport <Money value={row.transportPaisa} muted /></span>
         {row.discountPaisa > 0 ? <span className="break-words">Discount <Money value={row.discountPaisa} muted /></span> : null}
       </div>

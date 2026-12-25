@@ -70,28 +70,31 @@ export default function AuditLogsPage() {
         subtitle="A permanent, tamper-evident trail of every important action in the system."
       />
 
-      <div className="card mb-4 p-3">
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search action, entity, reason or user…"
-          className="min-w-0"
-        />
-        <div className="mt-2.5 flex items-center justify-between gap-2 lg:hidden">
+      <div className="card mb-4 p-4">
+        <Field label="Search audit logs" htmlFor="audit-search" className="!mb-0 min-w-0">
+          <SearchInput
+            id="audit-search"
+            value={search}
+            onChange={setSearch}
+            placeholder="Search action, entity, reason or user…"
+            className="min-w-0"
+          />
+        </Field>
+        <div className="mt-3 flex items-center justify-between gap-2 lg:hidden">
           <button
             type="button"
             onClick={() => setFiltersOpen((value) => !value)}
             aria-expanded={filtersOpen}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line bg-slate-50 px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
           >
             <SlidersHorizontal className="h-4 w-4" />
             Filters
             {action || entityType || userId || from || to ? (
-              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-sm font-semibold text-primary">
                 {[action, entityType, userId, from, to].filter(Boolean).length}
               </span>
             ) : null}
-            <ChevronDown className={cx('h-4 w-4 text-slate-400 transition', filtersOpen && 'rotate-180')} />
+            <ChevronDown className={cx('h-4 w-4 text-muted transition', filtersOpen && 'rotate-180')} />
           </button>
           {action || entityType || userId || from || to ? (
             <button
@@ -103,16 +106,21 @@ export default function AuditLogsPage() {
                 setFrom('');
                 setTo('');
               }}
-              className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+              className="inline-flex min-h-12 items-center rounded-xl px-2.5 text-sm font-semibold text-primary transition hover:bg-primary-soft"
             >
               Clear filters
             </button>
           ) : null}
         </div>
-        <div className={cx('mt-2.5 space-y-2.5', !filtersOpen && 'hidden lg:block')}>
-          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field className="!mb-0 min-w-0">
-              <Select value={action} onChange={(event) => setAction(event.target.value)} aria-label="Action">
+        <div className={cx('mt-3 space-y-3', !filtersOpen && 'hidden lg:block')}>
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Action" htmlFor="audit-action" className="min-w-0">
+              <Select
+                id="audit-action"
+                value={action}
+                onChange={(event) => setAction(event.target.value)}
+                aria-label="Action"
+              >
                 <option value="">All actions</option>
                 {(facets.data?.actions ?? []).map((item) => (
                   <option key={item.action} value={item.action}>
@@ -121,8 +129,13 @@ export default function AuditLogsPage() {
                 ))}
               </Select>
             </Field>
-            <Field className="!mb-0 min-w-0">
-              <Select value={entityType} onChange={(event) => setEntityType(event.target.value)} aria-label="Entity type">
+            <Field label="Entity type" htmlFor="audit-entity" className="min-w-0">
+              <Select
+                id="audit-entity"
+                value={entityType}
+                onChange={(event) => setEntityType(event.target.value)}
+                aria-label="Entity type"
+              >
                 <option value="">All entities</option>
                 {(facets.data?.entityTypes ?? []).map((item) => (
                   <option key={item.entity_type} value={item.entity_type}>
@@ -131,8 +144,13 @@ export default function AuditLogsPage() {
                 ))}
               </Select>
             </Field>
-            <Field className="!mb-0 min-w-0">
-              <Select value={userId} onChange={(event) => setUserId(event.target.value)} aria-label="User">
+            <Field label="User" htmlFor="audit-user" className="min-w-0">
+              <Select
+                id="audit-user"
+                value={userId}
+                onChange={(event) => setUserId(event.target.value)}
+                aria-label="User"
+              >
                 <option value="">All users</option>
                 {(facets.data?.users ?? []).map((item) => (
                   <option key={item.user_id} value={item.user_id}>
@@ -142,14 +160,28 @@ export default function AuditLogsPage() {
               </Select>
             </Field>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-[160px_160px_1fr]">
-            <Field className="!mb-0 min-w-0">
-              <Input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[180px_180px_minmax(0,1fr)]">
+            <Field label="From date" htmlFor="audit-from" className="min-w-0">
+              <Input
+                id="audit-from"
+                type="date"
+                value={from}
+                max={to}
+                onChange={(event) => setFrom(event.target.value)}
+                aria-label="From date"
+              />
             </Field>
-            <Field className="!mb-0 min-w-0">
-              <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
+            <Field label="To date" htmlFor="audit-to" className="min-w-0">
+              <Input
+                id="audit-to"
+                type="date"
+                value={to}
+                min={from}
+                onChange={(event) => setTo(event.target.value)}
+                aria-label="To date"
+              />
             </Field>
-            <p className="flex items-center text-xs text-slate-400">
+            <p className="flex items-center text-sm text-muted sm:col-span-2 xl:col-span-1 xl:pt-7">
               Timestamps are shown in local time. Audit entries cannot be edited or deleted.
             </p>
           </div>
@@ -171,6 +203,7 @@ export default function AuditLogsPage() {
               rows={data.rows}
               rowKey={(row) => row.id}
               columns={auditColumns({ onView: (row) => setSelected(row) })}
+              renderCard={(row) => <AuditCard row={row} onView={(item) => setSelected(item)} />}
             />
             <Pagination
               page={data.page}
@@ -195,31 +228,31 @@ export default function AuditLogsPage() {
           <div className="space-y-4">
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">User</p>
-                <p className="mt-0.5 break-words font-medium text-slate-800">{selected.userName}</p>
+                <p className="text-sm font-medium text-muted">User</p>
+                <p className="mt-0.5 break-words text-base font-medium text-ink">{selected.userName}</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Entity</p>
-                <p className="mt-0.5 break-words font-medium text-slate-800">
+              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
+                <p className="text-sm font-medium text-muted">Entity</p>
+                <p className="mt-0.5 break-words text-base font-medium text-ink">
                   {selected.entityType} {selected.entityId ? `#${selected.entityId}` : ''}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Reason</p>
+                <p className="text-sm font-medium text-muted">Reason</p>
                 <p className="mt-0.5 break-words text-slate-700">{selected.reason || 'No reason provided.'}</p>
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="min-w-0">
-                <p className="mb-1.5 text-xs font-semibold text-slate-600">Previous values</p>
-                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-200">
+                <p className="mb-1.5 text-sm font-semibold text-slate-700">Previous values</p>
+                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-sm leading-relaxed text-slate-200">
                   {selected.oldValues ? JSON.stringify(selected.oldValues, null, 2) : '—'}
                 </pre>
               </div>
               <div className="min-w-0">
-                <p className="mb-1.5 text-xs font-semibold text-slate-600">New values</p>
-                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-200">
+                <p className="mb-1.5 text-sm font-semibold text-slate-700">New values</p>
+                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 text-sm leading-relaxed text-slate-200">
                   {selected.newValues ? JSON.stringify(selected.newValues, null, 2) : '—'}
                 </pre>
               </div>
@@ -236,7 +269,7 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
     {
       key: 'time',
       header: 'Time',
-      cell: (row) => <span className="text-xs text-slate-500">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => <span className="text-sm text-muted">{formatDateTime(row.createdAt)}</span>,
     },
     {
       key: 'user',
@@ -244,8 +277,8 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
       primary: true,
       cell: (row) => (
         <>
-          <p className="font-medium text-slate-800">{row.userName}</p>
-          <p className="text-[11px] text-slate-400">{row.userId ? `User #${row.userId}` : 'System'}</p>
+          <p className="font-medium text-ink">{row.userName}</p>
+          <p className="text-sm text-muted">{row.userId ? `User #${row.userId}` : 'System'}</p>
         </>
       ),
     },
@@ -256,7 +289,7 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
       cell: (row) => (
         <>
           <Badge tone={actionTone(row.action)}>{actionLabel(row.action)}</Badge>
-          <p className="mt-0.5 font-mono text-[10px] text-slate-400">{row.action}</p>
+          <p className="mt-0.5 font-mono text-sm text-muted">{row.action}</p>
         </>
       ),
     },
@@ -264,9 +297,9 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
       key: 'entity',
       header: 'Entity',
       cell: (row) => (
-        <span className="text-xs">
+        <span className="text-sm">
           <span className="font-medium text-slate-700">{row.entityType}</span>
-          {row.entityId ? <span className="text-slate-400"> #{row.entityId}</span> : null}
+          {row.entityId ? <span className="text-muted"> #{row.entityId}</span> : null}
         </span>
       ),
     },
@@ -274,7 +307,7 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
       key: 'reason',
       header: 'Reason',
       showFrom: 'lg',
-      className: 'max-w-[260px] truncate text-xs text-slate-500',
+      className: 'max-w-[260px] truncate text-sm text-muted',
       cell: (row) => row.reason || '—',
     },
     {
@@ -282,12 +315,49 @@ function auditColumns({ onView }: { onView: (row: AuditRow) => void }): DataTabl
       header: 'Details',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => (
-        <Button size="sm" variant="ghost" icon={<Search className="h-3.5 w-3.5" />} onClick={() => onView(row)}>
+        <Button size="sm" variant="secondary" icon={<Search className="h-4 w-4" />} onClick={() => onView(row)}>
           View
         </Button>
       ),
     },
   ];
+}
+
+function AuditCard({ row, onView }: { row: AuditRow; onView: (row: AuditRow) => void }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="break-words text-base font-semibold text-ink">{row.userName}</p>
+          <p className="text-sm text-muted">{row.userId ? `User #${row.userId}` : 'System'}</p>
+        </div>
+        <Badge tone={actionTone(row.action)} className="shrink-0">
+          {actionLabel(row.action)}
+        </Badge>
+      </div>
+
+      <div className="mt-2.5 space-y-1.5 text-sm">
+        <p className="break-words text-muted">{formatDateTime(row.createdAt)}</p>
+        <p className="break-all font-mono text-sm text-muted">{row.action}</p>
+        <p className="break-words text-slate-700">
+          <span className="font-medium text-ink">{row.entityType}</span>
+          {row.entityId ? ` #${row.entityId}` : ''}
+        </p>
+        {row.reason ? (
+          <p className="break-words text-muted">
+            <span className="font-medium text-slate-700">Reason:</span> {row.reason}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="mt-3 flex justify-end border-t border-line pt-3">
+        <Button size="sm" variant="secondary" icon={<Search className="h-4 w-4" />} onClick={() => onView(row)}>
+          View
+        </Button>
+      </div>
+    </>
+  );
 }
 

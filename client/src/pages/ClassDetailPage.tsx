@@ -19,6 +19,7 @@ import {
   Button,
   EmptyState,
   ErrorState,
+  Field,
   Input,
   Money,
   PageHeader,
@@ -38,8 +39,8 @@ function classStudentColumns(): DataTableColumn<ClassDetailStudent>[] {
       primary: true,
       cell: (student) => (
         <>
-          <p className="font-medium text-slate-900">{student.name}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="font-medium text-ink">{student.name}</p>
+          <p className="text-sm text-muted">
             {student.registrationNo} · s/o {student.fatherName}
           </p>
         </>
@@ -90,7 +91,7 @@ function classStudentColumns(): DataTableColumn<ClassDetailStudent>[] {
       key: 'open',
       header: '',
       align: 'right',
-      cell: () => <ChevronRight className="ml-auto h-4 w-4 text-slate-300" />,
+      cell: () => <ChevronRight className="ml-auto h-5 w-5 text-slate-400" />,
     },
   ];
 }
@@ -118,8 +119,8 @@ function ClassStudentCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="break-words font-medium text-slate-900">{student.name}</p>
-          <p className="break-words text-[11px] text-slate-400">
+          <p className="break-words text-base font-medium text-ink">{student.name}</p>
+          <p className="break-words text-sm text-muted">
             {student.registrationNo} · s/o {student.fatherName}
           </p>
         </div>
@@ -137,7 +138,7 @@ function ClassStudentCard({
           },
         ]}
       />
-      <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-400">
+      <p className="mt-2 border-t border-line pt-2 text-sm text-muted">
         Lifetime: {formatMoney(student.expectedPaisa)} expected · {formatMoney(student.paidPaisa)} paid ·{' '}
         {formatMoney(student.outstandingPaisa)} due
       </p>
@@ -158,8 +159,8 @@ function classPaymentColumns(): DataTableColumn<ClassWisePaymentRow>[] {
       primary: true,
       cell: (payment) => (
         <>
-          <p className="font-medium text-slate-900">{payment.studentName}</p>
-          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+          <p className="font-medium text-ink">{payment.studentName}</p>
+          <p className="text-sm text-muted">{payment.registrationNo}</p>
         </>
       ),
     },
@@ -170,18 +171,18 @@ function classPaymentColumns(): DataTableColumn<ClassWisePaymentRow>[] {
         payment.receiptNo ? (
           <Link
             to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-            className="link font-mono text-xs"
+            className="link font-mono text-sm"
           >
             {payment.receiptNo}
           </Link>
         ) : (
-          <span className="text-xs text-slate-400">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
     },
     {
       key: 'transaction',
       header: 'Transaction No.',
-      className: 'font-mono text-xs text-slate-500',
+      className: 'font-mono text-sm text-muted',
       cell: (payment) => payment.transactionNo,
     },
     {
@@ -200,7 +201,7 @@ function classPaymentColumns(): DataTableColumn<ClassWisePaymentRow>[] {
     {
       key: 'remarks',
       header: 'Remarks',
-      className: 'text-xs text-slate-500',
+      className: 'text-sm text-muted',
       cell: (payment) => payment.remarks ?? '—',
     },
   ];
@@ -211,12 +212,12 @@ function ClassPaymentCard({ payment }: { payment: ClassWisePaymentRow }) {
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium text-slate-900">{payment.studentName}</p>
-          <p className="text-[11px] text-slate-400">{payment.registrationNo}</p>
+          <p className="text-base font-medium text-ink">{payment.studentName}</p>
+          <p className="text-sm text-muted">{payment.registrationNo}</p>
         </div>
-        <Money value={payment.amountPaisa} className="shrink-0 text-sm font-semibold" />
+        <Money value={payment.amountPaisa} className="shrink-0 text-base font-semibold" />
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
         <span>{formatDate(payment.paymentDate)}</span>
         <span className="text-slate-300">·</span>
         <span>{payment.methodLabel}</span>
@@ -225,7 +226,7 @@ function ClassPaymentCard({ payment }: { payment: ClassWisePaymentRow }) {
             <span className="text-slate-300">·</span>
             <Link
               to={`/receipts?search=${encodeURIComponent(payment.receiptNo)}`}
-              className="link font-mono text-xs"
+              className="link font-mono text-sm"
             >
               {payment.receiptNo}
             </Link>
@@ -235,7 +236,7 @@ function ClassPaymentCard({ payment }: { payment: ClassWisePaymentRow }) {
         <span className="font-mono">{payment.transactionNo}</span>
       </div>
       {payment.remarks ? (
-        <p className="mt-1 text-[11px] text-slate-400">{payment.remarks}</p>
+        <p className="mt-1.5 text-sm text-muted">{payment.remarks}</p>
       ) : null}
     </>
   );
@@ -263,7 +264,7 @@ export default function ClassDetailPage() {
   const monthPaidTotal = monthPayments.reduce((sum, payment) => sum + payment.amountPaisa, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <BackLink to="/classes">Back to classes</BackLink>
 
       <PageHeader
@@ -276,23 +277,25 @@ export default function ClassDetailPage() {
         }
         subtitle={`${data.students.length} students · ${monthLabel(data.month)} contribution performance`}
         actions={
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <Input
-              type="month"
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
-              className="col-span-2 h-11 w-full text-base sm:col-auto sm:h-9 sm:w-[160px] sm:text-sm"
-              aria-label="Class month"
-            />
+          <div className="grid w-full min-w-0 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-end">
+            <Field label="Month" htmlFor="class-month" className="min-w-0 sm:w-[170px]">
+              <Input
+                id="class-month"
+                type="month"
+                value={month}
+                onChange={(event) => setMonth(event.target.value)}
+                aria-label="Class month"
+              />
+            </Field>
             {has('payments.create') ? (
-              <Link to={`/collect?classId=${classId}`} className="col-span-2 min-w-0 sm:col-auto">
+              <Link to={`/collect?classId=${classId}`} className="min-w-0">
                 <Button variant="primary" icon={<Wallet className="h-4 w-4" />} className="w-full sm:w-auto">
                   Collect contributions
                 </Button>
               </Link>
             ) : null}
             {has('reports.view') ? (
-              <Link to={`/reports/class-wise?classId=${classId}`} className="col-span-2 min-w-0 sm:col-auto">
+              <Link to={`/reports/class-wise?classId=${classId}`} className="min-w-0">
                 <Button variant="secondary" className="w-full sm:w-auto">Class report</Button>
               </Link>
             ) : null}
@@ -300,37 +303,48 @@ export default function ClassDetailPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Active students" value={card?.totalStudents ?? data.students.length} sub={`${data.students.filter((s) => s.status === 'active').length} active now`} icon={Users} tone="sky" />
         <StatCard label="Month expected" value={<Money value={card?.monthExpectedPaisa ?? 0} />} sub={monthLabel(data.month)} icon={GraduationCap} tone="indigo" />
         <StatCard label="Month collected" value={<Money value={card?.monthCollectionPaisa ?? 0} />} sub={`${card?.monthTransactions ?? 0} transactions`} icon={TrendingUp} tone="emerald" />
-        <StatCard label="Outstanding" value={<Money value={card?.outstandingPaisa ?? 0} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'} />} sub="Lifetime balance" icon={Wallet} tone={(card?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'} />
+        <StatCard
+          label="Outstanding"
+          value={
+            <Money
+              value={card?.outstandingPaisa ?? 0}
+              tone={(card?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'}
+            />
+          }
+          sub="Lifetime balance"
+          icon={Wallet}
+          tone={(card?.outstandingPaisa ?? 0) > 0 ? 'due' : 'emerald'}
+        />
       </div>
 
       <Panel title="Month progress" subtitle={`${monthLabel(data.month)} collection against expected contributions`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
-          <div className="flex-1">
-            <div className="flex items-end justify-between">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Collection rate</p>
-              <p className="text-lg font-semibold text-slate-900">{percent(rate)}</p>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-end justify-between gap-2">
+              <p className="text-sm font-medium text-muted">Collection rate</p>
+              <p className="text-lg font-semibold text-ink">{percent(rate)}</p>
             </div>
             <ProgressBar value={rate} tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'} className="mt-2 h-2.5" />
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-sm text-muted">
               {formatMoney(card?.monthCollectionPaisa ?? 0)} collected of {formatMoney(card?.monthExpectedPaisa ?? 0)} expected
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center sm:w-[340px] sm:gap-3">
-            <div className="rounded-xl bg-emerald-50 p-2.5 sm:p-3">
-              <p className="text-base font-semibold text-emerald-700 sm:text-lg">{card?.studentsPaid ?? 0}</p>
-              <p className="text-[10px] font-medium uppercase tracking-wide text-emerald-600">Paid</p>
+            <div className="rounded-xl bg-emerald-50 p-3">
+              <p className="text-lg font-semibold text-emerald-700">{card?.studentsPaid ?? 0}</p>
+              <p className="text-sm font-medium text-emerald-700">Paid</p>
             </div>
-            <div className="rounded-xl bg-amber-50 p-2.5 sm:p-3">
-              <p className="text-base font-semibold text-amber-700 sm:text-lg">{card?.studentsPartial ?? 0}</p>
-              <p className="text-[10px] font-medium uppercase tracking-wide text-amber-600">Partial</p>
+            <div className="rounded-xl bg-amber-50 p-3">
+              <p className="text-lg font-semibold text-amber-700">{card?.studentsPartial ?? 0}</p>
+              <p className="text-sm font-medium text-amber-700">Partial</p>
             </div>
-            <div className="rounded-xl bg-rose-50 p-2.5 sm:p-3">
-              <p className="text-base font-semibold text-rose-700 sm:text-lg">{card?.studentsPending ?? 0}</p>
-              <p className="text-[10px] font-medium uppercase tracking-wide text-rose-600">Pending</p>
+            <div className="rounded-xl bg-slate-100 p-3">
+              <p className="text-lg font-semibold text-due">{card?.studentsPending ?? 0}</p>
+              <p className="text-sm font-medium text-due">Pending</p>
             </div>
           </div>
         </div>
@@ -341,8 +355,8 @@ export default function ClassDetailPage() {
         subtitle="Contribution position for each student in this class"
         noPadding
         action={
-          <Link to={`/students?classId=${classId}`} className="link -my-1 inline-flex min-h-11 items-center gap-1 px-1 text-xs">
-            Student list <ChevronRight className="h-3.5 w-3.5" />
+          <Link to={`/students?classId=${classId}`} className="link inline-flex min-h-12 items-center gap-1 px-1 text-sm">
+            Student list <ChevronRight className="h-4 w-4" />
           </Link>
         }
       >
@@ -381,7 +395,7 @@ export default function ClassDetailPage() {
         )}
       </Panel>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-sm text-muted">
         Total lifetime collected in this class: {formatMoneyShort(card?.overallCollectionPaisa ?? 0)} of{' '}
         {formatMoneyShort(card?.overallExpectedPaisa ?? 0)} expected.
       </p>

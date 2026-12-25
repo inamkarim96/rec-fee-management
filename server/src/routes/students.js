@@ -20,6 +20,7 @@ import {
   ensureAllObligations,
   markStudentObligationsStale,
   studentFinancials,
+  waiveUnpaidTransport,
 } from '../services/contributions.js';
 import { paymentLedgerForStudent } from '../services/payments.js';
 import { buildStudentStatement } from '../services/reports.js';
@@ -951,6 +952,9 @@ router.put(
         } else {
           await closeEnrollmentForDate(tx, id, nextStatusDate || todayPKT(), nextStatus);
         }
+      }
+      if (Number(nextTransportEnabled) !== 1) {
+        await waiveUnpaidTransport(tx, id);
       }
       const updated = await tx.get('SELECT * FROM students WHERE id = $1', [id]);
       await writeAudit(tx, {

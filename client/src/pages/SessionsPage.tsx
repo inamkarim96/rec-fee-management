@@ -109,7 +109,7 @@ export default function SessionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Academics"
+        eyebrow="School setup"
         title="Academic sessions"
         subtitle="Manage yearly academic sessions, track enrolments and view session-wise financial history."
         actions={
@@ -128,38 +128,46 @@ export default function SessionsPage() {
       ) : (
         <div className="space-y-5">
           {current ? (
-            <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white">
+            <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-white">
                     <CalendarRange className="h-5 w-5" />
                   </span>
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
-                      Current session
-                    </p>
-                    <h2 className="text-lg font-semibold text-slate-900">{current.name}</h2>
-                    <p className="text-xs text-slate-500">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-primary">Current session</p>
+                    <h2 className="break-words text-xl font-semibold text-ink">{current.name}</h2>
+                    <p className="text-sm text-muted">
                       {formatDate(current.startDate)} → {formatDate(current.endDate)}
                     </p>
                   </div>
                 </div>
-                <Link to={`/sessions/${current.id}`}>
-                  <Button variant="primary" icon={<ArrowRight className="h-4 w-4" />}>
+                <Link to={`/sessions/${current.id}`} className="min-w-0">
+                  <Button
+                    variant="primary"
+                    icon={<ArrowRight className="h-4 w-4" />}
+                    className="w-full sm:w-auto"
+                  >
                     Open session
                   </Button>
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
               No academic session is currently active. Create a session and activate it to start tracking
               enrolments and contribution obligations.
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard label="Sessions" value={rows.length} sub={`${rows.filter((r) => r.status === 'closed').length} closed`} icon={CalendarRange} tone="indigo" />
+          <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+            <StatCard
+              label="Sessions"
+              value={rows.length}
+              sub={`${rows.filter((r) => r.status === 'closed').length} closed`}
+              icon={CalendarRange}
+              tone="indigo"
+            />
             <StatCard
               label="Enrolled students"
               value={(current?.enrolledStudents ?? 0).toLocaleString()}
@@ -176,10 +184,15 @@ export default function SessionsPage() {
             />
             <StatCard
               label="Session outstanding"
-              value={<Money value={current?.outstandingPaisa ?? 0} tone={(current?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'} />}
+              value={
+                <Money
+                  value={current?.outstandingPaisa ?? 0}
+                  tone={(current?.outstandingPaisa ?? 0) > 0 ? 'negative' : 'positive'}
+                />
+              }
               sub={<Money value={current?.collectedPaisa ?? 0} />}
               icon={Wallet}
-              tone={(current?.outstandingPaisa ?? 0) > 0 ? 'rose' : 'emerald'}
+              tone={(current?.outstandingPaisa ?? 0) > 0 ? 'due' : 'emerald'}
             />
           </div>
 
@@ -220,7 +233,7 @@ export default function SessionsPage() {
             )}
           </Panel>
 
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-muted">
             Closing a session archives it. Students, classes, contribution obligations and payments from that
             session are never deleted.
           </p>
@@ -410,19 +423,21 @@ function SessionFormModal({
             />
           </Field>
         </div>
-        <p className="text-xs text-slate-500">Each academic session covers one year. The end date is set one day before the start date’s first anniversary.</p>
+        <p className="text-sm text-muted">
+          Each academic session covers one year. The end date is set one day before the start date’s first anniversary.
+        </p>
         {!session ? (
-          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 text-sm text-slate-700">
+          <label className="flex min-h-12 cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-slate-50 px-3.5 py-3 text-sm text-slate-700">
             <input
               type="checkbox"
               checked={makeCurrent || !hasCurrent}
               disabled={!hasCurrent}
               onChange={(event) => setMakeCurrent(event.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+              className="mt-0.5 h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary"
             />
             <span>
               Set as the current academic session
-              {!hasCurrent ? <span className="text-slate-500"> (required — no active session exists)</span> : null}
+              {!hasCurrent ? <span className="text-muted"> (required — no active session exists)</span> : null}
             </span>
           </label>
         ) : null}
@@ -458,7 +473,7 @@ function sessionColumns({
       primary: true,
       cell: (row) => (
         <>
-          <Link to={`/sessions/${row.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
+          <Link to={`/sessions/${row.id}`} className="font-medium text-ink hover:text-primary">
             {row.name}
           </Link>
           {row.isCurrent ? (
@@ -466,7 +481,7 @@ function sessionColumns({
               Current
             </Badge>
           ) : null}
-          {row.notes ? <p className="text-[11px] text-slate-400">{row.notes}</p> : null}
+          {row.notes ? <p className="text-sm text-muted">{row.notes}</p> : null}
         </>
       ),
     },
@@ -486,7 +501,7 @@ function sessionColumns({
       cell: (row) => (
         <>
           {row.enrolledStudents ?? 0}
-          <span className="ml-1 text-[11px] text-slate-400">({row.activeStudents ?? 0} active)</span>
+          <span className="ml-1 text-sm text-muted">({row.activeStudents ?? 0} active)</span>
         </>
       ),
     },
@@ -513,11 +528,11 @@ function sessionColumns({
       align: 'right',
       cell: (row) =>
         (row.outstandingPaisa ?? 0) > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={row.outstandingPaisa ?? 0} tone="negative" />
           </span>
         ) : (
-          <span className="text-emerald-600">Clear</span>
+          <span className="text-emerald-700">Clear</span>
         ),
     },
     {
@@ -530,10 +545,11 @@ function sessionColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           <Link to={`/sessions/${row.id}`}>
-            <Button size="sm" variant="ghost" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+            <Button size="sm" variant="ghost" icon={<ArrowRight className="h-4 w-4" />}>
               View
             </Button>
           </Link>
@@ -587,50 +603,51 @@ function SessionCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to={`/sessions/${row.id}`}
-              className="truncate text-sm font-semibold text-slate-900 hover:text-indigo-700"
+              className="truncate text-base font-semibold text-ink hover:text-primary"
             >
               {row.name}
             </Link>
             {row.isCurrent ? <Badge tone="indigo">Current</Badge> : null}
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-sm text-muted">
             {formatDate(row.startDate)} → {formatDate(row.endDate)}
           </p>
+          {row.notes ? <p className="mt-1 text-sm text-muted">{row.notes}</p> : null}
         </div>
         <StatusBadge status={row.status} />
       </div>
 
-      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <p className="text-slate-400">Students</p>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-xl border border-line bg-slate-50 px-3 py-2">
+          <p className="text-muted">Students</p>
           <p className="font-semibold text-slate-700">
             {row.enrolledStudents ?? 0}
-            <span className="ml-1 font-normal text-slate-400">({row.activeStudents ?? 0} active)</span>
+            <span className="ml-1 font-normal text-muted">({row.activeStudents ?? 0} active)</span>
           </p>
         </div>
-        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <p className="text-slate-400">Collected</p>
+        <div className="rounded-xl border border-line bg-slate-50 px-3 py-2">
+          <p className="text-muted">Collected</p>
           <p className="font-semibold text-slate-700">
             <Money value={row.collectedPaisa ?? 0} />
           </p>
         </div>
-        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <p className="text-slate-400">Expected</p>
+        <div className="rounded-xl border border-line bg-slate-50 px-3 py-2">
+          <p className="text-muted">Expected</p>
           <p className="font-semibold text-slate-700">
             <Money value={row.expectedPaisa ?? 0} muted />
           </p>
         </div>
-        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <p className="text-slate-400">Outstanding</p>
-          <p className={cx('font-semibold', (row.outstandingPaisa ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600')}>
+        <div className="rounded-xl border border-line bg-slate-50 px-3 py-2">
+          <p className="text-muted">Outstanding</p>
+          <p className={cx('font-semibold', (row.outstandingPaisa ?? 0) > 0 ? 'text-due' : 'text-emerald-700')}>
             {(row.outstandingPaisa ?? 0) > 0 ? <Money value={row.outstandingPaisa ?? 0} /> : 'Clear'}
           </p>
         </div>
       </div>
 
-      <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+      <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
         <Link to={`/sessions/${row.id}`} className="flex-1">
-          <Button size="sm" variant="ghost" className="w-full" icon={<ArrowRight className="h-3.5 w-3.5" />}>
+          <Button size="sm" variant="ghost" className="w-full" icon={<ArrowRight className="h-4 w-4" />}>
             View
           </Button>
         </Link>

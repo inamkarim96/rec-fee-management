@@ -109,6 +109,13 @@ export default function UsersPage() {
     }
   };
 
+  const openEdit = (row: UserRow) => {
+    setEditing(row);
+    setFormOpen(true);
+  };
+  const openReset = (row: UserRow) => setResetting(row);
+  const openDeactivate = (row: UserRow) => setDeactivating(row);
+
   return (
     <div>
       <PageHeader
@@ -129,10 +136,10 @@ export default function UsersPage() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-800">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary-soft/50 px-4 py-3 text-sm leading-relaxed text-slate-700">
         <span>
             Administrators and the Super Admin always have full access. The Super Admin can promote another member to
-            Administrator and can grant <strong>Manage users &amp; role permissions</strong> to other roles so they can
+            Administrator and can grant <strong className="font-semibold text-ink">Manage users &amp; role permissions</strong> to other roles so they can
             manage accounts and permissions.
         </span>
         {users.data?.maxGoogleUsers != null ? (
@@ -156,21 +163,31 @@ export default function UsersPage() {
 
       {tab === 'users' ? (
         <>
-          <div className="card mb-4 p-3">
+          <div className="card mb-4 p-4">
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
-              <SearchInput value={search} onChange={setSearch} placeholder="Search by username or full name…" />
-              <Select
-                aria-label="Filter users by status"
-                value={status}
-                onChange={(event) => {
-                  setStatus(event.target.value as 'active' | 'inactive' | 'all');
-                  setPage(1);
-                }}
-              >
-                <option value="active">Active users</option>
-                <option value="inactive">Inactive users</option>
-                <option value="all">All users</option>
-              </Select>
+              <Field label="Search users" htmlFor="users-search" className="min-w-0">
+                <SearchInput
+                  id="users-search"
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search by username or full name…"
+                />
+              </Field>
+              <Field label="Status" htmlFor="users-status" className="min-w-0">
+                <Select
+                  id="users-status"
+                  aria-label="Filter users by status"
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value as 'active' | 'inactive' | 'all');
+                    setPage(1);
+                  }}
+                >
+                  <option value="active">Active users</option>
+                  <option value="inactive">Inactive users</option>
+                  <option value="all">All users</option>
+                </Select>
+              </Field>
             </div>
           </div>
 
@@ -191,13 +208,20 @@ export default function UsersPage() {
                   columns={userColumns({
                     currentUserId: user?.id ?? null,
                     canManageAdmins: Boolean(user?.isSuperAdmin),
-                    onEdit: (row) => {
-                      setEditing(row);
-                      setFormOpen(true);
-                    },
-                    onReset: (row) => setResetting(row),
-                    onDeactivate: (row) => setDeactivating(row),
+                    onEdit: openEdit,
+                    onReset: openReset,
+                    onDeactivate: openDeactivate,
                   })}
+                  renderCard={(row) => (
+                    <UserCard
+                      row={row}
+                      currentUserId={user?.id ?? null}
+                      canManageAdmins={Boolean(user?.isSuperAdmin)}
+                      onEdit={openEdit}
+                      onReset={openReset}
+                      onDeactivate={openDeactivate}
+                    />
+                  )}
                 />
                 <Pagination
                   page={users.data.page}
@@ -214,36 +238,36 @@ export default function UsersPage() {
       ) : tab === 'roles' ? (
         <div>
           {roles.loading && !roles.data ? (
-            <div className="card p-8 text-center text-sm text-slate-400">Loading roles…</div>
+            <div className="card p-8 text-center text-sm text-muted">Loading roles…</div>
           ) : roles.error && !roles.data ? (
             <ErrorState message={roles.error} onRetry={roles.refetch} />
           ) : roles.data ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {roles.data.roles.map((role) => (
-                <div key={role.id} className="card p-5">
+                <div key={role.id} className="card p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', role.name === 'admin' ? 'bg-violet-50 text-violet-600' : 'bg-indigo-50 text-indigo-600')}>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', role.name === 'admin' ? 'bg-violet-50 text-violet-700' : 'bg-primary-soft text-primary')}>
                         <ShieldCheck className="h-5 w-5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900" title={role.label}>{role.label}</p>
-                        <p className="text-[11px] text-slate-400">{role.userCount} active users</p>
+                        <p className="truncate text-base font-semibold text-ink" title={role.label}>{role.label}</p>
+                        <p className="text-sm text-muted">{role.userCount} active users</p>
                       </div>
                     </div>
                     {role.immutable ? <Badge tone="violet" className="shrink-0">Full access</Badge> : null}
                   </div>
-                  <p className="mt-3 min-h-[36px] text-xs leading-relaxed text-slate-500">
+                  <p className="mt-3 min-h-[36px] text-sm leading-relaxed text-muted">
                     {role.description || 'No description.'}
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <span className="text-[11px] font-medium text-slate-500">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                    <span className="text-sm font-medium text-muted">
                       {role.permissions.length} permissions
                     </span>
                     {role.immutable ? (
-                      <span className="text-[11px] text-slate-400">Always full access</span>
+                      <span className="text-sm text-muted">Always full access</span>
                     ) : (
-                      <Button size="sm" variant="secondary" icon={<UserCog className="h-3.5 w-3.5" />} onClick={() => setEditingRole(role)}>
+                      <Button size="sm" variant="secondary" icon={<UserCog className="h-4 w-4" />} onClick={() => setEditingRole(role)}>
                         Edit permissions
                       </Button>
                     )}
@@ -253,12 +277,12 @@ export default function UsersPage() {
             </div>
           ) : null}
 
-          <div className="mt-5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500">
-            <strong className="text-slate-700">Correction and reversal rights</strong> are controlled here.
-            Grant <span className="font-mono text-[11px]">payments.reverse</span> or{' '}
-            <span className="font-mono text-[11px]">payments.correct</span> to a role to allow those actions.
+          <div className="mt-5 rounded-xl border border-line bg-white px-4 py-3 text-sm leading-relaxed text-muted">
+            <strong className="font-semibold text-ink">Correction and reversal rights</strong> are controlled here.
+            Grant <span className="font-mono text-sm text-slate-700">payments.reverse</span> or{' '}
+            <span className="font-mono text-sm text-slate-700">payments.correct</span> to a role to allow those actions.
             Administrators always have full access. Only the Super Admin can grant{' '}
-            <span className="font-mono text-[11px]">users.manage</span> or assign the Administrator role.
+            <span className="font-mono text-sm text-slate-700">users.manage</span> or assign the Administrator role.
           </div>
         </div>
       ) : (
@@ -343,7 +367,7 @@ function LoginSecurityPanel({
   };
 
   if (loading && !rows.length) {
-    return <div className="card p-8 text-center text-sm text-slate-400">Loading login security…</div>;
+    return <div className="card p-8 text-center text-sm text-muted">Loading login security…</div>;
   }
   if (error && !rows.length) {
     return <ErrorState message={error} onRetry={onRetry} />;
@@ -351,7 +375,7 @@ function LoginSecurityPanel({
 
   return (
     <div>
-      <div className="mb-4 rounded-xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed text-amber-800">
+      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm leading-relaxed text-amber-900">
         Accounts, Gmail addresses and IP addresses are blocked after repeated failed or unauthorized sign-in attempts.
         Unlock a record to reset its failure counter and allow sign-in again.
       </div>
@@ -363,15 +387,15 @@ function LoginSecurityPanel({
             description="There are currently no blocked accounts or networks."
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             {rows.map((row) => (
-              <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div key={row.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-2">
                     <Badge tone="rose" className="shrink-0">{row.keyType}</Badge>
-                    <span className="min-w-0 truncate font-mono text-sm text-slate-800">{row.keyValue}</span>
+                    <span className="min-w-0 break-all font-mono text-sm text-ink">{row.keyValue}</span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1.5 text-sm text-muted">
                     Blocked until {row.lockedUntil ? formatDateTime(row.lockedUntil) : '—'}
                     {' · '}
                     {row.lockCount} block{row.lockCount === 1 ? '' : 's'}
@@ -381,6 +405,7 @@ function LoginSecurityPanel({
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="w-full sm:w-auto"
                   loading={unlockingId === row.id}
                   onClick={() => unlock(row)}
                 >
@@ -417,7 +442,7 @@ function userColumns({
         <div className="flex items-center gap-2.5">
           <Avatar name={row.fullName} size="sm" />
           <div className="min-w-0">
-            <p className="break-words font-medium text-slate-900">
+            <p className="break-words font-medium text-ink">
               {row.fullName}
               {row.isSuperAdmin ? (
                 <Badge tone="violet" className="ml-2">
@@ -430,7 +455,7 @@ function userColumns({
                 </Badge>
               ) : null}
             </p>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="break-words text-sm text-muted">
               @{row.username}
               {row.email ? ` · ${row.email}` : ''}
             </p>
@@ -460,7 +485,7 @@ function userColumns({
       header: 'Last sign-in',
       showFrom: 'md',
       cell: (row) => (
-        <span className="text-xs text-slate-500">
+        <span className="text-sm text-muted">
           {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
         </span>
       ),
@@ -470,17 +495,18 @@ function userColumns({
       header: 'Created',
       showFrom: 'lg',
       hideOnMobile: true,
-      cell: (row) => <span className="text-xs text-slate-500">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => <span className="text-sm text-muted">{formatDateTime(row.createdAt)}</span>,
     },
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: (row) => {
         const protectedAdmin = row.role === 'admin' && !canManageAdmins && row.id !== currentUserId;
         return (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           {!protectedAdmin ? (
             <>
               <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
@@ -490,13 +516,75 @@ function userColumns({
               ) : null}
             </>
           ) : (
-            <span className="pr-1 text-[11px] text-slate-400">Super Admin only</span>
+            <span className="pr-1 text-sm text-muted">Super Admin only</span>
           )}
         </div>
         );
       },
     },
   ];
+}
+
+function UserCard({
+  row,
+  currentUserId,
+  canManageAdmins,
+  onEdit,
+  onReset,
+  onDeactivate,
+}: {
+  row: UserRow;
+  currentUserId: number | null;
+  canManageAdmins: boolean;
+  onEdit: (row: UserRow) => void;
+  onReset: (row: UserRow) => void;
+  onDeactivate: (row: UserRow) => void;
+}) {
+  const protectedAdmin = row.role === 'admin' && !canManageAdmins && row.id !== currentUserId;
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={row.fullName} size="sm" />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-1.5 break-words text-base font-semibold text-ink">
+              {row.fullName}
+              {row.isSuperAdmin ? <Badge tone="violet">Super Admin</Badge> : null}
+              {row.id === currentUserId ? <Badge tone="indigo">You</Badge> : null}
+            </p>
+            <p className="break-words text-sm text-muted">
+              @{row.username}
+              {row.email ? ` · ${row.email}` : ''}
+            </p>
+          </div>
+        </div>
+        <StatusBadge status={row.active ? 'active' : 'inactive'} label={row.active ? 'Active' : 'Inactive'} />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge tone={row.role === 'admin' ? 'violet' : row.role === 'accountant' ? 'indigo' : 'slate'}>
+          {row.roleLabel}
+        </Badge>
+        <span className="text-sm text-muted">
+          Last sign-in: {row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}
+        </span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-line pt-3">
+        {!protectedAdmin ? (
+          <>
+            <IconButton label="Edit user" icon={Pencil} variant="secondary" onClick={() => onEdit(row)} />
+            <IconButton label="Reset password" icon={KeyRound} variant="secondary" onClick={() => onReset(row)} />
+            {row.id !== currentUserId && row.active && !row.isSuperAdmin ? (
+              <IconButton label="Deactivate user" icon={UserX} variant="danger" onClick={() => onDeactivate(row)} />
+            ) : null}
+          </>
+        ) : (
+          <span className="text-sm text-muted">Super Admin only</span>
+        )}
+      </div>
+    </>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -649,17 +737,17 @@ function UserFormModal({
           />
         </Field>
         {atGmailLimit ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
             <p className="font-medium">
               {maxGoogleUsers}-Gmail limit reached ({googleUsersCount}/{maxGoogleUsers}).
             </p>
             {canApproveExtraGmail ? (
-              <label className="mt-2 flex cursor-pointer items-center gap-2 font-medium">
+              <label className="mt-2 flex min-h-12 cursor-pointer items-center gap-2.5 font-medium">
                 <input
                   type="checkbox"
                   checked={superAdminApproved}
                   onChange={(event) => setSuperAdminApproved(event.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-amber-400"
+                  className="h-5 w-5 shrink-0 rounded border-amber-400"
                 />
                 Super Admin approval: allow adding extra Gmail
               </label>
@@ -696,7 +784,7 @@ function UserFormModal({
             ))}
           </Select>
           {selectableRoles.length === 0 ? (
-            <p id="user-role-help" className="mt-1.5 text-xs text-rose-600">
+            <p id="user-role-help" className="mt-1.5 text-sm text-rose-600">
               No assignable roles are available. Add or configure a role in the Roles &amp; permissions
               tab before creating the account.
             </p>
@@ -879,9 +967,9 @@ function RolePermissionsModal({
       }
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
-          <p className="text-xs text-slate-500">
-            <span className="font-semibold text-slate-800">{checked.size}</span> of {permissions.length}{' '}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-3">
+          <p className="text-sm text-muted">
+            <span className="font-semibold text-ink">{checked.size}</span> of {permissions.length}{' '}
             permissions selected
           </p>
           <div className="flex gap-2">
@@ -920,16 +1008,16 @@ function RolePermissionsModal({
           </div>
         </div>
         {!canGrantUserManagement ? (
-          <p className="rounded-xl border border-amber-100 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-800">
+          <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-sm leading-relaxed text-amber-900">
             Only the Super Admin can grant or remove{' '}
-            <span className="font-mono text-[11px]">users.manage</span>.
+            <span className="font-mono text-sm">users.manage</span>.
           </p>
         ) : null}
 
         {groups.map(([group, list]) => (
           <div key={group}>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{group}</h3>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-700">{group}</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -944,7 +1032,7 @@ function RolePermissionsModal({
                     return next;
                   });
                 }}
-                className="-mr-1 inline-flex min-h-10 items-center px-2 text-xs font-medium text-indigo-600 hover:underline"
+                className="-mr-1 inline-flex min-h-12 items-center px-2 text-sm font-semibold text-primary hover:underline"
               >
                 Toggle group
               </button>
@@ -963,24 +1051,24 @@ function RolePermissionsModal({
                     className={cx(
                       'flex items-start gap-2.5 rounded-xl border p-3 text-left transition',
                       isChecked
-                        ? 'border-indigo-200 bg-indigo-50/60'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50',
+                        ? 'border-primary/40 bg-primary-soft/60'
+                        : 'border-line hover:border-slate-300 hover:bg-slate-50',
                       locked && 'cursor-not-allowed opacity-60 hover:border-slate-200 hover:bg-transparent',
                     )}
                   >
                     <span
                       className={cx(
-                        'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition',
-                        isChecked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white',
+                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition',
+                        isChecked ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white',
                       )}
                     >
-                      {isChecked ? <Check className="h-3 w-3" /> : null}
+                      {isChecked ? <Check className="h-3.5 w-3.5" /> : null}
                     </span>
                     <span className="min-w-0">
-                      <span className="block break-words text-[13px] font-medium text-slate-800">{permission.label}</span>
-                      <span className="mt-0.5 block break-all font-mono text-[10px] text-slate-400">{permission.key}</span>
+                      <span className="block break-words text-sm font-medium text-ink">{permission.label}</span>
+                      <span className="mt-0.5 block break-all font-mono text-sm text-muted">{permission.key}</span>
                       {locked ? (
-                        <span className="mt-0.5 block text-[10px] font-medium text-amber-700">Super Admin only</span>
+                        <span className="mt-0.5 block text-sm font-medium text-amber-700">Super Admin only</span>
                       ) : null}
                     </span>
                   </button>

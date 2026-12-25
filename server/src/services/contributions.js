@@ -799,7 +799,8 @@ export async function rebuildStudentObligations(db, studentId, { force = false }
 
 export async function ensureStudentObligations(db, studentId) {
   const student = await db.get(
-    `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through
+    `SELECT id, admission_date, status, status_date, obligations_stale, obligations_through,
+            transport_enabled
      FROM students WHERE id = $1`,
     [studentId],
   );
@@ -807,6 +808,9 @@ export async function ensureStudentObligations(db, studentId) {
   const cutoff = cutoffPeriodFor(student);
   if (await obligationsNeedRebuild(db, student, cutoff)) {
     await rebuildStudentObligations(db, studentId);
+  }
+  if (Number(student.transport_enabled) !== 1) {
+    await waiveUnpaidTransport(db, studentId);
   }
 }
 
@@ -911,7 +915,10 @@ export async function ensureAllObligations(db) {
       candidates.push({ student, cutoff, flagNeedsUpdate });
     }
   }
-  if (!candidates.length) return;
+  if (!candidates.length) {
+    await reconcileDisabledTransportStudents(db);
+    return;
+  }
 
   const studentIds = candidates.map((candidate) => candidate.student.id);
   const [ctx, existingRows] = await Promise.all([
@@ -966,61 +973,62 @@ export async function ensureAllObligations(db) {
     }
   }
 
-  if (!upsertRows.length && !deletePairs.length && !updateByCutoff.size) return;
+  if (upsertRows.length || deletePairs.length || updateByCutoff.size) {
+    await db.transaction(async (tx) => {
+      const DELETE_CHUNK = 1000;
+      for (let i = 0; i < deletePairs.length; i += DELETE_CHUNK) {
+        const chunk = deletePairs.slice(i, i + DELETE_CHUNK);
+        const params = [];
+        const tuples = chunk.map(([studentId, period]) => {
+          params.push(studentId, period);
+          return `($${params.length - 1}, $${params.length})`;
+        });
+        await tx.run(
+          `DELETE FROM fee_obligations WHERE (student_id, period) IN (${tuples.join(', ')})`,
+          params,
+        );
+      }
 
-  await db.transaction(async (tx) => {
-    const DELETE_CHUNK = 1000;
-    for (let i = 0; i < deletePairs.length; i += DELETE_CHUNK) {
-      const chunk = deletePairs.slice(i, i + DELETE_CHUNK);
-      const params = [];
-      const tuples = chunk.map(([studentId, period]) => {
-        params.push(studentId, period);
-        return `($${params.length - 1}, $${params.length})`;
-      });
-      await tx.run(
-        `DELETE FROM fee_obligations WHERE (student_id, period) IN (${tuples.join(', ')})`,
-        params,
-      );
-    }
+      const UPSERT_CHUNK = 500;
+      for (let i = 0; i < upsertRows.length; i += UPSERT_CHUNK) {
+        const chunk = upsertRows.slice(i, i + UPSERT_CHUNK);
+        const params = [];
+        const tuples = chunk.map((row) => {
+          const start = params.length;
+          params.push(...row);
+          return `(${row.map((_, index) => `$${start + index + 1}`).join(', ')})`;
+        });
+        await tx.run(
+          `INSERT INTO fee_obligations
+             (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
+              session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
+           VALUES ${tuples.join(', ')}
+           ON CONFLICT (student_id, period) DO UPDATE SET
+             class_id = excluded.class_id,
+             method = excluded.method,
+             amount_due_paisa = excluded.amount_due_paisa,
+             detail = excluded.detail,
+             generated_at = excluded.generated_at,
+             session_id = excluded.session_id,
+             tuition_paisa = excluded.tuition_paisa,
+             transport_paisa = excluded.transport_paisa,
+             other_paisa = excluded.other_paisa,
+             discount_paisa = excluded.discount_paisa,
+             proration = excluded.proration`,
+          params,
+        );
+      }
 
-    const UPSERT_CHUNK = 500;
-    for (let i = 0; i < upsertRows.length; i += UPSERT_CHUNK) {
-      const chunk = upsertRows.slice(i, i + UPSERT_CHUNK);
-      const params = [];
-      const tuples = chunk.map((row) => {
-        const start = params.length;
-        params.push(...row);
-        return `(${row.map((_, index) => `$${start + index + 1}`).join(', ')})`;
-      });
-      await tx.run(
-        `INSERT INTO fee_obligations
-           (student_id, class_id, period, method, amount_due_paisa, detail, generated_at,
-            session_id, tuition_paisa, transport_paisa, other_paisa, discount_paisa, proration)
-         VALUES ${tuples.join(', ')}
-         ON CONFLICT (student_id, period) DO UPDATE SET
-           class_id = excluded.class_id,
-           method = excluded.method,
-           amount_due_paisa = excluded.amount_due_paisa,
-           detail = excluded.detail,
-           generated_at = excluded.generated_at,
-           session_id = excluded.session_id,
-           tuition_paisa = excluded.tuition_paisa,
-           transport_paisa = excluded.transport_paisa,
-           other_paisa = excluded.other_paisa,
-           discount_paisa = excluded.discount_paisa,
-           proration = excluded.proration`,
-        params,
-      );
-    }
-
-    for (const [cutoff, ids] of updateByCutoff) {
-      await tx.run(
-        `UPDATE students SET obligations_stale = 0, obligations_through = $1, updated_at = $2
-         WHERE id = ANY($3::int[])`,
-        [cutoff, ts, ids],
-      );
-    }
-  });
+      for (const [cutoff, ids] of updateByCutoff) {
+        await tx.run(
+          `UPDATE students SET obligations_stale = 0, obligations_through = $1, updated_at = $2
+           WHERE id = ANY($3::int[])`,
+          [cutoff, ts, ids],
+        );
+      }
+    });
+  }
+  await reconcileDisabledTransportStudents(db);
 }
 
 export async function markClassObligationsStale(db, classId) {
@@ -1084,6 +1092,163 @@ export function netComponents(row) {
   transport = take(transport);
   other = take(other);
   return { tuitionPaisa: tuition, transportPaisa: transport, otherPaisa: other };
+}
+
+function parseObligationDetail(value) {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Plan the transport waiver for a student who does not use transport.
+ * Payments are allocated chronologically (tuition, then transport, then other),
+ * so only the unpaid net transport portion of each obligation is waived; any
+ * transport already covered by posted payments is preserved to avoid creating
+ * false overpayments or advance balances.
+ */
+function planTransportWaiver(obligations, paidPaisa) {
+  let pool = Math.max(0, Number(paidPaisa) || 0);
+  const sorted = [...obligations].sort(
+    (a, b) => String(a.period).localeCompare(String(b.period)) || (a.id ?? 0) - (b.id ?? 0),
+  );
+  const plan = [];
+  for (const row of sorted) {
+    const net = netComponents(row);
+    let transportPaid = 0;
+    for (const [kind, due] of [
+      ['tuition', net.tuitionPaisa],
+      ['transport', net.transportPaisa],
+      ['other', net.otherPaisa],
+    ]) {
+      if (pool <= 0) break;
+      if (due <= 0) continue;
+      const take = Math.min(pool, due);
+      pool -= take;
+      if (kind === 'transport') transportPaid += take;
+    }
+    const unpaidTransportPaisa = Math.max(0, net.transportPaisa - transportPaid);
+    if (unpaidTransportPaisa > 0) plan.push({ row, unpaidTransportPaisa });
+  }
+  return plan;
+}
+
+async function applyTransportWaiverPlan(db, plan) {
+  for (const { row, unpaidTransportPaisa } of plan) {
+    const nextTransport = Math.max(0, Number(row.transport_paisa ?? 0) - unpaidTransportPaisa);
+    const nextAmount = Math.max(0, Number(row.amount_due_paisa ?? 0) - unpaidTransportPaisa);
+    const parsedDetail = parseObligationDetail(row.detail);
+    let detail = parsedDetail;
+    if (parsedDetail?.transport && typeof parsedDetail.transport === 'object') {
+      const previousWaived = Number(parsedDetail.transport.waivedUnpaidPaisa ?? 0) || 0;
+      const previousGross = Number(
+        parsedDetail.transport.grossPaisa ?? row.transport_paisa ?? 0,
+      );
+      detail = {
+        ...parsedDetail,
+        transport: {
+          ...parsedDetail.transport,
+          grossPaisa: Math.max(0, previousGross - unpaidTransportPaisa),
+          waivedUnpaidPaisa: previousWaived + unpaidTransportPaisa,
+        },
+      };
+    }
+    await db.run(
+      `UPDATE fee_obligations
+       SET transport_paisa = $1, amount_due_paisa = $2, detail = $3
+       WHERE id = $4`,
+      [
+        nextTransport,
+        nextAmount,
+        detail ? JSON.stringify(detail) : row.detail ?? null,
+        row.id,
+      ],
+    );
+  }
+}
+
+async function waiveStudentUnpaidTransport(db, studentId) {
+  const student = await db.get(
+    'SELECT id, transport_enabled FROM students WHERE id = $1',
+    [Number(studentId)],
+  );
+  if (!student || Number(student.transport_enabled) === 1) return 0;
+  const obligations = await db.all(
+    'SELECT * FROM fee_obligations WHERE student_id = $1 ORDER BY period ASC, id ASC',
+    [student.id],
+  );
+  if (!obligations.some((row) => Number(row.transport_paisa ?? 0) > 0)) return 0;
+  const paidRow = await db.get(
+    `SELECT COALESCE(SUM(amount_paisa), 0) AS total
+     FROM payments WHERE student_id = $1 AND status = 'posted'`,
+    [student.id],
+  );
+  const plan = planTransportWaiver(obligations, paidRow?.total ?? 0);
+  if (!plan.length) return 0;
+  await applyTransportWaiverPlan(db, plan);
+  return plan.reduce((total, item) => total + item.unpaidTransportPaisa, 0);
+}
+
+/** Waive unpaid net transport charges for a student who does not use transport. */
+export async function waiveUnpaidTransport(db, studentId) {
+  return db.transaction((tx) => waiveStudentUnpaidTransport(tx, studentId));
+}
+
+/**
+ * Reconcile legacy or already-disabled students whose historical obligation rows
+ * still carry unpaid transport charges. Safe to run on every read: partially or
+ * fully paid transport rows are left untouched and fully waived rows are skipped.
+ */
+async function reconcileDisabledTransportStudents(db) {
+  const candidates = await db.all(
+    `SELECT DISTINCT o.student_id
+     FROM fee_obligations o
+     JOIN students s ON s.id = o.student_id
+     WHERE COALESCE(s.transport_enabled, 0) = 0
+       AND o.transport_paisa > 0
+     ORDER BY o.student_id`,
+  );
+  if (!candidates.length) return 0;
+  const studentIds = candidates.map((row) => row.student_id);
+  const [obligations, paymentRows] = await Promise.all([
+    db.all(
+      `SELECT * FROM fee_obligations
+       WHERE student_id = ANY($1::int[])
+       ORDER BY student_id, period ASC, id ASC`,
+      [studentIds],
+    ),
+    db.all(
+      `SELECT student_id, COALESCE(SUM(amount_paisa), 0) AS total
+       FROM payments
+       WHERE status = 'posted' AND student_id = ANY($1::int[])
+       GROUP BY student_id`,
+      [studentIds],
+    ),
+  ]);
+  const paidByStudent = new Map(
+    paymentRows.map((row) => [row.student_id, Number(row.total) || 0]),
+  );
+  const obligationsByStudent = new Map();
+  for (const row of obligations) {
+    if (!obligationsByStudent.has(row.student_id)) {
+      obligationsByStudent.set(row.student_id, []);
+    }
+    obligationsByStudent.get(row.student_id).push(row);
+  }
+  const plan = [];
+  for (const studentId of studentIds) {
+    const rows = obligationsByStudent.get(studentId) ?? [];
+    if (!rows.some((row) => Number(row.transport_paisa ?? 0) > 0)) continue;
+    plan.push(...planTransportWaiver(rows, paidByStudent.get(studentId) ?? 0));
+  }
+  if (!plan.length) return 0;
+  await db.transaction((tx) => applyTransportWaiverPlan(tx, plan));
+  return plan.reduce((total, item) => total + item.unpaidTransportPaisa, 0);
 }
 
 /**

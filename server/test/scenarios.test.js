@@ -2941,3 +2941,278 @@ test('42 - Super Admin can revert an accidental same-day class change only to th
     else process.env.ADMIN_GMAIL = prevAdminGmail;
   }
 });
+
+/* -------------------------------------------------------------------------- */
+/* 43 - Disabling transport waives unpaid historical transport, keeps paid    */
+/* -------------------------------------------------------------------------- */
+test('43 · Disabling transport waives only unpaid transport and preserves paid portions', async () => {
+  const { getDb } = await import('../src/db.js');
+  const db = getDb();
+  const twoMonthsBack = util.addMonths(state.period, -2);
+  const previousPeriod = util.addMonths(state.period, -1);
+  const admissionDate = util.monthStart(twoMonthsBack);
+  const historicalPeriods = [twoMonthsBack, previousPeriod];
+  const stamp = Date.now();
+  const createStudent = async (label, extra = {}) => {
+    const created = await state.admin.post('/students', {
+      registrationNo: `WAIVE-${label}-${stamp}`,
+      name: `Waiver ${label} Student`,
+      fatherName: 'Waiver Father',
+      admissionDate,
+      classId: state.class1.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+      transportFee: '800.00',
+      ...extra,
+    });
+    assert.equal(created.status, 201, created.text);
+    return created;
+  };
+  const makeLegacyDisabled = async (studentId) => {
+    await db.run('UPDATE students SET transport_enabled = 0 WHERE id = $1', [studentId]);
+    await db.run(
+      `INSERT INTO student_transport_history
+         (student_id, effective_period, enabled, van_id, fee_paisa, reason, created_by, created_at)
+       VALUES ($1, '0000-01', 1, NULL, 80000, 'Previous transport configuration', NULL, $2)
+       ON CONFLICT (student_id, effective_period) DO NOTHING`,
+      [studentId, util.nowIso()],
+    );
+    await db.run(
+      `INSERT INTO student_transport_history
+         (student_id, effective_period, enabled, van_id, fee_paisa, reason, created_by, created_at)
+       VALUES ($1, $2, 0, NULL, 80000, 'Legacy transport disable', NULL, $3)
+       ON CONFLICT (student_id, effective_period) DO UPDATE SET
+         enabled = excluded.enabled, fee_paisa = excluded.fee_paisa`,
+      [studentId, state.period, util.nowIso()],
+    );
+  };
+
+  try {
+    await state.admin.put('/settings', { tuition_fee_enabled: false, other_fee_enabled: false });
+
+    // (a) STU227 reproduction: non-transport student with no payments.
+    const noPay = await createStudent('NOPAY');
+    const noPayId = noPay.json.student.id;
+    let fin = await state.admin.get(`/students/${noPayId}/financials?date=${state.today}`);
+    assert.equal(fin.status, 200, fin.text);
+    assert.equal(fin.json.financials.expectedPaisa, 240000);
+    assert.equal(fin.json.financials.outstandingPaisa, 240000);
+    assert.equal(fin.json.financials.transportRemainingPaisa, 240000);
+
+    const disabled = await state.admin.put(`/students/${noPayId}`, {
+      transportEnabled: false,
+      reason: 'Student no longer uses transport',
+    });
+    assert.equal(disabled.status, 200, disabled.text);
+    assert.equal(disabled.json.financials.expectedPaisa, 0);
+    assert.equal(disabled.json.financials.outstandingPaisa, 0);
+    assert.equal(disabled.json.financials.paidPaisa, 0);
+    assert.equal(disabled.json.financials.transportRemainingPaisa, 0);
+    assert.equal(disabled.json.financials.status, 'NO_DUES');
+    assert.equal(disabled.json.financials.transportConfig.enabled, false);
+
+    const noPayRows = await db.all(
+      `SELECT period, amount_due_paisa, transport_paisa, detail
+       FROM fee_obligations WHERE student_id = $1 ORDER BY period`,
+      [noPayId],
+    );
+    for (const period of historicalPeriods) {
+      const row = noPayRows.find((item) => item.period === period);
+      assert.ok(row, `historical obligation ${period} must be retained`);
+      assert.equal(row.amount_due_paisa, 0);
+      assert.equal(row.transport_paisa, 0);
+      const detail = JSON.parse(row.detail);
+      assert.equal(detail.transport.grossPaisa, 0);
+      assert.equal(detail.transport.waivedUnpaidPaisa, 80000);
+    }
+
+    const list = await state.admin.get(
+      `/students?search=${encodeURIComponent(noPay.json.student.registration_no)}&pageSize=10`,
+    );
+    assert.equal(list.status, 200, list.text);
+    const listRow = list.json.rows.find((row) => row.id === noPayId);
+    assert.ok(listRow);
+    assert.equal(listRow.expectedPaisa, 0);
+    assert.equal(listRow.outstandingPaisa, 0);
+    assert.equal(listRow.feeStatus, 'NO_DUES');
+
+    const statement = await state.admin.get(`/students/${noPayId}`);
+    assert.equal(statement.status, 200, statement.text);
+    assert.equal(statement.json.financials.outstandingPaisa, 0);
+    assert.ok(
+      statement.json.obligations.every(
+        (o) => o.amountPaisa === 0 && (o.transportPaisa ?? 0) === 0,
+      ),
+    );
+
+    // Re-enabling transport starts fresh for the current month only.
+    const reenabled = await state.admin.put(`/students/${noPayId}`, {
+      transportEnabled: true,
+      transportFee: '800.00',
+    });
+    assert.equal(reenabled.status, 200, reenabled.text);
+    assert.equal(reenabled.json.financials.expectedPaisa, 80000);
+    assert.equal(reenabled.json.financials.outstandingPaisa, 80000);
+    assert.equal(reenabled.json.financials.currentMonthTransportPaisa, 80000);
+    const afterReenableRows = await db.all(
+      'SELECT period, amount_due_paisa, transport_paisa FROM fee_obligations WHERE student_id = $1 ORDER BY period',
+      [noPayId],
+    );
+    for (const period of historicalPeriods) {
+      const row = afterReenableRows.find((item) => item.period === period);
+      assert.ok(row);
+      assert.equal(row.amount_due_paisa, 0);
+      assert.equal(row.transport_paisa, 0);
+    }
+    const currentRow = afterReenableRows.find((item) => item.period === state.period);
+    assert.ok(currentRow);
+    assert.equal(currentRow.amount_due_paisa, 80000);
+    assert.equal(currentRow.transport_paisa, 80000);
+
+    // (b) Partially paid transport is preserved to avoid false overpayment/advance.
+    const partial = await createStudent('PARTIAL');
+    const partialId = partial.json.student.id;
+    const payPartial = await state.admin.post('/payments', {
+      studentId: partialId,
+      classId: state.class1.id,
+      paymentDate: state.today,
+      amount: '200.00',
+      method: 'cash',
+      idempotencyKey: `waive-partial-${stamp}`,
+    });
+    assert.equal(payPartial.status, 201, payPartial.text);
+    const partialDisabled = await state.admin.put(`/students/${partialId}`, {
+      transportEnabled: false,
+      reason: 'Student no longer uses transport',
+    });
+    assert.equal(partialDisabled.status, 200, partialDisabled.text);
+    assert.equal(partialDisabled.json.financials.expectedPaisa, 20000);
+    assert.equal(partialDisabled.json.financials.paidPaisa, 20000);
+    assert.equal(partialDisabled.json.financials.outstandingPaisa, 0);
+    assert.equal(partialDisabled.json.financials.overpaidPaisa, 0);
+    assert.equal(partialDisabled.json.financials.advancePaisa, 0);
+    assert.equal(partialDisabled.json.financials.transportRemainingPaisa, 0);
+    assert.equal(partialDisabled.json.financials.status, 'PAID');
+    const partialRows = await db.all(
+      `SELECT period, amount_due_paisa, transport_paisa, detail
+       FROM fee_obligations WHERE student_id = $1 ORDER BY period`,
+      [partialId],
+    );
+    const firstPartial = partialRows.find((item) => item.period === historicalPeriods[0]);
+    assert.ok(firstPartial);
+    assert.equal(firstPartial.amount_due_paisa, 20000);
+    assert.equal(firstPartial.transport_paisa, 20000);
+    const firstPartialDetail = JSON.parse(firstPartial.detail);
+    assert.equal(firstPartialDetail.transport.grossPaisa, 20000);
+    assert.equal(firstPartialDetail.transport.waivedUnpaidPaisa, 60000);
+    const secondPartial = partialRows.find((item) => item.period === historicalPeriods[1]);
+    assert.ok(secondPartial);
+    assert.equal(secondPartial.amount_due_paisa, 0);
+    assert.equal(secondPartial.transport_paisa, 0);
+
+    // (c) Legacy disabled rows are reconciled on read without any PUT.
+    const legacySingle = await createStudent('LEGACY1');
+    const legacySingleId = legacySingle.json.student.id;
+    await makeLegacyDisabled(legacySingleId);
+    fin = await state.admin.get(`/students/${legacySingleId}/financials?date=${state.today}`);
+    assert.equal(fin.status, 200, fin.text);
+    assert.equal(fin.json.financials.expectedPaisa, 0);
+    assert.equal(fin.json.financials.outstandingPaisa, 0);
+    assert.equal(fin.json.financials.transportRemainingPaisa, 0);
+
+    const legacyBulk = await createStudent('LEGACY2');
+    const legacyBulkId = legacyBulk.json.student.id;
+    await makeLegacyDisabled(legacyBulkId);
+    const bulkList = await state.admin.get(
+      `/students?search=${encodeURIComponent(legacyBulk.json.student.registration_no)}&pageSize=10`,
+    );
+    assert.equal(bulkList.status, 200, bulkList.text);
+    const bulkRow = bulkList.json.rows.find((row) => row.id === legacyBulkId);
+    assert.ok(bulkRow);
+    assert.equal(bulkRow.expectedPaisa, 0);
+    assert.equal(bulkRow.outstandingPaisa, 0);
+    assert.equal(bulkRow.feeStatus, 'NO_DUES');
+    const legacyBulkRows = await db.all(
+      'SELECT amount_due_paisa, transport_paisa FROM fee_obligations WHERE student_id = $1',
+      [legacyBulkId],
+    );
+    assert.ok(legacyBulkRows.length > 0);
+    assert.ok(
+      legacyBulkRows.every((row) => row.amount_due_paisa === 0 && row.transport_paisa === 0),
+    );
+
+    // (d) Tuition remains payable and only transport is waived.
+    await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
+    const mixed = await createStudent('MIXED');
+    const mixedId = mixed.json.student.id;
+    const mixedInitial = await state.admin.get(`/students/${mixedId}/financials?date=${state.today}`);
+    assert.equal(mixedInitial.status, 200, mixedInitial.text);
+    assert.equal(mixedInitial.json.financials.expectedPaisa, 990000);
+    const payMixed = await state.admin.post('/payments', {
+      studentId: mixedId,
+      classId: state.class1.id,
+      paymentDate: state.today,
+      amount: '3000.00',
+      method: 'cash',
+      idempotencyKey: `waive-mixed-${stamp}`,
+    });
+    assert.equal(payMixed.status, 201, payMixed.text);
+    const mixedDisabled = await state.admin.put(`/students/${mixedId}`, {
+      transportEnabled: false,
+      reason: 'Student no longer uses transport',
+    });
+    assert.equal(mixedDisabled.status, 200, mixedDisabled.text);
+    assert.equal(mixedDisabled.json.financials.expectedPaisa, 800000);
+    assert.equal(mixedDisabled.json.financials.paidPaisa, 300000);
+    assert.equal(mixedDisabled.json.financials.outstandingPaisa, 500000);
+    assert.equal(mixedDisabled.json.financials.overpaidPaisa, 0);
+    assert.equal(mixedDisabled.json.financials.advancePaisa, 0);
+    assert.equal(mixedDisabled.json.financials.transportPaisa, 50000);
+    assert.equal(mixedDisabled.json.financials.transportRemainingPaisa, 0);
+    assert.equal(mixedDisabled.json.financials.status, 'PARTIAL');
+    const mixedRows = await db.all(
+      `SELECT period, amount_due_paisa, tuition_paisa, transport_paisa, detail
+       FROM fee_obligations WHERE student_id = $1 ORDER BY period`,
+      [mixedId],
+    );
+    const firstMixed = mixedRows.find((item) => item.period === historicalPeriods[0]);
+    const secondMixed = mixedRows.find((item) => item.period === historicalPeriods[1]);
+    assert.ok(firstMixed && secondMixed);
+    assert.equal(firstMixed.tuition_paisa, 250000);
+    assert.equal(firstMixed.transport_paisa, 50000);
+    assert.equal(firstMixed.amount_due_paisa, 300000);
+    const firstMixedDetail = JSON.parse(firstMixed.detail);
+    assert.equal(firstMixedDetail.transport.grossPaisa, 50000);
+    assert.equal(firstMixedDetail.transport.waivedUnpaidPaisa, 30000);
+    assert.equal(secondMixed.tuition_paisa, 250000);
+    assert.equal(secondMixed.transport_paisa, 0);
+    assert.equal(secondMixed.amount_due_paisa, 250000);
+
+    const mixedReenabled = await state.admin.put(`/students/${mixedId}`, {
+      transportEnabled: true,
+      transportFee: '800.00',
+    });
+    assert.equal(mixedReenabled.status, 200, mixedReenabled.text);
+    assert.equal(mixedReenabled.json.financials.expectedPaisa, 880000);
+    assert.equal(mixedReenabled.json.financials.outstandingPaisa, 580000);
+    assert.equal(mixedReenabled.json.financials.currentMonthTransportPaisa, 80000);
+    const mixedAfterRows = await db.all(
+      'SELECT period, transport_paisa, amount_due_paisa FROM fee_obligations WHERE student_id = $1 ORDER BY period',
+      [mixedId],
+    );
+    assert.equal(
+      mixedAfterRows.find((item) => item.period === historicalPeriods[0]).transport_paisa,
+      50000,
+    );
+    assert.equal(
+      mixedAfterRows.find((item) => item.period === historicalPeriods[1]).transport_paisa,
+      0,
+    );
+    assert.equal(
+      mixedAfterRows.find((item) => item.period === state.period).transport_paisa,
+      80000,
+    );
+  } finally {
+    await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
+  }
+});

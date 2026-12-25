@@ -30,6 +30,7 @@ import {
   SummaryMetrics,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
+import ReportTabs from '../components/ReportTabs';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 export default function MonthlyReportPage() {
@@ -71,13 +72,26 @@ export default function MonthlyReportPage() {
         }
       />
 
-      <div className="no-print card mb-5 p-3">
-        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 xl:grid-cols-[160px_150px_160px_minmax(0,1fr)]">
-          <Field label="Month" className="!mb-0">
-            <Input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+      <ReportTabs />
+
+      <div className="no-print card mb-5 p-4">
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-[170px_180px_180px_minmax(0,1fr)]">
+          <Field label="Month" className="min-w-0" htmlFor="monthly-month">
+            <Input
+              id="monthly-month"
+              type="month"
+              value={month}
+              onChange={(event) => setMonth(event.target.value)}
+              aria-label="Report month"
+            />
           </Field>
-          <Field label="Session" className="!mb-0">
-            <Select value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+          <Field label="Academic session" className="min-w-0" htmlFor="monthly-session">
+            <Select
+              id="monthly-session"
+              value={sessionId}
+              onChange={(event) => setSessionId(event.target.value)}
+              aria-label="Filter by session"
+            >
               <option value="">All sessions</option>
               {(bootstrap?.sessions ?? []).map((session) => (
                 <option key={session.id} value={session.id}>
@@ -86,8 +100,13 @@ export default function MonthlyReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Class" className="!mb-0">
-            <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+          <Field label="Class" className="min-w-0" htmlFor="monthly-class">
+            <Select
+              id="monthly-class"
+              value={classId}
+              onChange={(event) => setClassId(event.target.value)}
+              aria-label="Filter by class"
+            >
               <option value="">All classes</option>
               {(bootstrap?.classes ?? []).map((klass) => (
                 <option key={klass.id} value={klass.id}>
@@ -96,8 +115,13 @@ export default function MonthlyReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Search student" className="!mb-0">
-            <SearchInput value={search} onChange={setSearch} placeholder="Name, registration or father…" />
+          <Field label="Search student" className="min-w-0" htmlFor="monthly-search">
+            <SearchInput
+              id="monthly-search"
+              value={search}
+              onChange={setSearch}
+              placeholder="Name, registration or father…"
+            />
           </Field>
         </div>
       </div>
@@ -110,12 +134,16 @@ export default function MonthlyReportPage() {
         <div className="print-area space-y-5">
           {(data.reconciliation?.dayWiseDifferencePaisa !== 0 ||
             data.reconciliation?.classWiseDifferencePaisa !== 0) && data.reconciliation && (
-            <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              Collection totals differ. Day-wise difference <Money value={data.reconciliation.dayWiseDifferencePaisa} /> ·
-              {' '}Class-wise difference <Money value={data.reconciliation.classWiseDifferencePaisa} />
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+            >
+              Collection totals differ. Day-wise difference{' '}
+              <Money value={data.reconciliation.dayWiseDifferencePaisa} /> · Class-wise difference{' '}
+              <Money value={data.reconciliation.classWiseDifferencePaisa} />
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Collected"
               value={<Money value={data.summary.totalCollectionPaisa} />}
@@ -132,10 +160,15 @@ export default function MonthlyReportPage() {
             />
             <StatCard
               label="Outstanding (as of month end)"
-              value={<Money value={data.summary.totalOutstandingPaisa} tone={data.summary.totalOutstandingPaisa > 0 ? 'negative' : 'positive'} />}
+              value={
+                <Money
+                  value={data.summary.totalOutstandingPaisa}
+                  tone={data.summary.totalOutstandingPaisa > 0 ? 'negative' : 'positive'}
+                />
+              }
               sub={`${data.summary.studentsNoPayment} students with no payment`}
               icon={TrendingUp}
-              tone={data.summary.totalOutstandingPaisa > 0 ? 'rose' : 'emerald'}
+              tone={data.summary.totalOutstandingPaisa > 0 ? 'due' : 'emerald'}
             />
             <StatCard
               label="Collection rate"
@@ -158,36 +191,43 @@ export default function MonthlyReportPage() {
               columns={classSummaryColumns()}
               renderCard={(row) => <ClassSummaryCard row={row} />}
               footer={
-                <tr className="border-t border-slate-200 bg-slate-50/80 font-medium">
-                  <td className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Total</td>
-                  <td className="hidden px-4 py-3 text-right text-sm lg:table-cell">{data.summary.totalStudents}</td>
-                  <td className="hidden px-4 py-3 text-right text-sm text-emerald-600 lg:table-cell">
+                <tr className="border-t border-line bg-slate-50 font-medium">
+                  <td className="px-4 py-3.5 text-sm font-semibold text-muted">Total</td>
+                  <td className="hidden px-4 py-3.5 text-right text-sm lg:table-cell">
+                    {data.summary.totalStudents}
+                  </td>
+                  <td className="hidden px-4 py-3.5 text-right text-sm text-emerald-700 lg:table-cell">
                     {data.summary.studentsPaid}
                   </td>
-                  <td className="hidden px-4 py-3 text-right text-sm text-amber-600 lg:table-cell">
+                  <td className="hidden px-4 py-3.5 text-right text-sm text-amber-700 lg:table-cell">
                     {data.summary.studentsPartial}
                   </td>
-                  <td className="hidden px-4 py-3 text-right text-sm text-rose-600 lg:table-cell">
+                  <td className="hidden px-4 py-3.5 text-right text-sm text-due lg:table-cell">
                     {data.summary.studentsNoPayment}
                   </td>
-                  <td className="px-4 py-3 text-right text-sm">
+                  <td className="px-4 py-3.5 text-right text-sm">
                     <Money value={data.summary.totalExpectedPaisa} muted />
                   </td>
-                  <td className="px-4 py-3 text-right text-sm">
+                  <td className="px-4 py-3.5 text-right text-sm">
                     <Money value={data.summary.totalCollectionPaisa} />
                   </td>
-                  <td className="px-4 py-3 text-right text-sm">
+                  <td className="px-4 py-3.5 text-right text-sm">
                     <Money value={data.summary.totalOutstandingPaisa} />
                   </td>
-                  <td className="px-4 py-3 text-right text-sm">{percent(data.summary.collectionRate, 0)}</td>
+                  <td className="px-4 py-3.5 text-right text-sm">
+                    {percent(data.summary.collectionRate, 0)}
+                  </td>
                 </tr>
               }
               mobileSummary={
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold uppercase tracking-wide text-slate-500">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-semibold text-muted">
                     Total · {data.summary.totalStudents} students
                   </span>
-                  <Money value={data.summary.totalCollectionPaisa} className="text-sm font-semibold" />
+                  <Money
+                    value={data.summary.totalCollectionPaisa}
+                    className="text-base font-semibold"
+                  />
                 </div>
               }
             />
@@ -203,23 +243,27 @@ export default function MonthlyReportPage() {
               rows={data.rows}
               rowKey={(row) => row.studentId}
               columns={studentDetailColumns({ expanded })}
-              renderCard={(row) => <StudentDetailCard row={row} open={expanded.has(row.studentId)} />}
+              renderCard={(row) => (
+                <StudentDetailCard row={row} open={expanded.has(row.studentId)} />
+              )}
               onRowClick={(row) => toggle(row.studentId)}
               isExpanded={(row) => expanded.has(row.studentId)}
               renderExpanded={(row) =>
                 row.paymentDates.length === 0 ? (
-                  <p className="text-xs text-slate-400">No payments recorded this month.</p>
+                  <p className="text-sm text-muted">No payments recorded this month.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {row.paymentDates.map((payment) => (
                       <span
                         key={`${payment.transactionNo}-${payment.date}`}
-                        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-sm"
+                        className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm shadow-sm"
                       >
-                        <span className="font-medium text-slate-700">{formatMoney(payment.amountPaisa)}</span>
-                        <span className="text-slate-400">{formatDate(payment.date)}</span>
+                        <span className="font-semibold text-ink">
+                          {formatMoney(payment.amountPaisa)}
+                        </span>
+                        <span className="text-muted">{formatDate(payment.date)}</span>
                         <Badge tone="slate">{payment.methodLabel}</Badge>
-                        <span className="font-mono text-[10px] text-slate-400">
+                        <span className="font-mono text-sm text-muted">
                           {payment.receiptNo ?? payment.transactionNo}
                         </span>
                       </span>
@@ -237,7 +281,7 @@ export default function MonthlyReportPage() {
             />
           </Panel>
 
-          <p className="text-[11px] text-slate-400">
+          <p className="text-sm text-muted">
             “Outstanding (as of month end)” is cumulative through the end of the selected month. Month
             expected and paid figures relate only to {monthLabel(data.month)}.
           </p>
@@ -253,7 +297,7 @@ function classSummaryColumns(): DataTableColumn<MonthlyClassSummary>[] {
       key: 'class',
       header: 'Class',
       primary: true,
-      cell: (row) => <span className="font-medium text-slate-900">{row.className}</span>,
+      cell: (row) => <span className="font-medium text-ink">{row.className}</span>,
     },
     {
       key: 'students',
@@ -267,21 +311,21 @@ function classSummaryColumns(): DataTableColumn<MonthlyClassSummary>[] {
       header: 'Paid',
       align: 'right',
       showFrom: 'lg',
-      cell: (row) => <span className="text-emerald-600">{row.studentsPaid}</span>,
+      cell: (row) => <span className="text-emerald-700">{row.studentsPaid}</span>,
     },
     {
       key: 'partial',
       header: 'Partial',
       align: 'right',
       showFrom: 'lg',
-      cell: (row) => <span className="text-amber-600">{row.studentsPartial}</span>,
+      cell: (row) => <span className="text-amber-700">{row.studentsPartial}</span>,
     },
     {
       key: 'noPayment',
       header: 'No payment',
       align: 'right',
       showFrom: 'lg',
-      cell: (row) => <span className="text-rose-600">{row.studentsNoPayment}</span>,
+      cell: (row) => <span className="text-due">{row.studentsNoPayment}</span>,
     },
     {
       key: 'expected',
@@ -306,11 +350,11 @@ function classSummaryColumns(): DataTableColumn<MonthlyClassSummary>[] {
       align: 'right',
       cell: (row) =>
         row.outstandingPaisa > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={row.outstandingPaisa} tone="negative" />
           </span>
         ) : (
-          <span className="text-emerald-600">Clear</span>
+          <span className="text-emerald-700">Clear</span>
         ),
     },
     {
@@ -326,7 +370,9 @@ function classSummaryColumns(): DataTableColumn<MonthlyClassSummary>[] {
               tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
               className="w-16"
             />
-            <span className="w-10 text-right text-xs font-medium text-slate-600">{percent(rate, 0)}</span>
+            <span className="w-12 text-right text-sm font-medium text-slate-600">
+              {percent(rate, 0)}
+            </span>
           </div>
         );
       },
@@ -340,13 +386,13 @@ function ClassSummaryCard({ row }: { row: MonthlyClassSummary }) {
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium text-slate-900">{row.className}</p>
-          <p className="text-[11px] text-slate-500">
+          <p className="font-medium text-ink">{row.className}</p>
+          <p className="text-sm text-muted">
             {row.totalStudents} students · {row.studentsPaid} paid · {row.studentsPartial} partial ·{' '}
             {row.studentsNoPayment} no payment
           </p>
         </div>
-        <span className="shrink-0 text-xs font-semibold text-slate-600">{percent(rate, 0)}</span>
+        <span className="shrink-0 text-sm font-semibold text-slate-600">{percent(rate, 0)}</span>
       </div>
       <ProgressBar
         value={rate}
@@ -382,7 +428,7 @@ function studentDetailColumns({
       hideOnMobile: true,
       headerClassName: 'w-8',
       cell: (row) => (
-        <span className="text-slate-400">
+        <span className="text-muted">
           {expanded.has(row.studentId) ? (
             <ChevronDown className="h-4 w-4" />
           ) : (
@@ -397,8 +443,8 @@ function studentDetailColumns({
       primary: true,
       cell: (row) => (
         <>
-          <p className="font-medium text-slate-900">{row.studentName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="font-medium text-ink">{row.studentName}</p>
+          <p className="text-sm text-muted">
             {row.registrationNo} · s/o {row.fatherName}
           </p>
         </>
@@ -409,9 +455,12 @@ function studentDetailColumns({
       key: 'monthExpected',
       header: 'Month expected',
       align: 'right',
-      cell: (row) => row.duesEligible
-        ? <Money value={row.monthExpectedPaisa} muted />
-        : <span className="text-xs text-slate-400">Outside transport dues</span>,
+      cell: (row) =>
+        row.duesEligible ? (
+          <Money value={row.monthExpectedPaisa} muted />
+        ) : (
+          <span className="text-sm text-muted">Outside transport dues</span>
+        ),
     },
     {
       key: 'monthPaid',
@@ -428,9 +477,12 @@ function studentDetailColumns({
       key: 'monthOverpaid',
       header: 'Overpaid',
       align: 'right',
-      cell: (row) => row.monthOverpaidPaisa > 0 ? (
-        <Money value={row.monthOverpaidPaisa} tone="positive" />
-      ) : <span className="text-slate-400">—</span>,
+      cell: (row) =>
+        row.monthOverpaidPaisa > 0 ? (
+          <Money value={row.monthOverpaidPaisa} tone="positive" />
+        ) : (
+          <span className="text-muted">—</span>
+        ),
     },
     {
       key: 'monthOutstanding',
@@ -438,11 +490,11 @@ function studentDetailColumns({
       align: 'right',
       cell: (row) =>
         row.monthOutstandingPaisa > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={row.monthOutstandingPaisa} />
           </span>
         ) : (
-          <span className="text-emerald-600">—</span>
+          <span className="text-emerald-700">—</span>
         ),
     },
     {
@@ -464,17 +516,17 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
     <>
       <div className="flex w-full items-start justify-between gap-2 text-left">
         <div className="min-w-0">
-          <p className="font-medium text-slate-900">{row.studentName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="font-medium text-ink">{row.studentName}</p>
+          <p className="text-sm text-muted">
             {row.registrationNo} · {row.className}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-2">
           <StatusBadge status={row.status} />
           {open ? (
-            <ChevronDown className="h-4 w-4 text-slate-400" />
+            <ChevronDown className="h-5 w-5 text-muted" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-slate-400" />
+            <ChevronRight className="h-5 w-5 text-muted" />
           )}
         </span>
       </div>
@@ -496,12 +548,12 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
         ]}
       />
       {row.monthOverpaidPaisa > 0 && (
-        <p className="mt-1.5 flex items-center justify-between text-xs text-emerald-700">
+        <p className="mt-1.5 flex items-center justify-between text-sm text-emerald-700">
           <span>Overpaid (included in paid)</span>
           <Money value={row.monthOverpaidPaisa} />
         </p>
       )}
-      <p className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+      <p className="mt-1.5 flex items-center justify-between text-sm text-muted">
         <span>Overall outstanding</span>
         <Money value={row.outstandingPaisa} muted />
       </p>

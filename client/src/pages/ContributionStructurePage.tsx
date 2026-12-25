@@ -93,18 +93,20 @@ export default function ContributionStructurePage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Contribution configuration"
+        eyebrow="School setup"
         title="Contribution structure"
         subtitle="Set monthly or per-class-day contributions, manage overrides and schedule class days."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="month"
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
-              className="h-11 w-full text-base sm:h-9 sm:w-[150px] sm:text-xs"
-              aria-label="Contribution month"
-            />
+          <div className="w-full min-w-0 sm:w-[170px]">
+            <Field label="Month" htmlFor="structure-month" className="min-w-0">
+              <Input
+                id="structure-month"
+                type="month"
+                value={month}
+                onChange={(event) => setMonth(event.target.value)}
+                aria-label="Contribution month"
+              />
+            </Field>
           </div>
         }
       />
@@ -128,10 +130,21 @@ export default function ContributionStructurePage() {
           <ErrorState message={summary.error} onRetry={summary.refetch} />
         ) : summary.data ? (
           <div className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
               <StatCard label="Expected" value={<Money value={summary.data.summary.totalExpectedPaisa} />} sub={monthLabel(summary.data.month)} icon={CircleDollarSign} tone="indigo" />
               <StatCard label="Collected" value={<Money value={summary.data.summary.totalCollectionPaisa} />} sub={`${summary.data.summary.studentsPaid} paid · ${summary.data.summary.studentsPartial} partial`} icon={TrendingUp} tone="emerald" />
-              <StatCard label="Outstanding" value={<Money value={summary.data.summary.totalOutstandingPaisa} />} sub={`${summary.data.summary.studentsNoPayment} students with no payment`} icon={Wallet} tone={summary.data.summary.totalOutstandingPaisa > 0 ? 'rose' : 'emerald'} />
+              <StatCard
+                label="Outstanding"
+                value={
+                  <Money
+                    value={summary.data.summary.totalOutstandingPaisa}
+                    tone={summary.data.summary.totalOutstandingPaisa > 0 ? 'negative' : 'default'}
+                  />
+                }
+                sub={`${summary.data.summary.studentsNoPayment} students with no payment`}
+                icon={Wallet}
+                tone={summary.data.summary.totalOutstandingPaisa > 0 ? 'due' : 'emerald'}
+              />
               <StatCard label="Collection rate" value={percent(summary.data.summary.collectionRate)} sub={`${summary.data.summary.totalStudents} students`} icon={GraduationCap} tone="sky" />
             </div>
 
@@ -159,8 +172,8 @@ export default function ContributionStructurePage() {
               />
             </Panel>
 
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs leading-relaxed text-indigo-800">
-              <strong>How contributions are calculated:</strong> student overrides take priority, then the class contribution
+            <div className="rounded-xl border border-primary/20 bg-primary-soft/50 px-4 py-3 text-sm leading-relaxed text-slate-700">
+              <strong className="font-semibold text-ink">How contributions are calculated:</strong> student overrides take priority, then the class contribution
               structure effective for the month. {bootstrap?.tuitionFeeEnabled !== false
                 ? 'Per-class-day contributions multiply the rate by the number of scheduled class days for that class and month. ' : ''}
               Historical obligations are preserved when structures change.
@@ -203,8 +216,8 @@ function classSummaryColumns({
       primary: true,
       cell: (row) => (
         <>
-          <p className="font-medium text-slate-900">{row.className}</p>
-          <p className="text-[11px] text-slate-400">{row.totalStudents} students</p>
+          <p className="font-medium text-ink">{row.className}</p>
+          <p className="text-sm text-muted">{row.totalStudents} students</p>
         </>
       ),
     },
@@ -217,17 +230,17 @@ function classSummaryColumns({
             <Badge tone={row.feeStructure.method === 'class_day' ? 'violet' : 'indigo'}>
               {row.feeStructure.method === 'class_day' ? 'Per class day' : 'Monthly'}
             </Badge>
-            <p className="mt-1 text-xs font-medium text-slate-700">
+            <p className="mt-1 text-sm font-medium text-slate-700">
               {formatMoney(row.feeStructure.amountPaisa)}
               {row.feeStructure.method === 'class_day' ? ' / day' : ' / month'}
             </p>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-sm text-muted">
               from {monthLabel(row.feeStructure.effectiveFrom)}
               {row.feeStructure.effectiveTo ? ` to ${monthLabel(row.feeStructure.effectiveTo)}` : ''}
             </p>
           </div>
         ) : (
-          <span className="text-xs font-medium text-amber-600">Not configured</span>
+          <span className="text-sm font-medium text-amber-700">Not configured</span>
         ),
     },
     { key: 'overrides', header: 'Overrides', align: 'right', cell: (row) => row.studentOverrides },
@@ -255,11 +268,11 @@ function classSummaryColumns({
       align: 'right',
       cell: (row) =>
         row.outstandingPaisa > 0 ? (
-          <span className="text-rose-600">
+          <span className="text-due">
             <Money value={row.outstandingPaisa} tone="negative" />
           </span>
         ) : (
-          <span className="text-emerald-600">Clear</span>
+          <span className="text-emerald-700">Clear</span>
         ),
     },
     {
@@ -275,7 +288,7 @@ function classSummaryColumns({
               tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
               className="w-14"
             />
-            <span className="w-9 text-right text-xs font-medium text-slate-600">{percent(rate, 0)}</span>
+            <span className="w-12 text-right text-sm font-medium text-slate-600">{percent(rate, 0)}</span>
           </div>
         );
       },
@@ -288,11 +301,12 @@ function classSummaryColumns({
       header: 'Actions',
       align: 'right',
       srOnlyHeader: true,
+      sticky: true,
       cell: () => (
         <Button
           size="sm"
           variant="secondary"
-          icon={<Settings2 className="h-3.5 w-3.5" />}
+          icon={<Settings2 className="h-4 w-4" />}
           onClick={onSetContribution}
         >
           Set contribution
@@ -320,8 +334,8 @@ function ClassSummaryCard({
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">{row.className}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="break-words text-base font-semibold text-ink">{row.className}</p>
+          <p className="break-words text-sm text-muted">
             {row.totalStudents} students
             {tuitionEnabled ? ` · ${row.studentOverrides} overrides · ${row.classDays} class days` : ''}
           </p>
@@ -331,9 +345,13 @@ function ClassSummaryCard({
             <Badge tone={row.feeStructure.method === 'class_day' ? 'violet' : 'indigo'}>
               {row.feeStructure.method === 'class_day' ? 'Per class day' : 'Monthly'}
             </Badge>
-            <p className="mt-1 text-xs font-medium text-slate-700">
+            <p className="mt-1 text-sm font-medium text-slate-700">
               {formatMoney(row.feeStructure.amountPaisa)}
               {row.feeStructure.method === 'class_day' ? ' / day' : ' / month'}
+            </p>
+            <p className="mt-0.5 text-sm text-muted">
+              from {monthLabel(row.feeStructure.effectiveFrom)}
+              {row.feeStructure.effectiveTo ? ` to ${monthLabel(row.feeStructure.effectiveTo)}` : ''}
             </p>
           </div>
         ) : (
@@ -358,15 +376,15 @@ function ClassSummaryCard({
           tone={rate >= 100 ? 'emerald' : rate >= 50 ? 'indigo' : 'amber'}
           className="flex-1"
         />
-        <span className="w-9 text-right text-xs font-medium text-slate-600">{percent(rate, 0)}</span>
+        <span className="w-12 text-right text-sm font-medium text-slate-600">{percent(rate, 0)}</span>
       </div>
       {canManage ? (
-        <div className="mt-2 border-t border-slate-100 pt-2">
+        <div className="mt-3 border-t border-line pt-3">
           <Button
             size="sm"
             variant="secondary"
             className="w-full"
-            icon={<Settings2 className="h-3.5 w-3.5" />}
+            icon={<Settings2 className="h-4 w-4" />}
             onClick={onSetContribution}
           >
             Set contribution
@@ -513,7 +531,7 @@ function ClassDaysPanel({
             <Button variant="primary" onClick={addDay} loading={saving} icon={<CalendarPlus className="h-4 w-4" />} className="w-full">
               Add class day
             </Button>
-            <p className="text-xs leading-relaxed text-slate-500">
+            <p className="text-sm leading-relaxed text-muted">
               Classes using the per-class-day contribution method are charged for each scheduled date in the month.
               Removing a date recalculates affected obligations.
             </p>
@@ -528,7 +546,7 @@ function ClassDaysPanel({
         className={has('fees.manage') ? '' : 'xl:col-span-2'}
       >
         {loading && days.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-slate-400">Loading class days…</p>
+          <p className="px-5 py-8 text-center text-sm text-muted">Loading class days…</p>
         ) : error ? (
           <div className="p-4">
             <ErrorState message={error} onRetry={onRetry} />
@@ -540,43 +558,43 @@ function ClassDaysPanel({
             description="Add dates to support per-class-day contribution calculations."
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             {[...grouped.entries()].map(([id, group]) => (
-              <div key={id} className="px-5 py-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-sm font-semibold text-slate-800">{group.className}</p>
+              <div key={id} className="px-4 py-4 sm:px-5">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-base font-semibold text-ink">{group.className}</p>
                   <Badge tone="indigo">{group.rows.length} days</Badge>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {group.rows.map((row) => (
-                    <span
+                    <div
                       key={row.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600"
+                      className="flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-slate-50 px-3 py-2"
                     >
-                      {formatDate(row.date)}
-                      {row.label ? <span className="text-slate-400">· {row.label}</span> : null}
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-ink">{formatDate(row.date)}</p>
+                        {row.label ? (
+                          <p className="break-words text-sm text-muted">{row.label}</p>
+                        ) : null}
+                      </div>
                       {has('fees.manage') ? (
-                        <>
-                          <button
-                            type="button"
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <IconButton
+                            label={`Edit ${row.date}`}
+                            icon={Pencil}
+                            variant="secondary"
                             onClick={() => openEdit(row)}
-                            className="ml-0.5 rounded p-0.5 text-slate-400 transition hover:bg-white hover:text-indigo-600"
-                            aria-label={`Edit ${row.date}`}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeDay(row.id)}
+                          />
+                          <IconButton
+                            label={`Remove ${row.date}`}
+                            icon={Trash2}
+                            variant="danger"
                             disabled={removing === row.id}
-                            className="rounded p-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                            aria-label={`Remove ${row.date}`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </>
+                            onClick={() => removeDay(row.id)}
+                          />
+                        </div>
                       ) : null}
-                    </span>
+                    </div>
                   ))}
                 </div>
               </div>

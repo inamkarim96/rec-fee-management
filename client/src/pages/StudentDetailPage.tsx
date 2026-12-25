@@ -105,7 +105,7 @@ function obligationColumns(currentPeriod: string): DataTableColumn<Obligation>[]
     {
       key: 'basis',
       header: 'Basis',
-      className: 'text-xs text-slate-500',
+      className: 'text-sm text-muted',
       cell: (item) =>
         item.detail?.classDays
           ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
@@ -117,23 +117,23 @@ function obligationColumns(currentPeriod: string): DataTableColumn<Obligation>[]
 function ObligationCard({ item, currentPeriod }: { item: Obligation; currentPeriod: string }) {
   const current = item.period === currentPeriod;
   return (
-    <div className={current ? '-mx-4 -my-3 bg-indigo-50/40 px-4 py-3' : undefined}>
+    <div className={current ? 'rounded-xl bg-primary-soft/50 p-3' : undefined}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-medium text-slate-900">{monthLabel(item.period)}</p>
+            <p className="font-medium text-ink">{monthLabel(item.period)}</p>
             {current ? <Badge tone="indigo">Current</Badge> : null}
           </div>
-          <p className="text-[11px] text-slate-400">{item.className}</p>
+          <p className="text-sm text-muted">{item.className}</p>
         </div>
         <div className="text-right">
-          <Money value={item.amountPaisa} className="text-sm font-semibold" />
-          <p className="text-[11px] text-slate-400">
+          <Money value={item.amountPaisa} className="text-base font-semibold" />
+          <p className="text-sm text-muted">
             {item.method === 'class_day' ? 'Class day' : 'Monthly'}
           </p>
         </div>
       </div>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <p className="mt-1 text-sm text-muted">
         {item.detail?.classDays
           ? `${item.detail.classDays} days × ${formatMoney(item.detail.ratePaisa ?? 0)}`
           : item.detail?.source ?? '—'}
@@ -170,12 +170,12 @@ function paymentColumns({
           <button
             type="button"
             onClick={() => onSelect(payment)}
-            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+            className="font-mono text-sm font-semibold text-primary hover:underline"
           >
             {payment.transactionNo}
           </button>
           {payment.replacementTransactionNo ? (
-            <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
+            <p className="text-sm text-muted">replaced by {payment.replacementTransactionNo}</p>
           ) : null}
         </>
       ),
@@ -185,7 +185,7 @@ function paymentColumns({
       key: 'collector',
       header: 'Collector',
       showFrom: 'xl',
-      className: 'text-xs text-slate-600',
+      className: 'text-sm text-slate-700',
       cell: (payment) => payment.enteredByName,
     },
     {
@@ -207,17 +207,18 @@ function paymentColumns({
       showFrom: 'lg',
       cell: (payment) =>
         payment.receiptId ? (
-          <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-xs">
+          <Link to={`/receipts/${payment.receiptId}`} className="link font-mono text-sm">
             {payment.receiptNo}
           </Link>
         ) : (
-          <span className="text-xs text-slate-400">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
     },
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
+      sticky: true,
       cell: (payment) => (
         <div className="flex items-center justify-end gap-1">
           <Button size="sm" variant="ghost" onClick={() => onSelect(payment)}>
@@ -257,15 +258,15 @@ function PaymentHistoryCard({
           <button
             type="button"
             onClick={() => onSelect(payment)}
-            className="font-mono text-xs font-medium text-indigo-600 hover:underline"
+            className="font-mono text-sm font-semibold text-primary hover:underline"
           >
             {payment.transactionNo}
           </button>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-sm text-muted">
             {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)}
           </p>
           {payment.replacementTransactionNo ? (
-            <p className="text-[10px] text-slate-400">replaced by {payment.replacementTransactionNo}</p>
+            <p className="text-sm text-muted">replaced by {payment.replacementTransactionNo}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -274,15 +275,15 @@ function PaymentHistoryCard({
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 text-[11px]">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
           {payment.receiptId ? (
-            <Link to={`/receipts/${payment.receiptId}`} className="link shrink-0 font-mono text-xs">
+            <Link to={`/receipts/${payment.receiptId}`} className="link shrink-0 font-mono text-sm">
               {payment.receiptNo}
             </Link>
           ) : (
-            <span className="shrink-0 text-slate-400">No receipt</span>
+            <span className="shrink-0 text-muted">No receipt</span>
           )}
-          <span className="min-w-0 truncate text-slate-400">· {payment.enteredByName}</span>
+          <span className="min-w-0 truncate text-muted">· {payment.enteredByName}</span>
         </div>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="secondary" onClick={() => onSelect(payment)}>
@@ -306,14 +307,14 @@ function enrollmentColumns(): DataTableColumn<Enrollment>[] {
       key: 'session',
       header: 'Session',
       primary: true,
-      className: 'font-medium text-slate-900',
+      className: 'font-medium text-ink',
       cell: (entry) => entry.sessionName,
     },
     { key: 'class', header: 'Class', cell: (entry) => entry.className },
     {
       key: 'enrolled',
       header: 'Enrolled',
-      className: 'text-xs text-slate-500',
+      className: 'text-sm text-muted',
       cell: (entry) => (
         <>
           {formatDate(entry.enrolledOn)}
@@ -336,10 +337,10 @@ function promotionColumns(): DataTableColumn<PromotionRecord>[] {
       key: 'from',
       header: 'From',
       primary: true,
-      className: 'text-xs text-slate-600',
+      className: 'text-sm text-slate-700',
       cell: (record) => (
         <>
-          <p className="font-medium text-slate-900">{record.fromClassName ?? '—'}</p>
+          <p className="font-medium text-ink">{record.fromClassName ?? '—'}</p>
           {record.fromSessionName}
         </>
       ),
@@ -347,10 +348,10 @@ function promotionColumns(): DataTableColumn<PromotionRecord>[] {
     {
       key: 'to',
       header: 'To',
-      className: 'text-xs text-slate-600',
+      className: 'text-sm text-slate-700',
       cell: (record) => (
         <>
-          <p className="font-medium text-slate-900">{record.toClassName ?? '—'}</p>
+          <p className="font-medium text-ink">{record.toClassName ?? '—'}</p>
           {record.toSessionName}
         </>
       ),
@@ -363,7 +364,7 @@ function promotionColumns(): DataTableColumn<PromotionRecord>[] {
         <>
           <StatusBadge status={record.decision} />
           {record.status === 'reverted' ? (
-            <p className="mt-1 text-[10px] text-slate-400">Reverted</p>
+            <p className="mt-1 text-sm text-muted">Reverted</p>
           ) : null}
         </>
       ),
@@ -371,12 +372,12 @@ function promotionColumns(): DataTableColumn<PromotionRecord>[] {
     {
       key: 'applied',
       header: 'Applied',
-      className: 'text-xs text-slate-500',
+      className: 'text-sm text-muted',
       cell: (record) => (
         <>
           {record.appliedAt ? formatDateTime(record.appliedAt) : '—'}
           {record.appliedByName ? (
-            <p className="text-[10px] text-slate-400">by {record.appliedByName}</p>
+            <p className="text-sm text-muted">by {record.appliedByName}</p>
           ) : null}
         </>
       ),
@@ -495,7 +496,7 @@ export default function StudentDetailPage() {
           value={<Money value={financials.overpaidPaisa > 0 ? financials.overpaidPaisa : financials.outstandingPaisa} tone={financials.overpaidPaisa > 0 ? 'sky' : financials.outstandingPaisa > 0 ? 'negative' : 'positive'} />}
           sub={financials.overpaidPaisa > 0 ? 'Credit balance' : `Collection rate ${rate.toFixed(0)}%`}
           icon={CircleDollarSign}
-          tone={financials.overpaidPaisa > 0 ? 'sky' : financials.outstandingPaisa > 0 ? 'rose' : 'emerald'}
+          tone={financials.overpaidPaisa > 0 ? 'sky' : financials.outstandingPaisa > 0 ? 'due' : 'emerald'}
         />
         <StatCard
           label={`${monthLabel(data.currentPeriod)} obligation`}
@@ -509,7 +510,7 @@ export default function StudentDetailPage() {
       <div className="grid gap-5 xl:grid-cols-3">
         <Card className="p-5 xl:col-span-1">
           <h2 className="section-title">Profile</h2>
-          <div className="mt-3 divide-y divide-slate-100">
+          <div className="mt-3 divide-y divide-line">
             <InfoRow label="Father" value={student.fatherName} />
             <InfoRow
               label="Contact"
@@ -564,7 +565,7 @@ export default function StudentDetailPage() {
             <InfoRow label="Admission" value={formatDate(student.admissionDate)} />
           </div>
           {student.notes ? (
-            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-600">
               {student.notes}
             </p>
           ) : null}
@@ -588,7 +589,7 @@ export default function StudentDetailPage() {
                 rowKey={(item) => `${item.period}-${item.classId}`}
                 columns={obligationColumns(data.currentPeriod)}
                 renderCard={(item) => <ObligationCard item={item} currentPeriod={data.currentPeriod} />}
-                rowClassName={(item) => (item.period === data.currentPeriod ? 'bg-indigo-50/40' : undefined)}
+                rowClassName={(item) => (item.period === data.currentPeriod ? 'bg-primary-soft/40' : undefined)}
               />
             </div>
           )}
@@ -674,22 +675,22 @@ export default function StudentDetailPage() {
         subtitle="Every class the student has been enrolled in, with effective dates"
       >
         {data.classHistory.length === 0 ? (
-          <p className="text-sm text-slate-500">No class history recorded.</p>
+          <p className="text-sm text-muted">No class history recorded.</p>
         ) : (
-          <ol className="relative space-y-4 border-l border-slate-200 pl-5">
+          <ol className="relative space-y-4 border-l border-line pl-6">
             {data.classHistory.map((entry, index) => (
               <li key={`${entry.classId}-${entry.startDate}-${index}`} className="relative">
-                <span className="absolute -left-[26px] top-1 flex h-3 w-3 items-center justify-center rounded-full border-2 border-white bg-indigo-500 shadow" />
+                <span className="absolute -left-[30px] top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-white bg-primary shadow-sm" />
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-slate-900">{entry.className}</p>
+                  <p className="text-base font-medium text-ink">{entry.className}</p>
                   <Badge tone={entry.endDate ? 'slate' : 'emerald'}>
                     {entry.endDate ? 'Completed' : 'Current'}
                   </Badge>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-sm text-muted">
                   {formatDate(entry.startDate)} → {entry.endDate ? formatDate(entry.endDate) : 'Present'}
                 </p>
-                {entry.reason ? <p className="mt-1 text-xs text-slate-400">{entry.reason}</p> : null}
+                {entry.reason ? <p className="mt-1 text-sm text-muted">{entry.reason}</p> : null}
               </li>
             ))}
           </ol>
@@ -738,13 +739,13 @@ export default function StudentDetailPage() {
         </Panel>
       </div>
 
-      <div className="no-print grid gap-3 text-xs text-slate-400 sm:grid-cols-2">
-        <p className="inline-flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5" />
+      <div className="no-print grid gap-3 text-sm text-muted sm:grid-cols-2">
+        <p className="inline-flex items-center gap-2">
+          <FileText className="h-4 w-4" />
           Statement exports use the same data shown on this page.
         </p>
-        <p className="inline-flex items-center gap-1.5 sm:justify-end">
-          <Download className="h-3.5 w-3.5" />
+        <p className="inline-flex items-center gap-2 sm:justify-end">
+          <Download className="h-4 w-4" />
           Receipts can be printed from the receipts module.
         </p>
       </div>

@@ -20,6 +20,7 @@ import {
   StatCard,
 } from '../components/ui';
 import ExportButtons from '../components/ExportButtons';
+import ReportTabs from '../components/ReportTabs';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 
 type DailyPaymentRow = DailyReport['rows'][number];
@@ -59,18 +60,27 @@ export default function DailyReportPage() {
         }
       />
 
-      <div className="no-print card mb-5 p-3">
-        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[155px_150px_150px_150px_1fr]">
-          <Field label="Report date" className="!mb-0">
+      <ReportTabs />
+
+      <div className="no-print card mb-5 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[170px_180px_180px_180px_minmax(0,1fr)]">
+          <Field label="Report date" className="min-w-0" htmlFor="daily-date">
             <Input
+              id="daily-date"
               type="date"
               value={date}
               max={bootstrap?.today}
               onChange={(event) => setDate(event.target.value)}
+              aria-label="Report date"
             />
           </Field>
-          <Field label="Session" className="!mb-0">
-            <Select value={sessionId} onChange={(event) => setSessionId(event.target.value)}>
+          <Field label="Academic session" className="min-w-0" htmlFor="daily-session">
+            <Select
+              id="daily-session"
+              value={sessionId}
+              onChange={(event) => setSessionId(event.target.value)}
+              aria-label="Filter by session"
+            >
               <option value="">All sessions</option>
               {(bootstrap?.sessions ?? []).map((session) => (
                 <option key={session.id} value={session.id}>
@@ -79,8 +89,13 @@ export default function DailyReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Class" className="!mb-0">
-            <Select value={classId} onChange={(event) => setClassId(event.target.value)}>
+          <Field label="Class" className="min-w-0" htmlFor="daily-class">
+            <Select
+              id="daily-class"
+              value={classId}
+              onChange={(event) => setClassId(event.target.value)}
+              aria-label="Filter by class"
+            >
               <option value="">All classes</option>
               {(bootstrap?.classes ?? []).map((klass) => (
                 <option key={klass.id} value={klass.id}>
@@ -89,8 +104,13 @@ export default function DailyReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Method" className="!mb-0">
-            <Select value={method} onChange={(event) => setMethod(event.target.value)}>
+          <Field label="Payment method" className="min-w-0" htmlFor="daily-method">
+            <Select
+              id="daily-method"
+              value={method}
+              onChange={(event) => setMethod(event.target.value)}
+              aria-label="Filter by payment method"
+            >
               <option value="">All methods</option>
               {(bootstrap?.allPaymentMethods ?? bootstrap?.paymentMethods ?? [
                 { value: 'cash', label: 'Cash' },
@@ -105,8 +125,13 @@ export default function DailyReportPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Search" className="!mb-0">
-            <SearchInput value={search} onChange={setSearch} placeholder="Student, registration or transaction no…" />
+          <Field label="Search payments" className="min-w-0" htmlFor="daily-search">
+            <SearchInput
+              id="daily-search"
+              value={search}
+              onChange={setSearch}
+              placeholder="Student, registration or transaction no…"
+            />
           </Field>
         </div>
       </div>
@@ -117,7 +142,7 @@ export default function DailyReportPage() {
         <ErrorState message={error} onRetry={refetch} />
       ) : data ? (
         <div className="print-area space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Total collection"
               value={<Money value={data.summary.totalCollectionPaisa} />}
@@ -159,20 +184,20 @@ export default function DailyReportPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="By class" subtitle="Collection distribution for the day" noPadding>
               {data.classBreakdown.length === 0 ? (
-                <p className="px-5 py-6 text-center text-sm text-slate-400">No class activity.</p>
+                <p className="px-5 py-6 text-center text-sm text-muted">No class activity.</p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-line">
                   {data.classBreakdown.map((row) => (
-                    <div key={row.classId} className="flex items-center justify-between gap-3 px-5 py-3">
-                      <div>
-                        <p className="text-sm font-medium text-slate-800">{row.className}</p>
-                        <p className="text-[11px] text-slate-400">
+                    <div key={row.classId} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                      <div className="min-w-0">
+                        <p className="text-base font-medium text-ink">{row.className}</p>
+                        <p className="text-sm text-muted">
                           {row.students} students · {row.transactions} transactions
                         </p>
                       </div>
-                      <div className="text-right">
-                        <Money value={row.totalPaisa} className="text-sm" />
-                        <p className="text-[11px] text-slate-400">
+                      <div className="shrink-0 text-right">
+                        <Money value={row.totalPaisa} className="text-base font-semibold" />
+                        <p className="text-sm text-muted">
                           {percent(
                             data.summary.totalCollectionPaisa
                               ? (row.totalPaisa / data.summary.totalCollectionPaisa) * 100
@@ -189,21 +214,21 @@ export default function DailyReportPage() {
 
             <Panel title="By method" subtitle="How contributions were paid" noPadding>
               {data.methodBreakdown.length === 0 ? (
-                <p className="px-5 py-6 text-center text-sm text-slate-400">No payment methods used.</p>
+                <p className="px-5 py-6 text-center text-sm text-muted">No payment methods used.</p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-line">
                   {data.methodBreakdown.map((row) => (
-                    <div key={row.method} className="flex items-center justify-between gap-3 px-5 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                          <Wallet className="h-4 w-4" />
+                    <div key={row.method} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                          <Wallet className="h-5 w-5" />
                         </span>
-                        <div>
-                          <p className="text-sm font-medium text-slate-800">{row.methodLabel}</p>
-                          <p className="text-[11px] text-slate-400">{row.transactions} transactions</p>
+                        <div className="min-w-0">
+                          <p className="text-base font-medium text-ink">{row.methodLabel}</p>
+                          <p className="text-sm text-muted">{row.transactions} transactions</p>
                         </div>
                       </div>
-                      <Money value={row.totalPaisa} className="text-sm" />
+                      <Money value={row.totalPaisa} className="shrink-0 text-base font-semibold" />
                     </div>
                   ))}
                 </div>
@@ -229,28 +254,28 @@ export default function DailyReportPage() {
                 />
               }
               footer={
-                <tr className="border-t border-slate-200 bg-slate-50/80">
+                <tr className="border-t border-line bg-slate-50">
                   <td colSpan={5} />
                   <td className="hidden lg:table-cell" />
-                  <td className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <td className="px-4 py-3.5 text-right text-sm font-semibold text-muted">
                     Grand total
                   </td>
-                  <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
+                  <td className="px-4 py-3.5 text-right text-base font-semibold text-ink">
                     <Money value={data.grandTotalPaisa} />
                   </td>
                   <td />
                 </tr>
               }
               mobileSummary={
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Grand total</span>
-                  <Money value={data.grandTotalPaisa} className="text-sm font-semibold" />
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-muted">Grand total</span>
+                  <Money value={data.grandTotalPaisa} className="text-base font-semibold" />
                 </div>
               }
             />
           </Panel>
 
-          <p className="text-[11px] text-slate-400">
+          <p className="text-sm text-muted">
             Includes posted payments only. Reversed and corrected entries are excluded from the total
             but retained in the audit trail.
           </p>
@@ -266,7 +291,7 @@ function dailyPaymentColumns(): DataTableColumn<DailyPaymentRow>[] {
       key: 'srNo',
       header: '#',
       hideOnMobile: true,
-      cell: (row) => <span className="text-slate-400">{row.srNo}</span>,
+      cell: (row) => <span className="text-slate-500">{row.srNo}</span>,
     },
     {
       key: 'student',
@@ -274,8 +299,8 @@ function dailyPaymentColumns(): DataTableColumn<DailyPaymentRow>[] {
       primary: true,
       cell: (row) => (
         <>
-          <p className="font-medium text-slate-900">{row.studentName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="font-medium text-ink">{row.studentName}</p>
+          <p className="text-sm text-muted">
             {row.registrationNo} · s/o {row.fatherName}
           </p>
         </>
@@ -285,19 +310,19 @@ function dailyPaymentColumns(): DataTableColumn<DailyPaymentRow>[] {
     {
       key: 'transaction',
       header: 'Transaction',
-      cell: (row) => <span className="font-mono text-xs">{row.transactionNo}</span>,
+      cell: (row) => <span className="font-mono text-sm">{row.transactionNo}</span>,
     },
     { key: 'method', header: 'Method', cell: (row) => paymentMethodLabel(row.method) },
     {
       key: 'collector',
       header: 'Collector',
       showFrom: 'lg',
-      cell: (row) => <span className="text-xs text-slate-600">{row.enteredByName}</span>,
+      cell: (row) => <span className="text-sm text-slate-600">{row.enteredByName}</span>,
     },
     {
       key: 'reference',
       header: 'Reference',
-      cell: (row) => <span className="text-xs text-slate-500">{row.reference || '—'}</span>,
+      cell: (row) => <span className="text-sm text-muted">{row.reference || '—'}</span>,
     },
     {
       key: 'amount',
@@ -317,12 +342,12 @@ function dailyPaymentColumns(): DataTableColumn<DailyPaymentRow>[] {
         row.receiptNo ? (
           <Link
             to={`/receipts?search=${encodeURIComponent(row.receiptNo)}`}
-            className="link font-mono text-xs"
+            className="link font-mono text-sm"
           >
             {row.receiptNo}
           </Link>
         ) : (
-          <span className="text-xs text-slate-400">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
     },
   ];

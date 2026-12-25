@@ -84,8 +84,8 @@ export default function ExportButtons({
 
   const size = compact ? 'sm' : 'md';
   const choiceClass = (selected: boolean) =>
-    'flex cursor-pointer items-start gap-3 rounded-xl border p-3 ' +
-    (selected ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-white');
+    'flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3 transition ' +
+    (selected ? 'border-primary bg-primary-soft' : 'border-line bg-white hover:border-primary/40');
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
@@ -107,17 +107,17 @@ export default function ExportButtons({
         </>}>
         <div className="space-y-5">
           <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-semibold text-slate-800">File format</legend>
+            <legend className="mb-2 text-sm font-semibold text-ink">File format</legend>
             <div className="grid grid-cols-2 gap-2">
               {(['pdf', 'excel'] as const).map((item) => (
                 <label key={item} className={choiceClass(format === item)}>
                   <input type="radio" name="export-format" checked={format === item}
-                    onChange={() => setFormat(item)} className="mt-1 accent-indigo-600" />
+                    onChange={() => setFormat(item)} className="mt-1 h-5 w-5 accent-primary" />
                   <span className="min-w-0">
-                    {item === 'pdf' ? <FileText className="mb-1 h-5 w-5 text-indigo-600" />
-                      : <FileSpreadsheet className="mb-1 h-5 w-5 text-emerald-600" />}
-                    <strong className="block text-sm">{item === 'pdf' ? 'PDF' : 'Excel'}</strong>
-                    <span className="text-xs text-slate-500">{item === 'pdf' ? 'Print or share' : 'Edit in a sheet'}</span>
+                    {item === 'pdf' ? <FileText className="mb-1 h-5 w-5 text-primary" />
+                      : <FileSpreadsheet className="mb-1 h-5 w-5 text-emerald-700" />}
+                    <strong className="block text-base font-semibold text-ink">{item === 'pdf' ? 'PDF' : 'Excel'}</strong>
+                    <span className="text-sm text-muted">{item === 'pdf' ? 'Print or share' : 'Edit in a sheet'}</span>
                   </span>
                 </label>
               ))}
@@ -125,40 +125,40 @@ export default function ExportButtons({
           </fieldset>
           {askMonthlyStudentScope && monthlyMonth ? <>
             <fieldset className="space-y-2">
-              <legend className="mb-2 text-sm font-semibold text-slate-800">Period</legend>
+              <legend className="mb-2 text-sm font-semibold text-ink">Period</legend>
               <label className={choiceClass(!range)}>
                 <input type="radio" name="export-period" checked={!range} onChange={() => setRange(false)}
-                  className="mt-1 accent-indigo-600" />
+                  className="mt-1 h-5 w-5 accent-primary" />
                 <span className="text-sm">Selected month · {monthLabel(monthlyMonth)}</span>
               </label>
               <label className={choiceClass(range)}>
                 <input type="radio" name="export-period" checked={range} onChange={() => setRange(true)}
-                  className="mt-1 accent-indigo-600" />
+                  className="mt-1 h-5 w-5 accent-primary" />
                 <span className="text-sm">Multiple months</span>
               </label>
-              {range && <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                <Field label="From month" className="!mb-0">
-                  <Input type="month" value={fromMonth} min="2000-01" max="2100-12"
+              {range && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <Field label="From month" htmlFor="export-from-month" className="!mb-0">
+                  <Input id="export-from-month" type="month" value={fromMonth} min="2000-01" max="2100-12"
                     onChange={(event) => setFromMonth(event.target.value)} />
                 </Field>
-                <Field label="To month" className="!mb-0">
-                  <Input type="month" value={toMonth} min="2000-01" max="2100-12"
+                <Field label="To month" htmlFor="export-to-month" className="!mb-0">
+                  <Input id="export-to-month" type="month" value={toMonth} min="2000-01" max="2100-12"
                     onChange={(event) => setToMonth(event.target.value)} />
                 </Field>
-                {rangeError && <p className="text-xs text-rose-600" role="alert">{rangeError}</p>}
+                {rangeError && <p className="text-sm text-rose-600 sm:col-span-2" role="alert">{rangeError}</p>}
               </div>}
             </fieldset>
             <fieldset className="space-y-2">
-              <legend className="mb-2 text-sm font-semibold text-slate-800">Students to include</legend>
+              <legend className="mb-2 text-sm font-semibold text-ink">Students to include</legend>
               {(['all', 'paid'] as const).map((item) => (
                 <label key={item} className={choiceClass(scope === item)}>
                   <input type="radio" name="export-scope" checked={scope === item}
-                    onChange={() => setScope(item)} className="mt-1 accent-indigo-600" />
+                    onChange={() => setScope(item)} className="mt-1 h-5 w-5 accent-primary" />
                   <span className="text-sm">{item === 'all' ? 'All students' : 'Fully paid only'}</span>
                 </label>
               ))}
             </fieldset>
-          </> : <p className="text-xs text-slate-500">The download uses your current filters.</p>}
+          </> : <p className="text-sm text-muted">The download uses your current filters.</p>}
         </div>
       </Modal>
     </div>

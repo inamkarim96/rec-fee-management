@@ -60,12 +60,12 @@ export function TrendChart({
     .map((p, index) => `${index === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(' ');
   const area = `${line} L ${(padX + (data.length - 1) * step).toFixed(1)} ${padTop + innerHeight} L ${padX} ${padTop + innerHeight} Z`;
-  const stroke = tone === 'emerald' ? '#10b981' : '#6366f1';
-  const fill = tone === 'emerald' ? '#34d399' : '#818cf8';
+  const stroke = tone === 'emerald' ? '#047857' : '#0f6b4f';
+  const fill = tone === 'emerald' ? '#10b981' : '#0f6b4f';
   const labelEvery = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(width / 68))));
 
   if (!data.length) {
-    return <div className="flex h-40 items-center justify-center text-sm text-slate-400">No data yet.</div>;
+    return <div className="flex h-40 items-center justify-center text-sm text-muted">No data yet.</div>;
   }
 
   return (
@@ -89,7 +89,7 @@ export function TrendChart({
             x2={width - padX}
             y1={padTop + innerHeight * ratio}
             y2={padTop + innerHeight * ratio}
-            stroke="#e2e8f0"
+            stroke="#d9e0dd"
             strokeDasharray="4 6"
           />
         ))}
@@ -107,8 +107,8 @@ export function TrendChart({
                 x={p.x}
                 y={height - 6}
                 textAnchor={index === 0 ? 'start' : index === data.length - 1 ? 'end' : 'middle'}
-                className="fill-slate-400"
-                fontSize="11"
+                className="fill-slate-500"
+                fontSize="12"
               >
                 {formatDateShort(p.date)}
               </text>
@@ -116,7 +116,7 @@ export function TrendChart({
           </g>
         ))}
       </svg>
-      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between text-xs text-muted">
         <span>Peak {formatMoneyShort(max)}</span>
         <span>{data.length} days</span>
       </div>
@@ -135,7 +135,7 @@ export function BarChart({ data, height = 190 }: { data: Point[]; height?: numbe
   const labelEvery = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(width / 54))));
 
   if (!data.length) {
-    return <div className="flex h-40 items-center justify-center text-sm text-slate-400">No data yet.</div>;
+    return <div className="flex h-40 items-center justify-center text-sm text-muted">No data yet.</div>;
   }
 
   return (
@@ -153,7 +153,7 @@ export function BarChart({ data, height = 190 }: { data: Point[]; height?: numbe
             x2={width}
             y1={padTop + innerHeight * ratio}
             y2={padTop + innerHeight * ratio}
-            stroke="#e2e8f0"
+            stroke="#d9e0dd"
             strokeDasharray="4 6"
           />
         ))}
@@ -168,8 +168,8 @@ export function BarChart({ data, height = 190 }: { data: Point[]; height?: numbe
                 width={barWidth}
                 height={barHeight}
                 rx={Math.min(3, barWidth / 2)}
-                fill={d.totalPaisa > 0 ? '#6366f1' : '#e2e8f0'}
-                opacity={d.totalPaisa > 0 ? 0.85 : 1}
+                fill={d.totalPaisa > 0 ? '#0f6b4f' : '#d9e0dd'}
+                opacity={d.totalPaisa > 0 ? 0.9 : 1}
               >
                 <title>
                   {formatDateShort(d.date)} — {formatMoney(d.totalPaisa)}
@@ -181,8 +181,8 @@ export function BarChart({ data, height = 190 }: { data: Point[]; height?: numbe
                   x={x + barWidth / 2}
                   y={height - 6}
                   textAnchor="middle"
-                  className="fill-slate-400"
-                  fontSize="11"
+                  className="fill-slate-500"
+                  fontSize="12"
                 >
                   {formatDateShort(d.date)}
                 </text>
@@ -191,7 +191,7 @@ export function BarChart({ data, height = 190 }: { data: Point[]; height?: numbe
           );
         })}
       </svg>
-      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between text-xs text-muted">
         <span>Peak {formatMoneyShort(max)}</span>
         <span>{data.length} days</span>
       </div>

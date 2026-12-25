@@ -4,6 +4,7 @@ import {
   Bus,
   ChevronRight,
   Download,
+  Eye,
   GraduationCap,
   Pencil,
   Plus,
@@ -14,6 +15,7 @@ import {
   UserRound,
   UserX,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { apiClient, errorDetails, qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -54,12 +56,14 @@ function studentInitials(name: string) {
 function studentColumns({
   transportOnly,
   canManage,
+  canCollect,
   onEdit,
   onChangeStatus,
   onArchive,
 }: {
   transportOnly: boolean;
   canManage: boolean;
+  canCollect: boolean;
   onEdit: (student: Student) => void;
   onChangeStatus: (student: Student) => void;
   onArchive: (student: Student) => void;
@@ -70,13 +74,13 @@ function studentColumns({
       header: 'Student',
       primary: true,
       cell: (student) => (
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-[11px] font-semibold text-white">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary-soft text-sm font-semibold text-primary">
             {studentInitials(student.name)}
           </span>
           <div className="min-w-0">
-            <p className="truncate font-medium text-slate-900">{student.name}</p>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="truncate font-medium text-ink">{student.name}</p>
+            <p className="truncate text-sm text-muted">
               {student.registrationNo} · s/o {student.fatherName}
             </p>
           </div>
@@ -99,11 +103,11 @@ function studentColumns({
       showFrom: 'lg',
       cell: (student) =>
         transportOnly ? (
-          <div className="flex flex-col">
+          <div className="flex flex-col items-start">
             <Badge tone={student.vanName ? 'sky' : 'emerald'}>
               {student.vanName ? 'Van' : 'Transport'}
             </Badge>
-            <span className="mt-1 text-[11px] text-slate-400">
+            <span className="mt-1 text-sm text-muted">
               {student.vanName
                 ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
                 : student.transportFeePaisa != null
@@ -112,11 +116,11 @@ function studentColumns({
             </span>
           </div>
         ) : (
-          <div className="flex flex-col">
+          <div className="flex flex-col items-start">
             <Badge tone={student.feeMethod === 'class_day' ? 'violet' : 'slate'}>
               {student.feeMethod === 'class_day' ? 'Per class day' : 'Monthly'}
             </Badge>
-            <span className="mt-1 text-[11px] text-slate-400">
+            <span className="mt-1 text-sm text-muted">
               {student.feeMethod === 'class_day'
                 ? student.classDayRatePaisa != null
                   ? `${formatMoney(student.classDayRatePaisa)} / day`
@@ -150,11 +154,11 @@ function studentColumns({
           <Money value={student.outstandingPaisa} tone="negative" className="font-medium" />
         ) : student.overpaidPaisa ? (
           <span className="font-medium">
-            <span className="text-emerald-600">+</span>
+            <span className="text-emerald-700">+</span>
             <Money value={student.overpaidPaisa} tone="positive" />
           </span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-slate-500">—</span>
         ),
     },
     {
@@ -164,7 +168,7 @@ function studentColumns({
         <div className="flex flex-col items-start gap-1">
           <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
           {student.status !== 'active' ? (
-            <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+            <span className="text-sm font-medium text-muted">
               {statusLabel(student.status)}
             </span>
           ) : null}
@@ -175,12 +179,26 @@ function studentColumns({
       key: 'actions',
       header: 'Actions',
       align: 'right',
+      sticky: true,
       cell: (student) => (
-        <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
-          <Link to={`/students/${student.id}`}>
-            <Button size="sm" variant="ghost" icon={<UserRound className="h-3.5 w-3.5" />}>
-              View
-            </Button>
+        <div
+          className="flex items-center justify-end gap-1"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {canCollect ? (
+            <Link to={`/collect?studentId=${student.id}`}>
+              <Button size="sm" variant="primary" icon={<Wallet className="h-4 w-4" />}>
+                Collect fee
+              </Button>
+            </Link>
+          ) : null}
+          <Link
+            to={`/students/${student.id}`}
+            aria-label={`View ${student.name}`}
+            title="View student"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-ink"
+          >
+            <Eye className="h-5 w-5" />
           </Link>
           {canManage ? (
             <>
@@ -197,7 +215,12 @@ function studentColumns({
                 onClick={() => onChangeStatus(student)}
               />
               {student.status === 'active' ? (
-                <IconButton label="Remove student from active list" icon={Trash2} variant="danger" onClick={() => onArchive(student)} />
+                <IconButton
+                  label="Remove student from active list"
+                  icon={Trash2}
+                  variant="danger"
+                  onClick={() => onArchive(student)}
+                />
               ) : null}
             </>
           ) : null}
@@ -211,6 +234,7 @@ function StudentCard({
   student,
   transportOnly,
   canManage,
+  canCollect,
   onEdit,
   onNavigate,
   onChangeStatus,
@@ -219,6 +243,7 @@ function StudentCard({
   student: Student;
   transportOnly: boolean;
   canManage: boolean;
+  canCollect: boolean;
   onEdit: (student: Student) => void;
   onNavigate: (student: Student) => void;
   onChangeStatus: (student: Student) => void;
@@ -237,47 +262,61 @@ function StudentCard({
       }}
       className="flex items-start gap-3"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary-soft text-sm font-semibold text-primary">
         {studentInitials(student.name)}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{student.name}</p>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="truncate text-base font-semibold text-ink">{student.name}</p>
+            <p className="truncate text-sm text-muted">
               {student.registrationNo} · s/o {student.fatherName}
             </p>
           </div>
           <StatusBadge status={student.feeStatus ?? 'NO_DUES'} />
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1">
-            <GraduationCap className="h-3 w-3 text-slate-400" />
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-600">
+          <span className="inline-flex items-center gap-1.5">
+            <GraduationCap className="h-4 w-4 text-slate-500" />
             {student.className ?? 'Unassigned'}
           </span>
           {transportOnly ? (
-            <span className="inline-flex items-center gap-1 text-sky-700">
-              <Bus className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 text-sky-700">
+              <Bus className="h-4 w-4" />
               {student.vanName
                 ? `${student.vanCode ? `${student.vanCode} · ` : ''}${student.vanName}`
                 : 'Transport'}
             </span>
           ) : null}
           <span>
-            Paid <span className="font-medium text-slate-700"><Money value={student.paidPaisa ?? 0} /></span>
+            Paid{' '}
+            <span className="font-medium text-slate-700">
+              <Money value={student.paidPaisa ?? 0} />
+            </span>
           </span>
           {student.outstandingPaisa ? (
-            <span className="font-medium text-rose-600">
+            <span className="font-medium text-due">
               Due <Money value={student.outstandingPaisa} tone="negative" />
             </span>
           ) : student.overpaidPaisa ? (
-            <span className="font-medium text-emerald-600">
+            <span className="font-medium text-emerald-700">
               +<Money value={student.overpaidPaisa} tone="positive" /> credit
             </span>
           ) : (
-            <span className="text-emerald-600">Clear</span>
+            <span className="text-emerald-700">Clear</span>
           )}
         </div>
+        {canCollect ? (
+          <div className="mt-3">
+            <Link
+              to={`/collect?studentId=${student.id}`}
+              onClick={(event) => event.stopPropagation()}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white transition hover:bg-primary-hover sm:w-auto"
+            >
+              <Wallet className="h-5 w-5" /> Collect fee
+            </Link>
+          </div>
+        ) : null}
       </div>
       <div className="flex shrink-0 flex-col items-center gap-2">
         {canManage ? (
@@ -288,7 +327,7 @@ function StudentCard({
                 event.stopPropagation();
                 onEdit(student);
               }}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition active:bg-slate-100"
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 active:bg-slate-100"
               aria-label={`Edit ${student.name}`}
             >
               <Pencil className="h-5 w-5" />
@@ -300,7 +339,7 @@ function StudentCard({
                   event.stopPropagation();
                   onArchive(student);
                 }}
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-rose-500 transition active:bg-rose-50"
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-rose-600 transition hover:bg-rose-50 active:bg-rose-50"
                 aria-label={`Remove ${student.name} from active students`}
               >
                 <Trash2 className="h-5 w-5" />
@@ -312,14 +351,22 @@ function StudentCard({
                 event.stopPropagation();
                 onChangeStatus(student);
               }}
-              className={`flex h-11 w-11 items-center justify-center rounded-xl transition active:bg-slate-100 ${student.status === 'active' ? 'text-rose-500' : 'text-emerald-600'}`}
-              aria-label={student.status === 'active' ? `Deactivate ${student.name}` : `Reactivate ${student.name}`}
+              className={`flex h-12 w-12 items-center justify-center rounded-xl transition hover:bg-slate-100 active:bg-slate-100 ${student.status === 'active' ? 'text-rose-600' : 'text-emerald-700'}`}
+              aria-label={
+                student.status === 'active'
+                  ? `Deactivate ${student.name}`
+                  : `Reactivate ${student.name}`
+              }
             >
-              {student.status === 'active' ? <UserX className="h-5 w-5" /> : <RotateCcw className="h-5 w-5" />}
+              {student.status === 'active' ? (
+                <UserX className="h-5 w-5" />
+              ) : (
+                <RotateCcw className="h-5 w-5" />
+              )}
             </button>
           </>
         ) : null}
-        <ChevronRight className="h-4 w-4 text-slate-300" />
+        <ChevronRight className="h-5 w-5 text-slate-400" />
       </div>
     </div>
   );
@@ -435,7 +482,7 @@ export default function StudentsPage({
         }
       />
 
-      <div className="card mb-4 p-3">
+      <div className="card mb-4 p-4">
         <div className="flex items-center gap-2 md:hidden">
           <div className="min-w-0 flex-1">
             <SearchInput
@@ -446,13 +493,13 @@ export default function StudentsPage({
           </div>
           <Button
             variant="secondary"
-            icon={<SlidersHorizontal className="h-4 w-4" />}
+            icon={<SlidersHorizontal className="h-5 w-5" />}
             onClick={() => setFiltersOpen(true)}
             className="shrink-0"
           >
             Filters
             {activeFilters ? (
-              <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-semibold text-white">
+              <span className="ml-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-sm font-semibold text-white">
                 {activeFilters}
               </span>
             ) : null}
@@ -460,33 +507,64 @@ export default function StudentsPage({
         </div>
 
         {activeFilters ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 md:hidden">
+          <div className="mt-3 flex flex-wrap items-center gap-2 md:hidden">
             {sessionId ? (
-              <FilterChip label={(bootstrap?.sessions ?? []).find((s) => String(s.id) === sessionId)?.name ?? 'Session'} onClear={() => setSessionId('')} />
+              <FilterChip
+                label={
+                  (bootstrap?.sessions ?? []).find((s) => String(s.id) === sessionId)?.name ??
+                  'Session'
+                }
+                onClear={() => setSessionId('')}
+              />
             ) : null}
             {classId ? (
-              <FilterChip label={(bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'} onClear={() => setClassId('')} />
+              <FilterChip
+                label={
+                  (bootstrap?.classes ?? []).find((k) => String(k.id) === classId)?.name ?? 'Class'
+                }
+                onClear={() => setClassId('')}
+              />
             ) : null}
-            {status !== 'active' ? <FilterChip label={statusLabel(status)} onClear={() => setStatus('active')} /> : null}
+            {status !== 'active' ? (
+              <FilterChip label={statusLabel(status)} onClear={() => setStatus('active')} />
+            ) : null}
             {!transportOnly && transportFilter !== 'all' ? (
-              <FilterChip label={transportFilter === 'used' ? 'Using transport' : 'No transport'}
-                onClear={() => setTransportFilter('all')} />
+              <FilterChip
+                label={transportFilter === 'used' ? 'Using transport' : 'No transport'}
+                onClear={() => setTransportFilter('all')}
+              />
             ) : null}
-            <button type="button" onClick={resetFilters} className="inline-flex min-h-10 items-center px-2 text-xs font-medium text-indigo-600">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex min-h-12 items-center px-2 text-sm font-semibold text-primary hover:underline"
+            >
               Clear all
             </button>
           </div>
         ) : null}
 
-        <div className="hidden gap-2.5 md:grid md:grid-cols-2 lg:grid-cols-5 xl:grid-cols-[1fr_170px_160px_160px_160px]">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by name, registration no, father or contact…"
-            className="min-w-0 md:col-span-2 lg:col-span-1"
-          />
-          <Field className="!mb-0 min-w-0">
+        <div
+          className={`hidden gap-3 md:grid md:grid-cols-2 ${
+            transportOnly ? 'xl:grid-cols-4' : 'xl:grid-cols-5'
+          }`}
+        >
+          <Field
+            label="Search students"
+            className="min-w-0 md:col-span-2 xl:col-span-1"
+            htmlFor="students-search"
+          >
+            <SearchInput
+              id="students-search"
+              value={search}
+              onChange={setSearch}
+              placeholder="Name, reg. no, father or contact…"
+              className="min-w-0"
+            />
+          </Field>
+          <Field label="Academic session" className="min-w-0" htmlFor="students-session">
             <Select
+              id="students-session"
               value={sessionId}
               onChange={(event) => setSessionId(event.target.value)}
               aria-label="Filter by session"
@@ -499,8 +577,9 @@ export default function StudentsPage({
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0 min-w-0">
+          <Field label="Class" className="min-w-0" htmlFor="students-class">
             <Select
+              id="students-class"
               value={classId}
               onChange={(event) => setClassId(event.target.value)}
               aria-label="Filter by class"
@@ -513,8 +592,13 @@ export default function StudentsPage({
               ))}
             </Select>
           </Field>
-          <Field className="!mb-0 min-w-0">
-            <Select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status">
+          <Field label="Status" className="min-w-0" htmlFor="students-status">
+            <Select
+              id="students-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              aria-label="Filter by status"
+            >
               <option value="active">Active</option>
               <option value="all">All statuses</option>
               <option value="inactive">Inactive</option>
@@ -523,26 +607,35 @@ export default function StudentsPage({
               <option value="withdrawn">Withdrawn</option>
             </Select>
           </Field>
-          {!transportOnly && (
-            <Field className="!mb-0 min-w-0">
-              <Select value={transportFilter} onChange={(event) => setTransportFilter(event.target.value)}
-                aria-label="Filter by transport">
+          {!transportOnly ? (
+            <Field label="Transport" className="min-w-0" htmlFor="students-transport">
+              <Select
+                id="students-transport"
+                value={transportFilter}
+                onChange={(event) => setTransportFilter(event.target.value)}
+                aria-label="Filter by transport"
+              >
                 <option value="all">All</option>
                 <option value="used">Using transport</option>
                 <option value="none">No transport</option>
               </Select>
             </Field>
-          )}
+          ) : null}
         </div>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
-        <p className="text-xs text-slate-500">
-          {status === 'active' ? 'Showing active students' : 'Showing students matching the selected status'}.
-          {transportOnly ? ' Only students using transport appear here.' : ' Transport is optional and managed separately.'}
+        <p className="text-sm text-muted">
+          {status === 'active'
+            ? 'Showing active students'
+            : 'Showing students matching the selected status'}
+          .
+          {transportOnly
+            ? ' Only students using transport appear here.'
+            : ' Transport is optional and managed separately.'}
         </p>
         {data ? (
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-700">
+          <span className="rounded-full bg-primary-soft px-3.5 py-1 text-sm font-semibold text-primary">
             {data.total.toLocaleString()} {data.total === 1 ? 'student' : 'students'} found
           </span>
         ) : null}
@@ -581,15 +674,22 @@ export default function StudentsPage({
               columns={studentColumns({
                 transportOnly,
                 canManage: has('students.manage'),
+                canCollect: has('payments.create'),
                 onEdit: openEdit,
                 onChangeStatus: setStatusStudent,
                 onArchive: setArchivingStudent,
-              }).filter((column) => column.key !== 'method' || transportOnly || bootstrap?.tuitionFeeEnabled !== false)}
+              }).filter(
+                (column) =>
+                  column.key !== 'method' ||
+                  transportOnly ||
+                  bootstrap?.tuitionFeeEnabled !== false,
+              )}
               renderCard={(student) => (
                 <StudentCard
                   student={student}
                   transportOnly={transportOnly}
                   canManage={has('students.manage')}
+                  canCollect={has('payments.create')}
                   onEdit={openEdit}
                   onNavigate={(item) => navigate(`/students/${item.id}`)}
                   onChangeStatus={setStatusStudent}
@@ -612,7 +712,7 @@ export default function StudentsPage({
         )}
       </div>
 
-      <p className="mt-3 text-xs text-slate-400">
+      <p className="mt-3 text-sm text-muted">
         Showing contribution position as of today. Outstanding is calculated from all contribution obligations.
         {data ? ` Last updated ${formatDate(bootstrap?.today ?? '')}.` : ''}
       </p>
@@ -621,7 +721,7 @@ export default function StudentsPage({
         <button
           type="button"
           onClick={openCreate}
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 transition active:scale-95 md:hidden"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/30 transition active:scale-95 md:hidden"
           aria-label="Add student"
         >
           <Plus className="h-6 w-6" />
@@ -923,7 +1023,7 @@ function ImportStudentsModal({
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-slate-500">
+          <p className="text-sm text-muted">
             Required columns: <strong>Registration No</strong>, <strong>Student Name</strong>,{' '}
             <strong>Father&apos;s Name</strong> and <strong>Class</strong>.
           </p>
@@ -935,13 +1035,13 @@ function ImportStudentsModal({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center transition hover:border-indigo-300 hover:bg-indigo-50/40"
+          className="flex min-h-12 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-slate-50 px-4 py-8 text-center transition hover:border-primary/50 hover:bg-primary-soft"
         >
-          <Upload className="h-6 w-6 text-slate-400" />
+          <Upload className="h-6 w-6 text-slate-500" />
           <span className="text-sm font-medium text-slate-700">
             {file ? file.name : 'Click to choose a .csv or .xlsx file'}
           </span>
-          <span className="text-xs text-slate-400">Maximum file size 10 MB</span>
+          <span className="text-sm text-muted">Maximum file size 10 MB</span>
         </button>
         <input
           ref={inputRef}
@@ -959,7 +1059,7 @@ function ImportStudentsModal({
               {result.errorCount > 0 ? <Badge tone="rose">{result.errorCount} errors</Badge> : null}
             </div>
             {result.errors.length > 0 ? (
-              <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto text-xs text-rose-600">
+              <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto text-sm text-rose-600">
                 {result.errors.map((row) => (
                   <li key={row.line}>
                     Row {row.line}: {row.message}

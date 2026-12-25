@@ -407,14 +407,14 @@ export default function StudentPicker({
   const renderResults = (mobile: boolean) => {
     if (loading && options.length === 0) {
       return (
-        <p className={cx('px-3 py-8 text-center text-sm text-slate-400', mobile && 'py-10')}>
+        <p className={cx('px-3 py-8 text-center text-sm text-muted', mobile && 'py-10')}>
           Loading students…
         </p>
       );
     }
     if (options.length === 0) {
       return (
-        <p className={cx('px-3 py-8 text-center text-sm text-slate-400', mobile && 'py-10')}>
+        <p className={cx('px-3 py-8 text-center text-sm text-muted', mobile && 'py-10')}>
           No matching {transportOnly ? 'transport ' : ''}students found
           {classId ? ' in this class' : ''}.
         </p>
@@ -428,28 +428,28 @@ export default function StudentPicker({
         onClick={() => select(option)}
         className={cx(
           mobile
-            ? 'touch-manipulation flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition active:bg-indigo-50'
-            : 'touch-manipulation flex min-h-[56px] w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-xs transition sm:grid sm:min-h-0 sm:grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] sm:py-2',
-          index === highlight ? 'bg-indigo-50 text-indigo-950' : 'hover:bg-slate-50',
+            ? 'touch-manipulation flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition active:bg-primary-soft'
+            : 'touch-manipulation flex min-h-12 w-full items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-sm transition sm:grid sm:grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] sm:py-2',
+          index === highlight ? 'bg-primary-soft text-ink' : 'hover:bg-slate-50',
         )}
       >
         {mobile ? (
           <>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-[15px] font-semibold text-slate-900">
+                <span className="truncate text-base font-semibold text-ink">
                   <HighlightText text={option.name} query={debouncedSearch || query} />
                 </span>
                 {option.transportEnabled ? (
                   <span
                     title="Uses transport"
-                    className="inline-flex shrink-0 items-center rounded bg-sky-50 px-1 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200"
+                    className="inline-flex shrink-0 items-center rounded-lg bg-sky-50 px-1.5 py-0.5 text-sm font-medium text-sky-700 ring-1 ring-sky-200"
                   >
-                    <Bus className="h-2.5 w-2.5" />
+                    <Bus className="h-3.5 w-3.5" />
                   </span>
                 ) : null}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-slate-500">
+              <span className="mt-0.5 block truncate text-sm text-muted">
                 <span className="font-mono">
                   <HighlightText text={option.registrationNo} query={debouncedSearch || query} />
                 </span>
@@ -461,38 +461,38 @@ export default function StudentPicker({
                 ) : null}
               </span>
             </span>
-            <span className="shrink-0 text-right text-xs font-medium text-slate-600">
+            <span className="shrink-0 text-right text-sm font-medium text-slate-700">
               {option.className ?? '—'}
             </span>
           </>
         ) : (
           <>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-1.5">
-              <span className="flex items-center gap-1.5 truncate font-medium text-slate-900">
+              <span className="flex items-center gap-1.5 truncate font-medium text-ink">
                 <HighlightText text={option.name} query={debouncedSearch || query} />
                 {option.transportEnabled ? (
                   <span
                     title="Uses transport"
-                    className="inline-flex shrink-0 items-center rounded bg-sky-50 px-1 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200"
+                    className="inline-flex shrink-0 items-center rounded-lg bg-sky-50 px-1.5 py-0.5 text-sm font-medium text-sky-700 ring-1 ring-sky-200"
                   >
-                    <Bus className="h-2.5 w-2.5" />
+                    <Bus className="h-3.5 w-3.5" />
                   </span>
                 ) : null}
               </span>
-              <span className="truncate font-mono text-[11px] text-slate-500 sm:hidden">
+              <span className="truncate font-mono text-sm text-muted sm:hidden">
                 <HighlightText text={option.registrationNo} query={debouncedSearch || query} />
               </span>
-              <span className="truncate text-[11px] text-slate-500 sm:hidden">
+              <span className="truncate text-sm text-muted sm:hidden">
                 s/o <HighlightText text={option.fatherName} query={fatherName || debouncedSearch || query} />
               </span>
             </span>
-            <span className="hidden truncate font-mono text-[11px] text-slate-600 sm:block">
+            <span className="hidden truncate font-mono text-sm text-slate-700 sm:block">
               <HighlightText text={option.registrationNo} query={debouncedSearch || query} />
             </span>
-            <span className="hidden truncate text-slate-600 sm:block">
+            <span className="hidden truncate text-slate-700 sm:block">
               <HighlightText text={option.fatherName} query={fatherName || debouncedSearch || query} />
             </span>
-            <span className="flex shrink-0 items-center justify-end gap-1 truncate text-right font-medium text-slate-500">
+            <span className="flex shrink-0 items-center justify-end gap-1 truncate text-right font-medium text-muted">
               {option.className ?? '—'}
             </span>
           </>
@@ -506,16 +506,16 @@ export default function StudentPicker({
       {value ? (
         <div
           className={cx(
-            'flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2',
+            'flex items-center gap-2.5 rounded-xl border border-primary/30 bg-primary-soft/50 px-3 py-2',
             disabled && 'bg-slate-50 opacity-70',
           )}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-            <UserRound className="h-4 w-4" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <UserRound className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900">{value.name}</p>
-            <p className="truncate text-xs text-slate-600">
+            <p className="truncate text-base font-semibold text-ink">{value.name}</p>
+            <p className="truncate text-sm text-muted">
               <span className="font-mono">{value.registrationNo}</span> · {value.className ?? 'Unassigned'} · s/o {value.fatherName}
             </p>
           </div>
@@ -523,7 +523,7 @@ export default function StudentPicker({
             <button
               type="button"
               onClick={clearSelection}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-white hover:text-indigo-900"
+              className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-primary transition hover:bg-white hover:text-primary-hover"
               aria-label="Change student"
             >
               <span>Change</span>
@@ -539,14 +539,14 @@ export default function StudentPicker({
           onClick={openMobileSearch}
           className="input flex items-center gap-2 text-left"
         >
-          <Search className="h-4 w-4 shrink-0 text-slate-400" />
-          <span className={cx('truncate', query ? 'text-slate-900' : 'text-slate-400')}>
+          <Search className="h-5 w-5 shrink-0 text-muted" />
+          <span className={cx('truncate', query ? 'text-ink' : 'text-slate-400')}>
             {query || placeholder}
           </span>
         </button>
       ) : (
         <div className="relative w-full min-w-0">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
           <input
             ref={inputRef}
             id={id}
@@ -576,10 +576,10 @@ export default function StudentPicker({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="absolute right-0.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="absolute right-0.5 top-1/2 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-slate-100 hover:text-ink"
               aria-label="Clear search text"
             >
-              <X className="h-4 w-4" />
+              <X className="h-5 w-5" />
             </button>
           ) : null}
         </div>
@@ -590,9 +590,9 @@ export default function StudentPicker({
             <div
               ref={menuRef}
               style={menuStyle ?? { position: 'fixed', left: 8, right: 8, top: 72 }}
-              className="z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+              className="z-50 flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xl"
             >
-              <div className="hidden shrink-0 grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:grid">
+              <div className="hidden shrink-0 grid-cols-[1.35fr_0.9fr_1.15fr_0.7fr] gap-2 border-b border-line bg-slate-50 px-3 py-2 text-sm font-semibold text-muted sm:grid">
                 <span>Student Name</span>
                 <span>Reg. No.</span>
                 <span>Father&apos;s Name</span>
@@ -602,7 +602,7 @@ export default function StudentPicker({
                 {renderResults(false)}
               </div>
               {options.length > 0 ? (
-                <div className="hidden shrink-0 items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[10px] text-slate-400 sm:flex">
+                <div className="hidden shrink-0 items-center justify-between border-t border-line bg-slate-50/70 px-3 py-2 text-sm text-muted sm:flex">
                   <span>↑↓ navigate · Enter to select · Esc to close</span>
                   <span>{options.length} shown</span>
                 </div>
@@ -622,22 +622,22 @@ export default function StudentPicker({
               className="fixed inset-x-0 z-[100] flex flex-col bg-white"
               style={mobileViewport ?? { top: 0, height: '100dvh' }}
             >
-              <div className="flex items-center gap-2 border-b border-slate-200 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+              <div className="flex items-center gap-2 border-b border-line px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
                 <button
                   type="button"
                   onClick={closeMobileSearch}
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                  className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-slate-100 hover:text-ink"
                   aria-label="Close search"
                 >
                   <X className="h-5 w-5" />
                 </button>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <h2 className="truncate text-base font-semibold text-slate-900">Search students</h2>
+                  <h2 className="truncate text-lg font-semibold text-ink">Search students</h2>
                 </div>
               </div>
-              <div className="border-b border-slate-100 p-3">
+              <div className="border-b border-line p-3">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
                   <input
                     ref={mobileInputRef}
                     type="search"
@@ -661,14 +661,14 @@ export default function StudentPicker({
                         onQueryChange('');
                         mobileInputRef.current?.focus();
                       }}
-                      className="absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400"
+                      className="absolute right-1.5 top-1/2 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-slate-100 hover:text-ink"
                     >
-                      <X className="h-4 w-4" />
+                      <X className="h-5 w-5" />
                     </button>
                   ) : null}
                 </div>
                 {classId ? (
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-sm text-muted">
                     Searching only the selected class. Close and clear the class filter to search everyone.
                   </p>
                 ) : null}
@@ -676,7 +676,7 @@ export default function StudentPicker({
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
                 {renderResults(true)}
               </div>
-              <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[11px] text-slate-400">
+              <div className="flex items-center justify-between border-t border-line px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-sm text-muted">
                 <span>{options.length ? `${options.length} student${options.length === 1 ? '' : 's'} shown` : 'Type to search'}</span>
                 <span>Tap a student to select</span>
               </div>
