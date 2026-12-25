@@ -10,7 +10,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, useDebounced } from '../lib/api';
+import { cachedGet, readApiCache, useDebounced } from '../lib/api';
 import { cx, formatDate, formatMoney } from '../lib/format';
 import type { SearchResults } from '../lib/types';
 
@@ -31,7 +31,8 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
   const [viewportStyle, setViewportStyle] = useState<CSSProperties>();
-  const debounced = useDebounced(query, 220);
+  const requestSeq = useRef(0);
+  const debounced = useDebounced(query, 120);
 
   useEffect(() => {
     if (!open) return;
@@ -66,27 +67,33 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
   useEffect(() => {
     if (!open) return;
     const term = debounced.trim();
+    const seq = ++requestSeq.current;
     if (term.length < 2) {
       setResults(null);
       setLoading(false);
       return;
     }
-    const controller = new AbortController();
+    const path = `/search?q=${encodeURIComponent(term)}`;
+    const cached = readApiCache<SearchResults>(path);
+    if (cached) {
+      setResults(cached);
+      setActive(0);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    api<SearchResults>(`/search?q=${encodeURIComponent(term)}`, { signal: controller.signal })
+    cachedGet<SearchResults>(path)
       .then((data) => {
-        if (!controller.signal.aborted) {
-          setResults(data);
-          setActive(0);
-        }
+        if (seq !== requestSeq.current) return;
+        setResults(data);
+        setActive(0);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResults(null);
+        if (seq === requestSeq.current) setResults(null);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (seq === requestSeq.current) setLoading(false);
       });
-    return () => controller.abort();
   }, [debounced, open]);
 
   const items = useMemo<PaletteItem[]>(() => {
@@ -148,6 +155,8 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
   if (!open) return null;
 
   const term = query.trim();
+  const pending = term.length >= 2 && debounced.trim() !== term;
+  const busy = loading || pending;
 
   return createPortal(
     <div
@@ -171,7 +180,7 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
             aria-label="Search students, receipts and classes"
             className="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-slate-400"
           />
-          {loading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" /> : null}
+          {busy ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" /> : null}
           <button
             type="button"
             onClick={onClose}
@@ -190,10 +199,15 @@ export default function SearchPalette({ open, onClose }: { open: boolean; onClos
                 Type at least two characters — student name, registration no, receipt no or class.
               </p>
             </div>
-          ) : items.length === 0 && !loading ? (
+          ) : items.length === 0 && !busy ? (
             <div className="px-4 py-10 text-center">
               <p className="text-base font-medium text-slate-700">No results for “{term}”</p>
               <p className="mt-1 text-sm text-muted">Try a different name, number or class.</p>
+            </div>
+          ) : items.length === 0 && busy ? (
+            <div className="flex items-center justify-center gap-2 px-4 py-10 text-muted">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              <span className="text-base">Searching…</span>
             </div>
           ) : (
             <div className="space-y-1">

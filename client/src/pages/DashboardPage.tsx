@@ -524,7 +524,7 @@ function StatMoney({
             : 'text-ink';
   return (
     <>
-      <span className={`whitespace-nowrap tabular-nums ${toneClass}`}>
+      <span className={`whitespace-nowrap tabular-nums sm:hidden ${toneClass}`}>
         {formatMoneyShort(value)}
       </span>
       <span className="hidden sm:inline">

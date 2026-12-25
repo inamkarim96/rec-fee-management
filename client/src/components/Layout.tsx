@@ -20,6 +20,7 @@ import { useToast } from '../context/ToastContext';
 import { api, errorDetails } from '../lib/api';
 import { cx, formatDate } from '../lib/format';
 import { findNavTitle, NAV_SECTIONS } from '../lib/nav';
+import { prefetchRoute } from '../lib/routeLoaders';
 import { Avatar, Button, Field, Input, Modal } from './ui';
 import GuideDrawer from './GuideDrawer';
 import SearchPalette from './SearchPalette';
@@ -69,6 +70,8 @@ function SidebarBody({
                     to={item.to}
                     end={item.end}
                     onClick={onNavigate}
+                    onPointerEnter={() => prefetchRoute(item.to)}
+                    onFocus={() => prefetchRoute(item.to)}
                     className={({ isActive }) =>
                       cx(
                         'group flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-base font-medium transition',
@@ -168,6 +171,8 @@ function BottomNav({ onMore }: { onMore: () => void }) {
               key={item.to}
               to={item.to}
               end={item.end}
+              onPointerEnter={() => prefetchRoute(item.to)}
+              onFocus={() => prefetchRoute(item.to)}
               className={cx(
                 'flex min-h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-xs font-medium transition',
                 active ? 'bg-primary-soft font-semibold text-primary' : 'text-muted active:bg-slate-100',

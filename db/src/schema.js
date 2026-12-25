@@ -500,6 +500,22 @@ const migrations = [
       $$;
     `,
   },
+  {
+    version: 9,
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_obligations_transport_positive
+        ON fee_obligations(student_id) WHERE transport_paisa > 0;
+      CREATE INDEX IF NOT EXISTS idx_payments_student_posted
+        ON payments(student_id) WHERE status = 'posted';
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+          EXECUTE 'CREATE INDEX IF NOT EXISTS idx_students_contact_trgm ON students USING gin (contact gin_trgm_ops)';
+        END IF;
+      END;
+      $$;
+    `,
+  },
 ];
 
 export async function migrate(db) {

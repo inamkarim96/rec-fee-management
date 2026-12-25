@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api } from '../lib/api';
+import { api, cachedGet } from '../lib/api';
 import { setPaymentMethodLabels, sortClassesBySchoolSequence } from '../lib/format';
 import type { Bootstrap, User } from '../lib/types';
 
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadBootstrap = useCallback(async () => {
-    const data = await api<Bootstrap>('/meta/bootstrap');
+    const data = await cachedGet<Bootstrap>('/meta/bootstrap');
     setBootstrap({ ...data, classes: sortClassesBySchoolSequence(data.classes) });
     setPaymentMethodLabels(data.allPaymentMethods ?? data.paymentMethods);
     if (data.orgName) setOrgName(data.orgName);
@@ -48,22 +48,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Public metadata and the session check are independent, so fetch them
+      // together. cachedGet also collapses StrictMode's duplicate mount effects
+      // into one network request.
+      const publicMetaPromise = cachedGet<{ orgName: string; googleClientId?: string | null }>(
+        '/meta/public',
+      ).catch(() => null);
       try {
-        const publicMeta = await api<{ orgName: string; googleClientId?: string | null }>('/meta/public');
-        if (!cancelled) {
+        const me = await cachedGet<{ user: User }>('/auth/me');
+        if (cancelled) return;
+        setUser(me.user);
+        const [publicMeta] = await Promise.all([
+          publicMetaPromise,
+          loadBootstrap(),
+        ]);
+        if (publicMeta && !cancelled) {
           if (publicMeta.orgName) setOrgName(publicMeta.orgName);
           if (publicMeta.googleClientId) setGoogleClientId(publicMeta.googleClientId);
         }
       } catch {
-        // The API may be starting; the sign-in screen still works with defaults.
-      }
-      try {
-        const me = await api<{ user: User }>('/auth/me');
-        if (cancelled) return;
-        setUser(me.user);
-        await loadBootstrap();
-      } catch {
+        const publicMeta = await publicMetaPromise;
         if (!cancelled) {
+          if (publicMeta?.orgName) setOrgName(publicMeta.orgName);
+          if (publicMeta?.googleClientId) setGoogleClientId(publicMeta.googleClientId);
           setUser(null);
           setBootstrap(null);
         }

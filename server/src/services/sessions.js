@@ -71,36 +71,84 @@ export function serializeSession(row) {
 }
 
 export async function listSessions(db) {
+  // Aggregate once per table instead of running correlated payment lookups for
+  // every session/student/period row.
   const rows = await db.all(
-    `SELECT s.*,
-       (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id) AS enrolled_students,
-       (SELECT COUNT(*) FROM student_enrollments e WHERE e.session_id = s.id AND e.status = 'enrolled') AS active_students,
-       (SELECT COALESCE(SUM(o.amount_due_paisa), 0)
-        FROM fee_obligations o
-        WHERE o.session_id = s.id
-          AND o.period BETWEEN substr(s.start_date, 1, 7) AND substr(s.end_date, 1, 7)) AS expected_paisa,
-       (SELECT COALESCE(SUM(p.amount_paisa), 0)
-        FROM payments p
-        WHERE p.session_id = s.id AND p.status = 'posted'
-          AND p.payment_date BETWEEN s.start_date AND s.end_date) AS collected_paisa,
-       (SELECT COALESCE(SUM(CASE WHEN b.expected > b.paid THEN b.expected - b.paid ELSE 0 END), 0)
-        FROM (
-          SELECT o.student_id, o.period,
-                 SUM(o.amount_due_paisa) AS expected,
-                 COALESCE((
-                   SELECT SUM(p.amount_paisa) FROM payments p
-                   WHERE p.student_id = o.student_id AND p.session_id = s.id
-                     AND p.status = 'posted'
-                     AND substr(p.payment_date, 1, 7) = o.period
-                 ), 0) AS paid
-          FROM fee_obligations o
-          WHERE o.session_id = s.id
-            AND o.period BETWEEN substr(s.start_date, 1, 7) AND substr(s.end_date, 1, 7)
-          GROUP BY o.student_id, o.period
-        ) b) AS outstanding_paisa,
-       (SELECT COUNT(*) FROM promotion_records pr WHERE pr.from_session_id = s.id AND pr.status = 'applied') AS promoted_out,
-       (SELECT COUNT(*) FROM promotion_records pr WHERE pr.to_session_id = s.id AND pr.status = 'applied') AS promoted_in
+    `WITH session_bounds AS (
+       SELECT id, start_date, end_date,
+              substr(start_date, 1, 7) AS start_period,
+              substr(end_date, 1, 7) AS end_period
+       FROM academic_sessions
+     ),
+     enrollment_counts AS (
+       SELECT session_id,
+              COUNT(*) AS enrolled_students,
+              COUNT(*) FILTER (WHERE status = 'enrolled') AS active_students
+       FROM student_enrollments
+       GROUP BY session_id
+     ),
+     payment_totals AS (
+       SELECT p.session_id,
+              COALESCE(SUM(p.amount_paisa), 0) AS collected_paisa
+       FROM payments p
+       JOIN session_bounds b ON b.id = p.session_id
+       WHERE p.status = 'posted'
+         AND p.payment_date BETWEEN b.start_date AND b.end_date
+       GROUP BY p.session_id
+     ),
+     payment_by_period AS (
+       SELECT p.session_id, p.student_id, substr(p.payment_date, 1, 7) AS period,
+              SUM(p.amount_paisa) AS paid
+       FROM payments p
+       WHERE p.status = 'posted'
+       GROUP BY p.session_id, p.student_id, substr(p.payment_date, 1, 7)
+     ),
+     obligation_rows AS (
+       SELECT o.session_id, o.student_id, o.period,
+              SUM(o.amount_due_paisa) AS expected,
+              COALESCE(SUM(pp.paid), 0) AS paid
+       FROM fee_obligations o
+       JOIN session_bounds b ON b.id = o.session_id
+       LEFT JOIN payment_by_period pp
+         ON pp.session_id = o.session_id
+        AND pp.student_id = o.student_id
+        AND pp.period = o.period
+       WHERE o.period BETWEEN b.start_period AND b.end_period
+       GROUP BY o.session_id, o.student_id, o.period
+     ),
+     obligation_summary AS (
+       SELECT session_id,
+              SUM(expected) AS expected_paisa,
+              SUM(CASE WHEN expected > paid THEN expected - paid ELSE 0 END) AS outstanding_paisa
+       FROM obligation_rows
+       GROUP BY session_id
+     ),
+     promotion_counts AS (
+       SELECT session_id,
+              SUM(promoted_out) AS promoted_out,
+              SUM(promoted_in) AS promoted_in
+       FROM (
+         SELECT from_session_id AS session_id, 1 AS promoted_out, 0 AS promoted_in
+         FROM promotion_records WHERE status = 'applied'
+         UNION ALL
+         SELECT to_session_id AS session_id, 0 AS promoted_out, 1 AS promoted_in
+         FROM promotion_records WHERE status = 'applied'
+       ) moves
+       GROUP BY session_id
+     )
+     SELECT s.*,
+            COALESCE(ec.enrolled_students, 0) AS enrolled_students,
+            COALESCE(ec.active_students, 0) AS active_students,
+            COALESCE(os.expected_paisa, 0) AS expected_paisa,
+            COALESCE(pt.collected_paisa, 0) AS collected_paisa,
+            COALESCE(os.outstanding_paisa, 0) AS outstanding_paisa,
+            COALESCE(pc.promoted_out, 0) AS promoted_out,
+            COALESCE(pc.promoted_in, 0) AS promoted_in
      FROM academic_sessions s
+     LEFT JOIN enrollment_counts ec ON ec.session_id = s.id
+     LEFT JOIN payment_totals pt ON pt.session_id = s.id
+     LEFT JOIN obligation_summary os ON os.session_id = s.id
+     LEFT JOIN promotion_counts pc ON pc.session_id = s.id
      ORDER BY s.start_date DESC, s.id DESC`,
   );
   return rows.map((row) => ({

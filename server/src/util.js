@@ -1,5 +1,46 @@
 export const PKT_TIMEZONE = 'Asia/Karachi';
 
+// Intl formatters are expensive to construct; reuse them across requests.
+const pktDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: PKT_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const pktFileStampFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: PKT_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const monthLabelFormatter = new Intl.DateTimeFormat('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const longDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const pktDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: PKT_TIMEZONE,
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+const paisaFormatter = new Intl.NumberFormat('en-PK', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export class HttpError extends Error {
   constructor(status, code, message, details = undefined, retryAfterSeconds = undefined) {
     super(message);
@@ -20,12 +61,7 @@ export function nowIso() {
 
 /** Current business date in Pakistan Standard Time, as YYYY-MM-DD. */
 export function todayPKT() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: PKT_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return pktDateFormatter.format(new Date());
 }
 
 export function currentPeriodPKT() {
@@ -86,50 +122,23 @@ export function periodsBetween(startPeriod, endPeriod) {
 
 export function monthLabel(period) {
   const [y, m] = period.split('-').map(Number);
-  return new Intl.DateTimeFormat('en-GB', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return monthLabelFormatter.format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 export function formatDateLong(date) {
   if (!date) return '—';
   const [y, m, d] = date.split('-').map(Number);
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(y, m - 1, d)));
+  return longDateFormatter.format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 export function formatDateTimePKT(iso) {
   if (!iso) return '—';
-  return (
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: PKT_TIMEZONE,
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }).format(new Date(iso)) + ' PKT'
-  );
+  return pktDateTimeFormatter.format(new Date(iso)) + ' PKT';
 }
 
 export function formatDateTimeFileStamp(iso = nowIso()) {
   const d = new Date(iso);
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: PKT_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(d);
+  const parts = pktFileStampFormatter.formatToParts(d);
   const get = (t) => parts.find((p) => p.type === t)?.value ?? '00';
   return `${get('year')}${get('month')}${get('day')}-${get('hour')}${get('minute')}`;
 }
@@ -172,10 +181,7 @@ export function parseMoneyToPaisa(value) {
 
 export function formatPaisa(paisa, { symbol = false, currency = 'Rs' } = {}) {
   const value = Number(paisa || 0) / 100;
-  const formatted = new Intl.NumberFormat('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  const formatted = paisaFormatter.format(value);
   return symbol ? `${currency} ${formatted}` : formatted;
 }
 

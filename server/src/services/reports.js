@@ -228,39 +228,91 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
   const period = month;
   const start = monthStart(period);
   const end = monthEnd(period);
-  const meta = await studentMetaMap(db);
-  const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, name');
-  const classById = new Map(classes.map((c) => [c.id, c]));
 
   const monthObligationParams = [period];
   const monthObligationFilter = sessionId
     ? ` AND session_id = $${monthObligationParams.push(Number(sessionId))}`
     : '';
-  const monthObligations = new Map();
-  for (const row of await db.all(
-    `SELECT student_id, class_id, amount_due_paisa, method, detail,
-            tuition_paisa, transport_paisa, other_paisa, discount_paisa, session_id
-     FROM fee_obligations WHERE period = $1${monthObligationFilter}`,
-    monthObligationParams,
-  )) {
-    monthObligations.set(row.student_id, row);
-  }
-
   const monthPaymentParams = [start, end];
   const monthPaymentFilter = sessionId
     ? ` AND p.session_id = $${monthPaymentParams.push(Number(sessionId))}`
     : '';
+  const cumulativeExpectedParams = [period];
+  const cumulativeExpectedFilter = sessionId
+    ? ` AND session_id = $${cumulativeExpectedParams.push(Number(sessionId))}`
+    : '';
+  const cumulativePaidParams = [end];
+  const cumulativePaidFilter = sessionId
+    ? ` AND session_id = $${cumulativePaidParams.push(Number(sessionId))}`
+    : '';
+
+  // All report inputs are independent; fetch them in one parallel batch.
+  const [
+    meta,
+    classes,
+    monthObligationRows,
+    monthPaymentRows,
+    paymentMethods,
+    cumulativeExpectedRows,
+    cumulativePaidRows,
+    outstandingRows,
+    feeFlags,
+  ] = await Promise.all([
+    studentMetaMap(db),
+    db.all('SELECT * FROM classes ORDER BY sort_order, name'),
+    db.all(
+      `SELECT student_id, class_id, amount_due_paisa, method, detail,
+              tuition_paisa, transport_paisa, other_paisa, discount_paisa, session_id
+       FROM fee_obligations WHERE period = $1${monthObligationFilter}`,
+      monthObligationParams,
+    ),
+    db.all(
+      `SELECT p.student_id, p.payment_date, p.amount_paisa, p.method, p.transaction_no,
+              p.class_id, r.receipt_no
+       FROM payments p LEFT JOIN receipts r ON r.payment_id = p.id
+       WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2
+         ${monthPaymentFilter}
+       ORDER BY p.payment_date ASC, p.id ASC`,
+      monthPaymentParams,
+    ),
+    getPaymentMethods(db),
+    db.all(
+      `SELECT student_id, SUM(amount_due_paisa) AS total
+       FROM fee_obligations WHERE period <= $1${cumulativeExpectedFilter}
+       GROUP BY student_id`,
+      cumulativeExpectedParams,
+    ),
+    db.all(
+      `SELECT student_id, SUM(amount_paisa) AS total FROM payments
+       WHERE status = 'posted' AND payment_date <= $1${cumulativePaidFilter}
+       GROUP BY student_id`,
+      cumulativePaidParams,
+    ),
+    // A payment belongs to its receipt month. Excess in one month does not
+    // automatically settle another month's obligations.
+    db.all(
+      `WITH paid AS (
+         SELECT student_id, substr(payment_date, 1, 7) AS period, SUM(amount_paisa) AS total
+         FROM payments WHERE status = 'posted' AND payment_date <= $1${sessionId ? ' AND session_id = $3' : ''}
+         GROUP BY student_id, substr(payment_date, 1, 7)
+       )
+       SELECT o.student_id, SUM(GREATEST(0, o.amount_due_paisa - COALESCE(p.total, 0))) AS outstanding
+       FROM fee_obligations o
+       LEFT JOIN paid p ON p.student_id = o.student_id AND p.period = o.period
+       WHERE o.period <= $2${sessionId ? ' AND o.session_id = $3' : ''}
+       GROUP BY o.student_id`,
+      sessionId ? [end, period, Number(sessionId)] : [end, period],
+    ),
+    loadFeeFlags(db),
+  ]);
+
+  const classById = new Map(classes.map((c) => [c.id, c]));
+  const monthObligations = new Map();
+  for (const row of monthObligationRows) {
+    monthObligations.set(row.student_id, row);
+  }
+  const labelMap = methodLabelMap(paymentMethods);
   const monthPayments = new Map();
-  const monthPaymentRows = await db.all(
-    `SELECT p.student_id, p.payment_date, p.amount_paisa, p.method, p.transaction_no,
-            p.class_id, r.receipt_no
-     FROM payments p LEFT JOIN receipts r ON r.payment_id = p.id
-     WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2
-       ${monthPaymentFilter}
-     ORDER BY p.payment_date ASC, p.id ASC`,
-    monthPaymentParams,
-  );
-  const labelMap = methodLabelMap(await getPaymentMethods(db));
   for (const p of monthPaymentRows) {
     if (!monthPayments.has(p.student_id)) {
       monthPayments.set(p.student_id, { totalPaisa: 0, count: 0, dates: [], classId: p.class_id });
@@ -279,52 +331,19 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     });
   }
 
-  const cumulativeExpectedParams = [period];
-  const cumulativeExpectedFilter = sessionId
-    ? ` AND session_id = $${cumulativeExpectedParams.push(Number(sessionId))}`
-    : '';
   const cumulativeExpected = new Map();
-  for (const row of await db.all(
-    `SELECT student_id, SUM(amount_due_paisa) AS total
-     FROM fee_obligations WHERE period <= $1${cumulativeExpectedFilter}
-     GROUP BY student_id`,
-    cumulativeExpectedParams,
-  )) {
+  for (const row of cumulativeExpectedRows) {
     cumulativeExpected.set(row.student_id, row.total);
   }
-  const cumulativePaidParams = [end];
-  const cumulativePaidFilter = sessionId
-    ? ` AND session_id = $${cumulativePaidParams.push(Number(sessionId))}`
-    : '';
   const cumulativePaid = new Map();
-  for (const row of await db.all(
-    `SELECT student_id, SUM(amount_paisa) AS total FROM payments
-     WHERE status = 'posted' AND payment_date <= $1${cumulativePaidFilter}
-     GROUP BY student_id`,
-    cumulativePaidParams,
-  )) {
+  for (const row of cumulativePaidRows) {
     cumulativePaid.set(row.student_id, row.total);
   }
-  // A payment belongs to its receipt month. Excess in one month does not
-  // automatically settle another month's obligations.
   const outstandingByStudent = new Map();
-  for (const row of await db.all(
-    `WITH paid AS (
-       SELECT student_id, substr(payment_date, 1, 7) AS period, SUM(amount_paisa) AS total
-       FROM payments WHERE status = 'posted' AND payment_date <= $1${sessionId ? ' AND session_id = $3' : ''}
-       GROUP BY student_id, substr(payment_date, 1, 7)
-     )
-     SELECT o.student_id, SUM(GREATEST(0, o.amount_due_paisa - COALESCE(p.total, 0))) AS outstanding
-     FROM fee_obligations o
-     LEFT JOIN paid p ON p.student_id = o.student_id AND p.period = o.period
-     WHERE o.period <= $2${sessionId ? ' AND o.session_id = $3' : ''}
-     GROUP BY o.student_id`,
-    sessionId ? [end, period, Number(sessionId)] : [end, period],
-  )) {
+  for (const row of outstandingRows) {
     outstandingByStudent.set(row.student_id, row.outstanding);
   }
 
-  const feeFlags = await loadFeeFlags(db);
   const transportOnlyMode = !feeFlags.tuitionFeeEnabled && !feeFlags.otherFeeEnabled;
   const isDuesMember = (student) =>
     Boolean(student) &&
@@ -650,76 +669,23 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const startPeriod = periodOf(from);
   const endPeriod = periodOf(to);
   const periods = periodsBetween(startPeriod, endPeriod);
-  const meta = await studentMetaMap(db);
-  const classes = await db.all('SELECT * FROM classes ORDER BY sort_order, name');
-  const feeFlags = await loadFeeFlags(db);
-  const transportOnlyMode = !feeFlags.tuitionFeeEnabled && !feeFlags.otherFeeEnabled;
-  const labelMap = methodLabelMap(await getPaymentMethods(db));
-  const isReportStudent = (studentId) => {
-    const student = meta.get(studentId);
-    return (
-      Boolean(student) &&
-      student.status === 'active' &&
-      (!transportOnlyMode || Number(student.transport_enabled) === 1)
-    );
-  };
 
   const rangeExpectedParams = [startPeriod, endPeriod];
   const rangeExpectedFilter = sessionId
     ? ` AND session_id = $${rangeExpectedParams.push(Number(sessionId))}`
     : '';
-  const rangeExpected = new Map();
-  for (const row of await db.all(
-    `SELECT class_id, student_id, SUM(amount_due_paisa) AS total,
-            SUM(tuition_paisa) AS tuition, SUM(transport_paisa) AS transport,
-            SUM(other_paisa) AS other, SUM(discount_paisa) AS discount
-     FROM fee_obligations WHERE period BETWEEN $1 AND $2${rangeExpectedFilter}
-     GROUP BY class_id, student_id`,
-    rangeExpectedParams,
-  )) {
-    rangeExpected.set(`${row.class_id}:${row.student_id}`, row);
-  }
   const overallExpectedParams = [endPeriod];
   const overallExpectedFilter = sessionId
     ? ` AND session_id = $${overallExpectedParams.push(Number(sessionId))}`
     : '';
-  const overallExpected = new Map();
-  for (const row of await db.all(
-    `SELECT class_id, student_id, SUM(amount_due_paisa) AS total
-     FROM fee_obligations WHERE period <= $1${overallExpectedFilter}
-     GROUP BY class_id, student_id`,
-    overallExpectedParams,
-  )) {
-    overallExpected.set(`${row.class_id}:${row.student_id}`, row.total);
-  }
   const rangePaidParams = [from, to];
   const rangePaidFilter = sessionId
     ? ` AND session_id = $${rangePaidParams.push(Number(sessionId))}`
     : '';
-  const rangePaid = new Map();
-  for (const row of await db.all(
-    `SELECT class_id, student_id, SUM(amount_paisa) AS total, COUNT(*) AS count
-     FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
-       ${rangePaidFilter}
-     GROUP BY class_id, student_id`,
-    rangePaidParams,
-  )) {
-    rangePaid.set(`${row.class_id}:${row.student_id}`, row);
-  }
   const overallPaidParams = [to];
   const overallPaidFilter = sessionId
     ? ` AND session_id = $${overallPaidParams.push(Number(sessionId))}`
     : '';
-  const overallPaid = new Map();
-  for (const row of await db.all(
-    `SELECT class_id, student_id, SUM(amount_paisa) AS total
-     FROM payments WHERE status = 'posted' AND payment_date <= $1
-       ${overallPaidFilter}
-     GROUP BY class_id, student_id`,
-    overallPaidParams,
-  )) {
-    overallPaid.set(`${row.class_id}:${row.student_id}`, row.total);
-  }
   // Individual payment rows for the selected range, grouped per class/student so
   // the report can show them Excel-style underneath each student.
   const paymentDetailParams = [from, to];
@@ -731,35 +697,108 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
     paymentDetailFilters.push(` AND p.class_id = $${paymentDetailParams.push(Number(classId))}`);
   }
   const paymentDetailFilter = paymentDetailFilters.join('');
+
+  const [
+    meta,
+    classes,
+    feeFlags,
+    paymentMethods,
+    rangeExpectedRows,
+    overallExpectedRows,
+    rangePaidRows,
+    overallPaidRows,
+    rangePaymentRows,
+  ] = await Promise.all([
+    studentMetaMap(db),
+    db.all('SELECT * FROM classes ORDER BY sort_order, name'),
+    loadFeeFlags(db),
+    getPaymentMethods(db),
+    db.all(
+      `SELECT class_id, student_id, SUM(amount_due_paisa) AS total,
+              SUM(tuition_paisa) AS tuition, SUM(transport_paisa) AS transport,
+              SUM(other_paisa) AS other, SUM(discount_paisa) AS discount
+       FROM fee_obligations WHERE period BETWEEN $1 AND $2${rangeExpectedFilter}
+       GROUP BY class_id, student_id`,
+      rangeExpectedParams,
+    ),
+    db.all(
+      `SELECT class_id, student_id, SUM(amount_due_paisa) AS total
+       FROM fee_obligations WHERE period <= $1${overallExpectedFilter}
+       GROUP BY class_id, student_id`,
+      overallExpectedParams,
+    ),
+    db.all(
+      `SELECT class_id, student_id, SUM(amount_paisa) AS total, COUNT(*) AS count
+       FROM payments WHERE status = 'posted' AND payment_date BETWEEN $1 AND $2
+         ${rangePaidFilter}
+       GROUP BY class_id, student_id`,
+      rangePaidParams,
+    ),
+    db.all(
+      `SELECT class_id, student_id, SUM(amount_paisa) AS total
+       FROM payments WHERE status = 'posted' AND payment_date <= $1
+         ${overallPaidFilter}
+       GROUP BY class_id, student_id`,
+      overallPaidParams,
+    ),
+    includeDetail
+      ? db.all(
+          `SELECT p.id, p.student_id, p.class_id, p.transaction_no, p.payment_date,
+                  p.amount_paisa, p.method, p.reference, p.remarks, r.receipt_no
+           FROM payments p
+           JOIN students s ON s.id = p.student_id
+           LEFT JOIN receipts r ON r.payment_id = p.id
+           WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${paymentDetailFilter}
+           ORDER BY p.payment_date ASC, p.id ASC`,
+          paymentDetailParams,
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const transportOnlyMode = !feeFlags.tuitionFeeEnabled && !feeFlags.otherFeeEnabled;
+  const labelMap = methodLabelMap(paymentMethods);
+  const isReportStudent = (studentId) => {
+    const student = meta.get(studentId);
+    return (
+      Boolean(student) &&
+      student.status === 'active' &&
+      (!transportOnlyMode || Number(student.transport_enabled) === 1)
+    );
+  };
+
+  const rangeExpected = new Map();
+  for (const row of rangeExpectedRows) {
+    rangeExpected.set(`${row.class_id}:${row.student_id}`, row);
+  }
+  const overallExpected = new Map();
+  for (const row of overallExpectedRows) {
+    overallExpected.set(`${row.class_id}:${row.student_id}`, row.total);
+  }
+  const rangePaid = new Map();
+  for (const row of rangePaidRows) {
+    rangePaid.set(`${row.class_id}:${row.student_id}`, row);
+  }
+  const overallPaid = new Map();
+  for (const row of overallPaidRows) {
+    overallPaid.set(`${row.class_id}:${row.student_id}`, row.total);
+  }
   const paymentsByStudent = new Map();
-  const rangePayments = [];
-  if (includeDetail) {
-    for (const row of await db.all(
-      `SELECT p.id, p.student_id, p.class_id, p.transaction_no, p.payment_date,
-              p.amount_paisa, p.method, p.reference, p.remarks, r.receipt_no
-       FROM payments p
-       JOIN students s ON s.id = p.student_id
-       LEFT JOIN receipts r ON r.payment_id = p.id
-       WHERE p.status = 'posted' AND p.payment_date BETWEEN $1 AND $2${paymentDetailFilter}
-       ORDER BY p.payment_date ASC, p.id ASC`,
-      paymentDetailParams,
-    )) {
-      rangePayments.push(row);
-      const key = `${row.class_id}:${row.student_id}`;
-      const list = paymentsByStudent.get(key) ?? [];
-      list.push({
-        id: row.id,
-        paymentDate: row.payment_date,
-        amountPaisa: Number(row.amount_paisa) || 0,
-        method: row.method,
-        methodLabel: methodLabel(row.method, labelMap),
-        receiptNo: row.receipt_no ?? null,
-        transactionNo: row.transaction_no,
-        reference: row.reference ?? null,
-        remarks: row.remarks ?? null,
-      });
-      paymentsByStudent.set(key, list);
-    }
+  const rangePayments = rangePaymentRows;
+  for (const row of rangePaymentRows) {
+    const key = `${row.class_id}:${row.student_id}`;
+    const list = paymentsByStudent.get(key) ?? [];
+    list.push({
+      id: row.id,
+      paymentDate: row.payment_date,
+      amountPaisa: Number(row.amount_paisa) || 0,
+      method: row.method,
+      methodLabel: methodLabel(row.method, labelMap),
+      receiptNo: row.receipt_no ?? null,
+      transactionNo: row.transaction_no,
+      reference: row.reference ?? null,
+      remarks: row.remarks ?? null,
+    });
+    paymentsByStudent.set(key, list);
   }
 
   // Day-wise and month-wise views of the same payments, always carrying the
@@ -830,6 +869,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const outstandingStudentIds = new Set();
 
   const result = [];
+  const componentJobs = [];
   for (const klass of classes) {
     if (classId && klass.id !== Number(classId)) continue;
     const studentIds = new Set();
@@ -939,35 +979,43 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       }
     }
     detail.sort((a, b) => a.studentName.localeCompare(b.studentName));
-    const classComponents = await feeComponentTotals(db, {
-      fromDate: from,
-      toDate: to,
-      classId: klass.id,
-      sessionId: sessionId ? Number(sessionId) : undefined,
-    });
-    result.push({
-      classId: klass.id,
-      className: klass.name,
-      active: Boolean(klass.active),
-      totalStudents: activeCountByClass.get(klass.id) ?? 0,
-      studentsPaid,
-      transactions,
-      collectionPaisa,
-      expectedPaisa,
-      outstandingPaisa,
-      lifetimeExpectedPaisa,
-      lifetimePaidPaisa,
-      studentsWithOutstanding,
-      tuitionExpectedPaisa,
-      transportExpectedPaisa,
-      otherExpectedPaisa,
-      discountPaisa,
-      tuitionCollectedPaisa: classComponents.tuitionCollectedPaisa,
-      transportCollectedPaisa: classComponents.transportCollectedPaisa,
-      otherCollectedPaisa: classComponents.otherCollectedPaisa,
-      detail,
-    });
+    const slot = result.length;
+    result.push(null);
+    // Component totals are independent per class; fetch them concurrently
+    // instead of waiting on each class one after another.
+    componentJobs.push(
+      feeComponentTotals(db, {
+        fromDate: from,
+        toDate: to,
+        classId: klass.id,
+        sessionId: sessionId ? Number(sessionId) : undefined,
+      }).then((classComponents) => {
+        result[slot] = {
+          classId: klass.id,
+          className: klass.name,
+          active: Boolean(klass.active),
+          totalStudents: activeCountByClass.get(klass.id) ?? 0,
+          studentsPaid,
+          transactions,
+          collectionPaisa,
+          expectedPaisa,
+          outstandingPaisa,
+          lifetimeExpectedPaisa,
+          lifetimePaidPaisa,
+          studentsWithOutstanding,
+          tuitionExpectedPaisa,
+          transportExpectedPaisa,
+          otherExpectedPaisa,
+          discountPaisa,
+          tuitionCollectedPaisa: classComponents.tuitionCollectedPaisa,
+          transportCollectedPaisa: classComponents.transportCollectedPaisa,
+          otherCollectedPaisa: classComponents.otherCollectedPaisa,
+          detail,
+        };
+      }),
+    );
   }
+  await Promise.all(componentJobs);
 
   const totals = {
     totalStudents: activeStudentIdsInScope.size,

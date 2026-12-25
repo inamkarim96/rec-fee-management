@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
 // Keep API requests same-origin so the deployed frontend's /api rewrite
@@ -9,6 +9,71 @@ export const apiClient = axios.create({
   baseURL: API_BASE,
   withCredentials: true,
 });
+
+interface ApiCacheEntry {
+  data: unknown;
+  updatedAt: number;
+}
+
+const getCache = new Map<string, ApiCacheEntry>();
+const inflightGets = new Map<string, Promise<unknown>>();
+let cacheGeneration = 0;
+
+/** Drop cached GET responses and prevent older in-flight reads from repopulating them. */
+export function clearApiCache() {
+  cacheGeneration += 1;
+  getCache.clear();
+  inflightGets.clear();
+}
+
+function readCached<T>(path: string): T | null {
+  const entry = getCache.get(path);
+  return entry ? (entry.data as T) : null;
+}
+
+function writeCached(path: string, data: unknown, generation: number) {
+  if (generation !== cacheGeneration) return;
+  // Refresh insertion order so the oldest entries are evicted first.
+  getCache.delete(path);
+  getCache.set(path, { data, updatedAt: Date.now() });
+  if (getCache.size > 250) {
+    const oldest = getCache.keys().next().value;
+    if (oldest !== undefined) getCache.delete(oldest);
+  }
+}
+
+function fetchCached<T>(path: string): Promise<T> {
+  const existing = inflightGets.get(path);
+  if (existing) return existing as Promise<T>;
+  const generation = cacheGeneration;
+  let tracked: Promise<T>;
+  const removeInflight = () => {
+    if (inflightGets.get(path) === tracked) inflightGets.delete(path);
+  };
+  tracked = api<T>(path).then(
+    (result) => {
+      writeCached(path, result, generation);
+      removeInflight();
+      return result;
+    },
+    (err) => {
+      removeInflight();
+      throw err;
+    },
+  );
+  inflightGets.set(path, tracked);
+  return tracked;
+}
+
+/** Read a cached GET response synchronously (e.g. for instant palette results). */
+export function readApiCache<T>(path: string): T | null {
+  return readCached<T>(path);
+}
+
+/** Shared cached GET used outside React hooks (auth bootstrap, search palette). */
+export function cachedGet<T>(path: string): Promise<T> {
+  return fetchCached<T>(path);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -66,7 +131,13 @@ async function toApiError(error: unknown): Promise<ApiError> {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = String(response.config.method ?? 'get').toUpperCase();
+    // Any successful write invalidates cached reads so navigating away and
+    // back never shows pre-mutation data.
+    if (method !== 'GET' && method !== 'HEAD') clearApiCache();
+    return response;
+  },
   async (error) => {
     if (axios.isCancel(error)) {
       return Promise.reject(error);
@@ -74,6 +145,7 @@ apiClient.interceptors.response.use(
     const status = error?.response?.status;
     const reqUrl = String(error?.config?.url ?? '');
     if (status === 401 && reqUrl !== '/auth/login') {
+      clearApiCache();
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
     return Promise.reject(await toApiError(error));
@@ -154,40 +226,85 @@ export function errorDetails(error: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+interface ApiState<T> {
+  path: string | null;
+  data: T | null;
+  loading: boolean;
+  error: string | null;
+}
+
+/**
+ * Stale-while-revalidate data hook. Previously visited pages render their cached
+ * response immediately while a fresh request runs in the background. Concurrent
+ * identical GETs (including React StrictMode's double effects) share one request,
+ * and every successful mutation clears the cache.
+ */
 export function useApi<T>(path: string | null, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(path));
-  const [error, setError] = useState<string | null>(null);
+  const cachedForPath = path ? readCached<T>(path) : null;
+  const [state, setState] = useState<ApiState<T>>(() => ({
+    path,
+    data: cachedForPath,
+    loading: Boolean(path),
+    error: null,
+  }));
   const [version, setVersion] = useState(0);
-  const previousPath = useRef(path);
 
   useEffect(() => {
-    if (previousPath.current !== path) {
-      previousPath.current = path;
-      setData(null);
-      setError(null);
-    }
     if (!path) {
-      setLoading(false);
+      setState({ path: null, data: null, loading: false, error: null });
       return;
     }
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    api<T>(path, { signal: controller.signal })
+    const cached = readCached<T>(path);
+    setState((previous) => ({
+      path,
+      data: previous.path === path ? (previous.data ?? cached) : cached,
+      loading: true,
+      error: null,
+    }));
+    let cancelled = false;
+    fetchCached<T>(path)
       .then((result) => {
-        if (!controller.signal.aborted) setData(result);
+        if (!cancelled) {
+          setState({ path, data: result, loading: false, error: null });
+        }
       })
       .catch((err) => {
-        if (axios.isCancel(err) || err?.name === 'AbortError' || err?.name === 'CanceledError') return;
-        if (!controller.signal.aborted) setError(errorDetails(err));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!cancelled) {
+          setState((previous) => ({
+            path,
+            data: previous.path === path ? previous.data : cached,
+            loading: false,
+            error: errorDetails(err),
+          }));
+        }
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, version, ...deps]);
+
+  const active = state.path === path;
+  const data = path ? (active ? state.data : cachedForPath) : null;
+  const loading = path ? (active ? state.loading : true) : false;
+  const error = active ? state.error : null;
+
+  const setData = (value: T | null | ((previous: T | null) => T | null)) => {
+    setState((previous) => {
+      const prior = previous.path === path ? previous.data : cachedForPath;
+      const next =
+        typeof value === 'function'
+          ? (value as (current: T | null) => T | null)(prior)
+          : value;
+      if (path && next !== null) writeCached(path, next, cacheGeneration);
+      return {
+        path,
+        data: next,
+        loading: previous.loading,
+        error: previous.error,
+      };
+    });
+  };
 
   return {
     data,

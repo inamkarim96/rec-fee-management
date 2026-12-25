@@ -336,12 +336,15 @@ export async function classDayCount(db, classId, period, ctx = null) {
   return row.c;
 }
 
-export function cutoffPeriodFor(student) {
-  const current = currentPeriodPKT();
-  if (student.status === 'active') return current;
-  const date = student.status_date || todayPKT();
+export function cutoffPeriodFor(
+  student,
+  currentPeriod = currentPeriodPKT(),
+  today = todayPKT(),
+) {
+  if (student.status === 'active') return currentPeriod;
+  const date = student.status_date || today;
   const p = periodOf(date);
-  return p < current ? p : current;
+  return p < currentPeriod ? p : currentPeriod;
 }
 
 function daysInMonth(period) {
@@ -699,8 +702,13 @@ export async function feeComponentsFor(db, student, classId, period, ctx = null)
   };
 }
 
-export async function computeObligationsForStudent(db, student, ctx = null) {
-  const cutoff = cutoffPeriodFor(student);
+export async function computeObligationsForStudent(
+  db,
+  student,
+  ctx = null,
+  currentPeriod = null,
+) {
+  const cutoff = cutoffPeriodFor(student, currentPeriod ?? currentPeriodPKT());
   const admissionPeriod = periodOf(student.admission_date);
   if (admissionPeriod > cutoff) return { cutoff, obligations: [] };
 
@@ -833,88 +841,110 @@ async function obligationsNeedRebuild(db, student, cutoff) {
 
 export async function ensureAllObligations(db) {
   const currentPeriod = currentPeriodPKT();
-  const feeFlags = await loadFeeFlags(db);
-  const tuitionEnabled = feeFlags.tuitionFeeEnabled ? 1 : 0;
-  const otherEnabled = feeFlags.otherFeeEnabled ? 1 : 0;
-  // One query loads the student state. The actual rebuild is computed in memory
-  // from a shared snapshot and written in batches; the previous implementation
-  // ran several queries per student, which timed out on Vercel/Neon.
-  //
-  // has_charge_potential lets us skip students who cannot owe anything under the
-  // current configuration (for example non-transport students on a transport-only
-  // deployment). Without it, those students would be recomputed on every request
-  // because they legitimately have no obligation rows.
+  const today = todayPKT();
+  // One lightweight query loads student state. The expensive charge-potential
+  // lookup is only needed for students who have no obligation rows at all;
+  // when every student is already flagged up to date, the common read path
+  // avoids both that query and loading fee flags.
   const students = await db.all(
     `SELECT s.*,
-            EXISTS (SELECT 1 FROM fee_obligations o WHERE o.student_id = s.id) AS has_obligations,
-            (
-              EXISTS (
-                SELECT 1 FROM fee_structures fs
-                WHERE fs.is_exempt = 0
-                  AND fs.effective_from <= $1
-                  AND (fs.effective_to IS NULL OR fs.effective_to >= substr(s.admission_date, 1, 7))
-                  AND (
-                    (fs.category = 'transport' AND s.transport_enabled = 1)
-                    OR (fs.category = 'tuition' AND $2 = 1)
-                    OR (fs.category = 'other' AND $3 = 1)
-                  )
-                  AND (
-                    (fs.scope = 'student' AND fs.student_id = s.id)
-                    OR (
-                      fs.scope = 'class'
-                      AND (
-                        fs.class_id = s.class_id
-                        OR EXISTS (
-                          SELECT 1 FROM student_class_history h
-                          WHERE h.student_id = s.id AND h.class_id = fs.class_id
-                        )
-                      )
-                    )
-                  )
-              )
-              OR (
-                $2 = 1
-                AND (
-                  (s.fee_method = 'monthly' AND COALESCE(s.monthly_fee_paisa, 0) > 0)
-                  OR (s.fee_method = 'class_day' AND COALESCE(s.class_day_rate_paisa, 0) > 0)
-                  OR EXISTS (
-                    SELECT 1 FROM system_settings
-                    WHERE key = 'default_tuition_fee_paisa' AND value ~ '^[1-9][0-9]*$'
-                  )
-                )
-              )
-              OR (
-                s.transport_enabled = 1
-                AND (
-                  COALESCE(s.transport_fee_paisa, 0) > 0
-                  OR EXISTS (
-                    SELECT 1 FROM transport_vans v
-                    WHERE v.id = s.van_id AND v.monthly_fee_paisa > 0
-                  )
-                  OR EXISTS (
-                    SELECT 1 FROM system_settings
-                    WHERE key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
-                  )
-                )
-              )
-            ) AS has_charge_potential
+            EXISTS (SELECT 1 FROM fee_obligations o WHERE o.student_id = s.id) AS has_obligations
      FROM students s`,
-    [currentPeriod, tuitionEnabled, otherEnabled],
   );
 
   const candidates = [];
+  const missingCandidates = [];
   for (const student of students) {
-    const cutoff = cutoffPeriodFor(student);
+    const cutoff = cutoffPeriodFor(student, currentPeriod, today);
     const flagNeedsUpdate =
       Boolean(student.obligations_stale) || student.obligations_through !== cutoff;
-    const missingButBillable =
-      periodOf(student.admission_date) <= cutoff &&
-      !student.has_obligations &&
-      Boolean(student.has_charge_potential);
-    if (flagNeedsUpdate || missingButBillable) {
-      candidates.push({ student, cutoff, flagNeedsUpdate });
+    if (flagNeedsUpdate) {
+      candidates.push({ student, cutoff, flagNeedsUpdate: true });
+      continue;
+    }
+    if (periodOf(student.admission_date) <= cutoff && !student.has_obligations) {
+      missingCandidates.push({ student, cutoff });
     }
   }
+
+  if (missingCandidates.length) {
+    const feeFlags = await loadFeeFlags(db);
+    const tuitionEnabled = feeFlags.tuitionFeeEnabled ? 1 : 0;
+    const otherEnabled = feeFlags.otherFeeEnabled ? 1 : 0;
+    const missingIds = missingCandidates.map(({ student }) => student.id);
+    // has_charge_potential lets us skip students who cannot owe anything under
+    // the current configuration (for example non-transport students on a
+    // transport-only deployment). Without it, those students would be
+    // recomputed on every request because they legitimately have no rows.
+    const potentialRows = await db.all(
+      `SELECT s.id,
+              (
+                EXISTS (
+                  SELECT 1 FROM fee_structures fs
+                  WHERE fs.is_exempt = 0
+                    AND fs.effective_from <= $1
+                    AND (fs.effective_to IS NULL OR fs.effective_to >= substr(s.admission_date, 1, 7))
+                    AND (
+                      (fs.category = 'transport' AND s.transport_enabled = 1)
+                      OR (fs.category = 'tuition' AND $2 = 1)
+                      OR (fs.category = 'other' AND $3 = 1)
+                    )
+                    AND (
+                      (fs.scope = 'student' AND fs.student_id = s.id)
+                      OR (
+                        fs.scope = 'class'
+                        AND (
+                          fs.class_id = s.class_id
+                          OR EXISTS (
+                            SELECT 1 FROM student_class_history h
+                            WHERE h.student_id = s.id AND h.class_id = fs.class_id
+                          )
+                        )
+                      )
+                    )
+                )
+                OR (
+                  $2 = 1
+                  AND (
+                    (s.fee_method = 'monthly' AND COALESCE(s.monthly_fee_paisa, 0) > 0)
+                    OR (s.fee_method = 'class_day' AND COALESCE(s.class_day_rate_paisa, 0) > 0)
+                    OR EXISTS (
+                      SELECT 1 FROM system_settings
+                      WHERE key = 'default_tuition_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                    )
+                  )
+                )
+                OR (
+                  s.transport_enabled = 1
+                  AND (
+                    COALESCE(s.transport_fee_paisa, 0) > 0
+                    OR EXISTS (
+                      SELECT 1 FROM transport_vans v
+                      WHERE v.id = s.van_id AND v.monthly_fee_paisa > 0
+                    )
+                    OR EXISTS (
+                      SELECT 1 FROM system_settings
+                      WHERE key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                    )
+                  )
+                )
+              ) AS has_charge_potential
+       FROM students s
+       WHERE s.id = ANY($4::int[])`,
+      [currentPeriod, tuitionEnabled, otherEnabled, missingIds],
+    );
+    const billable = new Set(
+      potentialRows
+        .filter((row) => Boolean(row.has_charge_potential))
+        .map((row) => row.id),
+    );
+    for (const { student, cutoff } of missingCandidates) {
+      if (billable.has(student.id)) {
+        candidates.push({ student, cutoff, flagNeedsUpdate: false });
+      }
+    }
+  }
+
   if (!candidates.length) {
     await reconcileDisabledTransportStudents(db);
     return;
@@ -938,7 +968,12 @@ export async function ensureAllObligations(db) {
   const updateByCutoff = new Map();
 
   for (const { student, cutoff, flagNeedsUpdate } of candidates) {
-    const { obligations } = await computeObligationsForStudent(db, student, ctx);
+    const { obligations } = await computeObligationsForStudent(
+      db,
+      student,
+      ctx,
+      currentPeriod,
+    );
     const existing = existingByStudent.get(student.id) ?? [];
     const existingByPeriod = new Map(existing.map((row) => [row.period, row]));
     const keep = new Set(obligations.map((o) => o.period));
@@ -1471,15 +1506,6 @@ export async function feeComponentTotals(
       "student_id IN (SELECT id FROM students WHERE status = 'active' AND transport_enabled = 1)",
     );
   }
-  const obligations = await db.all(
-    `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
-            transport_paisa, other_paisa, discount_paisa
-     FROM fee_obligations
-     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-     ORDER BY student_id, period, id`,
-    params,
-  );
-
   const payWhere = ["status = 'posted'"];
   const payParams = [];
   const payPh = (value) => {
@@ -1498,14 +1524,24 @@ export async function feeComponentTotals(
       "student_id IN (SELECT id FROM students WHERE status = 'active' AND transport_enabled = 1)",
     );
   }
-  const payments = await db.all(
-    `SELECT student_id, periodOfPayment AS period, SUM(amount_paisa) AS paid
-     FROM (
-       SELECT student_id, substr(payment_date, 1, 7) AS periodOfPayment, amount_paisa
-       FROM payments WHERE ${payWhere.join(' AND ')}
-     ) AS p GROUP BY student_id, periodOfPayment`,
-    payParams,
-  );
+  const [obligations, payments] = await Promise.all([
+    db.all(
+      `SELECT id, student_id, period, class_id, amount_due_paisa, tuition_paisa,
+              transport_paisa, other_paisa, discount_paisa
+       FROM fee_obligations
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY student_id, period, id`,
+      params,
+    ),
+    db.all(
+      `SELECT student_id, periodOfPayment AS period, SUM(amount_paisa) AS paid
+       FROM (
+         SELECT student_id, substr(payment_date, 1, 7) AS periodOfPayment, amount_paisa
+         FROM payments WHERE ${payWhere.join(' AND ')}
+       ) AS p GROUP BY student_id, periodOfPayment`,
+      payParams,
+    ),
+  ]);
 
   const obligationGroups = new Map();
   const paidByKey = new Map();

@@ -154,8 +154,10 @@ export async function openDatabase(configOverride = null) {
   const pool = new Pool({
     ...pgConfig,
     max: Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 5 : 10)),
-    idleTimeoutMillis: 20000,
+    idleTimeoutMillis: 60000,
     connectionTimeoutMillis: 10000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
   const db = wrapRunner(pool, pool);
   await migrate(db);
@@ -168,8 +170,10 @@ export function getDb() {
     poolInstance = new Pool({
       ...pgConfig,
       max: Number(process.env.PG_POOL_MAX || (process.env.VERCEL ? 5 : 10)),
-      idleTimeoutMillis: 20000,
+      idleTimeoutMillis: 60000,
       connectionTimeoutMillis: 10000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
     });
     dbWrapper = wrapRunner(poolInstance, poolInstance);
   }

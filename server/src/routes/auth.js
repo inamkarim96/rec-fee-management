@@ -228,11 +228,15 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = getDb();
+    const [orgName, currency] = await Promise.all([
+      getSetting(db, 'org_name', 'REC Islamabad (JK)'),
+      getSetting(db, 'currency', 'PKR'),
+    ]);
     res.json({
       user: req.user,
       permissions: ALL_PERMISSIONS,
-      orgName: await getSetting(db, 'org_name', 'REC Islamabad (JK)'),
-      currency: await getSetting(db, 'currency', 'PKR'),
+      orgName,
+      currency,
     });
   }),
 );
