@@ -20,7 +20,7 @@ import {
 } from './contributions.js';
 import { sessionObligationRows, sessionPeriods, sessionRow, sessionSummary } from './sessions.js';
 import { getPaymentMethods, methodLabelMap, resolveMethodLabel } from './paymentMethods.js';
-import { loadFeeFlags } from './feeSettings.js';
+import { duesMemberSql, isTransportOnlyMode, loadFeeFlags } from './feeSettings.js';
 
 export function methodLabel(method, methodsOrMap = null) {
   return resolveMethodLabel(method, methodsOrMap);
@@ -669,6 +669,8 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const startPeriod = periodOf(from);
   const endPeriod = periodOf(to);
   const periods = periodsBetween(startPeriod, endPeriod);
+  const feeFlags = await loadFeeFlags(db);
+  const duesPredicate = duesMemberSql('s', feeFlags);
 
   const rangeExpectedParams = [startPeriod, endPeriod];
   const rangeExpectedFilter = sessionId
@@ -701,7 +703,6 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   const [
     meta,
     classes,
-    feeFlags,
     paymentMethods,
     rangeExpectedRows,
     overallExpectedRows,
@@ -711,20 +712,23 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
   ] = await Promise.all([
     studentMetaMap(db),
     db.all('SELECT * FROM classes ORDER BY sort_order, name'),
-    loadFeeFlags(db),
     getPaymentMethods(db),
     db.all(
-      `SELECT class_id, student_id, SUM(amount_due_paisa) AS total,
-              SUM(tuition_paisa) AS tuition, SUM(transport_paisa) AS transport,
-              SUM(other_paisa) AS other, SUM(discount_paisa) AS discount
-       FROM fee_obligations WHERE period BETWEEN $1 AND $2${rangeExpectedFilter}
-       GROUP BY class_id, student_id`,
+      `SELECT o.class_id, o.student_id, SUM(o.amount_due_paisa) AS total,
+              SUM(o.tuition_paisa) AS tuition, SUM(o.transport_paisa) AS transport,
+              SUM(o.other_paisa) AS other, SUM(o.discount_paisa) AS discount
+       FROM fee_obligations o
+       JOIN students s ON s.id = o.student_id AND ${duesPredicate}
+       WHERE o.period BETWEEN $1 AND $2${rangeExpectedFilter}
+       GROUP BY o.class_id, o.student_id`,
       rangeExpectedParams,
     ),
     db.all(
-      `SELECT class_id, student_id, SUM(amount_due_paisa) AS total
-       FROM fee_obligations WHERE period <= $1${overallExpectedFilter}
-       GROUP BY class_id, student_id`,
+      `SELECT o.class_id, o.student_id, SUM(o.amount_due_paisa) AS total
+       FROM fee_obligations o
+       JOIN students s ON s.id = o.student_id AND ${duesPredicate}
+       WHERE o.period <= $1${overallExpectedFilter}
+       GROUP BY o.class_id, o.student_id`,
       overallExpectedParams,
     ),
     db.all(
@@ -755,7 +759,7 @@ export async function buildClassWiseReport(db, { from, to, classId, sessionId, i
       : Promise.resolve([]),
   ]);
 
-  const transportOnlyMode = !feeFlags.tuitionFeeEnabled && !feeFlags.otherFeeEnabled;
+  const transportOnlyMode = isTransportOnlyMode(feeFlags);
   const labelMap = methodLabelMap(paymentMethods);
   const isReportStudent = (studentId) => {
     const student = meta.get(studentId);
@@ -1202,14 +1206,17 @@ export async function buildSessionPaymentPositions(db, sessionId) {
   await ensureAllObligations(db);
   const session = await sessionRow(db, sessionId);
   if (!session) return null;
+  const feeFlags = await loadFeeFlags(db);
+  const duesPredicate = duesMemberSql('s', feeFlags);
   const expectedByStudent = new Map();
-  for (const row of await sessionObligationRows(db, sessionId)) {
+  for (const row of await sessionObligationRows(db, sessionId, feeFlags)) {
     expectedByStudent.set(row.student_id, (expectedByStudent.get(row.student_id) ?? 0) + row.amount_due_paisa);
   }
   const rows = await db.all(
     `WITH obligations AS (
        SELECT o.student_id, SUM(o.amount_due_paisa) AS expected
        FROM fee_obligations o JOIN academic_sessions a ON a.id = o.session_id
+       JOIN students s ON s.id = o.student_id AND ${duesPredicate}
        WHERE o.session_id = $1 AND o.period BETWEEN substr(a.start_date, 1, 7) AND substr(a.end_date, 1, 7)
        GROUP BY o.student_id
      ), paid AS (
@@ -1812,18 +1819,19 @@ export async function buildSessionReport(db, sessionId) {
   const session = await sessionRow(db, sessionId);
   if (!session) return null;
   const id = Number(sessionId);
+  const feeFlags = await loadFeeFlags(db);
 
-  const summary = await sessionSummary(db, id);
+  const summary = await sessionSummary(db, id, feeFlags);
   const periods = sessionPeriods(session);
 
   const componentTotals = await feeComponentTotals(db, {
     sessionId: id,
     fromPeriod: session.start_date.slice(0, 7),
     toPeriod: session.end_date.slice(0, 7),
-    activeTransportOnly: true,
+    activeTransportOnly: isTransportOnlyMode(feeFlags),
   });
 
-  const obligations = await sessionObligationRows(db, id);
+  const obligations = await sessionObligationRows(db, id, feeFlags);
   const monthMap = new Map();
   const classMap = new Map();
   const expectedByStudentPeriod = new Map();
@@ -1935,7 +1943,7 @@ export async function buildSessionReport(db, sessionId) {
 
   return {
     session: serializeSessionLite(session),
-    feeFlags: await loadFeeFlags(db),
+    feeFlags,
     counts: summary.counts,
     money: {
       ...summary.money,

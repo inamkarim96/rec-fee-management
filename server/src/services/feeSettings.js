@@ -58,6 +58,27 @@ export function isFeeCategoryEnabled(category, source) {
   return true;
 }
 
+/** Transport-only deployments bill active students who opted into transport. */
+export function isTransportOnlyMode(source) {
+  const flags = feeFlagsFromSource(source);
+  return !flags.tuitionFeeEnabled && !flags.otherFeeEnabled;
+}
+
+/** Student is part of the expected-dues cohort for the current fee switches. */
+export function isDuesMember(student, source) {
+  if (!student || student.status !== 'active') return false;
+  if (isTransportOnlyMode(source) && Number(student.transport_enabled) !== 1) return false;
+  return true;
+}
+
+/** SQL predicate matching isDuesMember for a students table alias. */
+export function duesMemberSql(alias, source) {
+  const active = `${alias}.status = 'active'`;
+  return isTransportOnlyMode(source)
+    ? `${active} AND ${alias}.transport_enabled = 1`
+    : active;
+}
+
 export async function isFeeCategoryEnabledInDb(db, category) {
   if (category !== 'tuition' && category !== 'other') return true;
   return isFeeCategoryEnabled(category, await loadFeeFlags(db));

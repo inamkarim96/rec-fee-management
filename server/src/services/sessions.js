@@ -7,6 +7,7 @@ import {
   periodOf,
   todayPKT,
 } from '../util.js';
+import { duesMemberSql, loadFeeFlags } from './feeSettings.js';
 
 /**
  * ============================================================================
@@ -71,6 +72,8 @@ export function serializeSession(row) {
 }
 
 export async function listSessions(db) {
+  const feeFlags = await loadFeeFlags(db);
+  const duesPredicate = duesMemberSql('stu', feeFlags);
   // Aggregate once per table instead of running correlated payment lookups for
   // every session/student/period row.
   const rows = await db.all(
@@ -103,18 +106,24 @@ export async function listSessions(db) {
        WHERE p.status = 'posted'
        GROUP BY p.session_id, p.student_id, substr(p.payment_date, 1, 7)
      ),
-     obligation_rows AS (
+     obligation_totals AS (
        SELECT o.session_id, o.student_id, o.period,
-              SUM(o.amount_due_paisa) AS expected,
-              COALESCE(SUM(pp.paid), 0) AS paid
+              SUM(o.amount_due_paisa) AS expected
        FROM fee_obligations o
        JOIN session_bounds b ON b.id = o.session_id
-       LEFT JOIN payment_by_period pp
-         ON pp.session_id = o.session_id
-        AND pp.student_id = o.student_id
-        AND pp.period = o.period
+       JOIN students stu ON stu.id = o.student_id AND ${duesPredicate}
        WHERE o.period BETWEEN b.start_period AND b.end_period
        GROUP BY o.session_id, o.student_id, o.period
+     ),
+     obligation_rows AS (
+       SELECT ot.session_id, ot.student_id, ot.period,
+              ot.expected,
+              COALESCE(pp.paid, 0) AS paid
+       FROM obligation_totals ot
+       LEFT JOIN payment_by_period pp
+         ON pp.session_id = ot.session_id
+        AND pp.student_id = ot.student_id
+        AND pp.period = ot.period
      ),
      obligation_summary AS (
        SELECT session_id,
@@ -452,19 +461,22 @@ export async function enrollExistingStudents(db, session) {
 }
 
 // Stored obligation amounts are authoritative and already reflect dynamic
-// fee switches (tuition/other/transport) for the session period.
-export async function sessionObligationRows(db, sessionId) {
+// fee switches (tuition/other/transport) for the session period. Only dues
+// members (active transport students in transport-only mode) count as expected.
+export async function sessionObligationRows(db, sessionId, feeFlags = null) {
+  const flags = feeFlags ?? (await loadFeeFlags(db));
   return db.all(
     `SELECT o.*
      FROM fee_obligations o
      JOIN academic_sessions a ON a.id = o.session_id
+     JOIN students stu ON stu.id = o.student_id AND ${duesMemberSql('stu', flags)}
      WHERE o.session_id = $1
        AND o.period BETWEEN substr(a.start_date, 1, 7) AND substr(a.end_date, 1, 7)`,
     [Number(sessionId)],
   );
 }
 
-export async function sessionSummary(db, sessionId) {
+export async function sessionSummary(db, sessionId, feeFlags = null) {
   const session = await requireSession(db, sessionId);
   const counts = await db.get(
     `SELECT COUNT(*) AS total,
@@ -480,7 +492,7 @@ export async function sessionSummary(db, sessionId) {
      WHERE e.session_id = $1`,
     [Number(sessionId)],
   );
-  const obligations = await sessionObligationRows(db, sessionId);
+  const obligations = await sessionObligationRows(db, sessionId, feeFlags);
   const money = obligations.reduce((total, row) => {
     total.expected += row.amount_due_paisa;
     total.tuition += row.tuition_paisa;

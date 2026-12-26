@@ -337,6 +337,9 @@ test('monthly expected and outstanding exclude inactive or out-of-cohort student
     studentId = created.json.student.id;
     const monthlyUrl = `/reports/monthly?month=${state.period}`;
     const dashboardUrl = `/dashboard/overview?date=${state.today}&month=${state.period}`;
+    const sessionUrl = `/sessions/${state.sessionId}`;
+    const sessionReportUrl = `/sessions/${state.sessionId}/report`;
+    const sessionListUrl = '/sessions';
 
     const seeded = await state.admin.get(monthlyUrl);
     assert.equal(seeded.status, 200, seeded.text);
@@ -354,11 +357,16 @@ test('monthly expected and outstanding exclude inactive or out-of-cohort student
     });
     assert.equal(payment.status, 201, payment.text);
 
-    const before = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    const before = await Promise.all(
+      [dashboardUrl, monthlyUrl, sessionUrl, sessionListUrl, sessionReportUrl].map((url) =>
+        state.admin.get(url),
+      ),
+    );
     for (const response of before) assert.equal(response.status, 200, response.text);
     const beforeRow = before[1].json.rows.find((item) => item.studentId === studentId);
     assert.equal(beforeRow.monthOutstandingPaisa, 20000);
     assert.equal(beforeRow.outstandingPaisa, 20000);
+    const beforeSessionListRow = before[3].json.rows.find((item) => item.id === state.sessionId);
 
     const deactivated = await state.admin.post(`/students/${studentId}/status`, {
       status: 'inactive',
@@ -367,7 +375,11 @@ test('monthly expected and outstanding exclude inactive or out-of-cohort student
     });
     assert.equal(deactivated.status, 200, deactivated.text);
 
-    const after = await Promise.all([dashboardUrl, monthlyUrl].map((url) => state.admin.get(url)));
+    const after = await Promise.all(
+      [dashboardUrl, monthlyUrl, sessionUrl, sessionListUrl, sessionReportUrl].map((url) =>
+        state.admin.get(url),
+      ),
+    );
     for (const response of after) assert.equal(response.status, 200, response.text);
     const report = after[1].json;
     const row = report.rows.find((item) => item.studentId === studentId);
@@ -395,6 +407,19 @@ test('monthly expected and outstanding exclude inactive or out-of-cohort student
     assert.equal(classSummary.expectedPaisa, beforeClass.expectedPaisa - 80000);
     assert.equal(classSummary.collectionPaisa, beforeClass.collectionPaisa);
     assert.equal(classSummary.outstandingPaisa, beforeClass.outstandingPaisa - 20000);
+
+    // Academic session expected contributions use the same active-transport dues cohort.
+    assert.equal(after[2].json.money.expectedPaisa, before[2].json.money.expectedPaisa - 80000);
+    assert.equal(after[2].json.money.outstandingPaisa, before[2].json.money.outstandingPaisa - 20000);
+    assert.equal(
+      sum(after[4].json.months, 'expectedPaisa'),
+      sum(before[4].json.months, 'expectedPaisa') - 80000,
+    );
+    assert.equal(after[4].json.money.expectedPaisa, before[4].json.money.expectedPaisa - 80000);
+    assert.equal(sum(after[4].json.classes, 'expectedPaisa'), after[4].json.money.expectedPaisa);
+    const afterSessionListRow = after[3].json.rows.find((item) => item.id === state.sessionId);
+    assert.equal(afterSessionListRow.expectedPaisa, beforeSessionListRow.expectedPaisa - 80000);
+    assert.equal(afterSessionListRow.outstandingPaisa, beforeSessionListRow.outstandingPaisa - 20000);
   } finally {
     if (studentId) {
       await state.admin.post(`/students/${studentId}/status`, {
