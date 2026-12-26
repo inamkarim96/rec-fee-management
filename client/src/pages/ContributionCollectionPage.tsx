@@ -12,6 +12,7 @@ import {
   GraduationCap,
   ReceiptText,
   Search,
+  SlidersHorizontal,
   UserRound,
   Wallet,
   X,
@@ -71,14 +72,66 @@ function fullDayDateLabel(dateStr: string): string {
   }).format(dt);
 }
 
+function useIsPhone() {
+  const [isPhone, setIsPhone] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false,
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 639px)');
+    const onChange = () => setIsPhone(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    window.addEventListener('resize', onChange);
+    return () => {
+      media.removeEventListener('change', onChange);
+      window.removeEventListener('resize', onChange);
+    };
+  }, []);
+  return isPhone;
+}
+
 function StepTitle({ step, children }: { step: number; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2.5">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-base font-semibold text-white">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white sm:h-10 sm:w-10 sm:text-base">
         {step}
       </span>
       <span>{children}</span>
     </span>
+  );
+}
+
+function MobileCollapse({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="min-w-0">
+          <span className="section-title block">{title}</span>
+          {subtitle ? <span className="mt-0.5 block text-sm text-muted">{subtitle}</span> : null}
+        </span>
+        <ChevronDown
+          className={cx(
+            'h-5 w-5 shrink-0 text-muted transition-transform',
+            open && 'rotate-180',
+          )}
+        />
+      </button>
+      {open ? <div className="border-t border-line">{children}</div> : null}
+    </section>
   );
 }
 
@@ -241,6 +294,7 @@ function SearchableClassSelect({
 export default function ContributionCollectionPage() {
   const { bootstrap, user, has } = useAuth();
   const toast = useToast();
+  const isPhone = useIsPhone();
   const [searchParams] = useSearchParams();
   const initialStudentId = Number(searchParams.get('studentId') ?? '') || null;
   const initialClassId = Number(searchParams.get('classId') ?? '') || null;
@@ -248,6 +302,8 @@ export default function ContributionCollectionPage() {
   const [selected, setSelected] = useState<StudentOption | null>(null);
   const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
   const [fatherFilter, setFatherFilter] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileExtrasOpen, setMobileExtrasOpen] = useState(false);
   // Quick collection is used for transport fee collection, so the student search
   // starts limited to transport riders. The toggle below can still widen it.
   const [transportOnly, setTransportOnly] = useState(false);
@@ -384,6 +440,7 @@ export default function ContributionCollectionPage() {
     setAmount('');
     setReference('');
     setRemarks('');
+    setMobileExtrasOpen(false);
     setEditingTransport(false);
     setTransportEnabledDraft(false);
     setTransportVanDraft('');
@@ -400,6 +457,13 @@ export default function ContributionCollectionPage() {
     }
     setStudentFocusKey((k) => k + 1);
   };
+
+  // On phones the confirmation appears at the top of the page; bring it into view.
+  useEffect(() => {
+    if (result && isPhone) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [result, isPhone]);
 
   const handleClassChange = (classId: number | null) => {
     setSelectedClassId(classId);
@@ -526,13 +590,285 @@ export default function ContributionCollectionPage() {
   const currentObligation = financials?.currentMonthObligation;
   const activeSessionName =
     financialData?.session?.name ?? bootstrap?.currentSession?.name ?? 'Current Session';
+  const selectedClass =
+    activeClasses.find((klass) => klass.id === selectedClassId) ?? null;
+  const currentMonthOverpaidPaisa = financials?.currentMonthOverpaidPaisa ?? 0;
+  const hasMonthOverpayment = currentMonthOverpaidPaisa > 0;
+  const remainingPaisa = hasMonthOverpayment
+    ? currentMonthOverpaidPaisa
+    : Math.max(0, financials?.outstandingPaisa ?? 0);
+  const remainingIsDue = !hasMonthOverpayment && (financials?.outstandingPaisa ?? 0) > 0;
+  const remainingToneClass = remainingIsDue ? 'text-due' : 'text-emerald-700';
+
+  const filterSummary = [
+    paymentDate
+      ? paymentDate === bootstrap?.today
+        ? `Today (${formatDate(paymentDate)})`
+        : formatDate(paymentDate)
+      : 'No date',
+    selectedClass ? selectedClass.name : 'All classes',
+    fatherFilter.trim() ? `Father: ${fatherFilter.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const paymentDateField = (
+    <Field
+      label="Payment date"
+      required
+      htmlFor="payment-date"
+      hint={isPhone ? undefined : fullDayDateLabel(paymentDate) || 'Defaults to today'}
+    >
+      <Input
+        id="payment-date"
+        type="date"
+        value={paymentDate}
+        max={bootstrap?.today}
+        onChange={(event) => setPaymentDate(event.target.value)}
+        disabled={saving}
+      />
+    </Field>
+  );
+
+  const classFilterField = (
+    <Field
+      label="Class filter"
+      htmlFor="collection-class"
+      hint={isPhone ? undefined : 'Optional'}
+    >
+      <SearchableClassSelect
+        classes={activeClasses}
+        value={selectedClassId}
+        onChange={handleClassChange}
+        disabled={saving}
+      />
+    </Field>
+  );
+
+  const studentSearchField = (
+    <Field
+      label="Student search"
+      className="min-w-0"
+      required
+      htmlFor="student-autocomplete"
+      hint={
+        isPhone ? (
+          preloading ? (
+            'Loading student…'
+          ) : undefined
+        ) : preloading ? (
+          'Loading student…'
+        ) : selectedClassId ? (
+          transportOnly ? (
+            'Only transport students are listed — by name, reg. no, or father’s name'
+          ) : (
+            'Search by name, reg. no, or father’s name'
+          )
+        ) : (
+          'Tap to search all students by name or registration number'
+        )
+      }
+    >
+      <StudentPicker
+        id="student-autocomplete"
+        value={selected}
+        onChange={(student) => {
+          setSelected(student);
+          setEditingTransport(false);
+          setMobileExtrasOpen(false);
+          setError(null);
+          if (!student) {
+            setAmount('');
+            lastStudentRef.current = null;
+          }
+        }}
+        classId={selectedClassId}
+        sessionId={bootstrap?.currentSession?.id}
+        fatherName={fatherFilter}
+        activeSessionOnly
+        transportOnly={transportOnly}
+        disabled={saving}
+        autoFocus
+        focusKey={studentFocusKey}
+        placeholder={
+          selectedClassId
+            ? transportOnly
+              ? 'Search transport students…'
+              : 'Type student name or registration no…'
+            : 'Type student name or registration no…'
+        }
+      />
+    </Field>
+  );
+
+  const fatherField = (
+    <Field
+      label="Father’s name"
+      htmlFor="father-filter"
+      hint={isPhone ? undefined : 'Optional filter'}
+    >
+      <Input
+        id="father-filter"
+        value={fatherFilter}
+        onChange={(event) => setFatherFilter(event.target.value)}
+        placeholder="Optional father’s name…"
+        disabled={saving || Boolean(selected)}
+      />
+    </Field>
+  );
+
+  const referenceField = (
+    <Field label="Reference (optional)" htmlFor="payment-reference">
+      <Input
+        id="payment-reference"
+        value={reference}
+        onChange={(event) => setReference(event.target.value)}
+        placeholder="Cheque / bank transaction ref"
+        disabled={saving}
+      />
+    </Field>
+  );
+
+  const remarksField = (
+    <Field label="Remarks (optional)" htmlFor="payment-remarks">
+      <Input
+        id="payment-remarks"
+        value={remarks}
+        onChange={(event) => setRemarks(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && selected && !saving) {
+            event.preventDefault();
+            submit(false);
+          }
+        }}
+        placeholder="Optional remarks"
+        disabled={saving}
+      />
+    </Field>
+  );
+
+  const recentCollectionsBody =
+    recentCollections.loading && !recentCollections.data ? (
+      <p className="px-5 py-6 text-center text-sm text-muted">
+        Loading recent collections…
+      </p>
+    ) : recentCollections.error ? (
+      <p className="px-5 py-6 text-center text-sm text-rose-600">
+        {recentCollections.error}
+      </p>
+    ) : recentCollections.data && recentCollections.data.rows.length > 0 ? (
+      <div className="divide-y divide-line">
+        {recentCollections.data.rows.map((payment) => (
+          <div
+            key={payment.id}
+            className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-base font-medium text-ink">
+                {payment.studentName}
+              </p>
+              <p className="truncate text-sm text-muted">
+                <span className="font-mono">{payment.registrationNo}</span> ·{' '}
+                {payment.className} · {formatDateTime(payment.createdAt)}
+              </p>
+              <p className="truncate font-mono text-sm text-muted">
+                {payment.transactionNo}
+                {payment.receiptNo ? ` · ${payment.receiptNo}` : ''}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="flex items-center gap-1.5">
+                <Money value={payment.amountPaisa} className="text-base" />
+                <StatusBadge status={payment.status} />
+              </div>
+              {payment.receiptId && has('receipts.view') ? (
+                <Link
+                  to={`/receipts/${payment.receiptId}`}
+                  className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
+                >
+                  <ReceiptText className="h-4 w-4" /> Receipt
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <p className="px-5 py-6 text-center text-sm text-muted">
+        No payments recorded{paymentDate ? ` on ${formatDate(paymentDate)}` : ''} yet.
+      </p>
+    );
+
+  const recentPaymentsBody = financialData ? (
+    financialData.recentPayments.length === 0 ? (
+      <p className="px-5 py-6 text-center text-sm text-muted">
+        No payments recorded yet.
+      </p>
+    ) : (
+      <div className="divide-y divide-line">
+        {financialData.recentPayments.map((payment) => (
+          <div
+            key={payment.id}
+            className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-mono text-sm font-medium text-slate-700">
+                {payment.transactionNo}
+                {payment.receiptNo ? (
+                  <span className="ml-1.5 font-normal text-muted">
+                    · {payment.receiptNo}
+                  </span>
+                ) : null}
+              </p>
+              <p className="break-words text-sm text-muted">
+                {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)} ·{' '}
+                {payment.enteredByName}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Money value={payment.amountPaisa} className="text-base" />
+              <StatusBadge status={payment.status} />
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  ) : null;
+
+  const fastTips = (
+    <ul className="space-y-3 text-sm leading-relaxed text-slate-600">
+      <li className="flex gap-2.5">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        After submitting, the student &amp; amount clear automatically while keeping the
+        class and date ready for the next student.
+      </li>
+      <li className="flex gap-2.5">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        Multiple partial payments on the same day or across Monday/Thursday sessions are
+        stored as separate receipted transactions.
+      </li>
+      <li className="flex gap-2.5">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        Every transaction records your collector ID, payment date, entry timestamp, and
+        academic session.
+      </li>
+      {has('reports.export') ? (
+        <li className="flex gap-2.5">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          Daily, monthly, and class-wise reports update immediately after each payment.
+        </li>
+      ) : null}
+    </ul>
+  );
 
   return (
     <div className="pb-6 lg:pb-0">
-      <PageHeader
-        title="Collect fee"
-        subtitle="Choose a student, enter the payment, then check the balance and save."
-      />
+      {!isPhone ? (
+        <PageHeader
+          title="Collect fee"
+          subtitle="Choose a student, enter the payment, then check the balance and save."
+        />
+      ) : null}
 
       {result ? (
         <SuccessPanel
@@ -547,113 +883,79 @@ export default function ContributionCollectionPage() {
             className="relative z-10 min-w-0 !overflow-visible"
             title={<StepTitle step={1}>Choose student</StepTitle>}
             subtitle={
-              selected
-                ? `Selected ${selected.name} (${selected.registrationNo})`
-                : 'Set the payment date and optional filters, then search for a student.'
+              isPhone
+                ? undefined
+                : selected
+                  ? `Selected ${selected.name} (${selected.registrationNo})`
+                  : 'Set the payment date and optional filters, then search for a student.'
             }
             action={
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                {user ? (
-                  <Badge tone="slate" className="max-w-full">
-                    <span className="truncate">Collector: {user.fullName}</span>
-                  </Badge>
-                ) : null}
-                {selected ? (
-                  <Badge tone="indigo">
-                    <UserRound className="h-4 w-4" /> {selected.registrationNo}
-                  </Badge>
-                ) : null}
-              </div>
+              isPhone ? undefined : (
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                  {user ? (
+                    <Badge tone="slate" className="max-w-full">
+                      <span className="truncate">Collector: {user.fullName}</span>
+                    </Badge>
+                  ) : null}
+                  {selected ? (
+                    <Badge tone="indigo">
+                      <UserRound className="h-4 w-4" /> {selected.registrationNo}
+                    </Badge>
+                  ) : null}
+                </div>
+              )
             }
           >
             <div className="min-w-0 space-y-4">
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <Field
-                  label="Payment date"
-                  required
-                  htmlFor="payment-date"
-                  hint={fullDayDateLabel(paymentDate) || 'Defaults to today'}
-                >
-                  <Input
-                    id="payment-date"
-                    type="date"
-                    value={paymentDate}
-                    max={bootstrap?.today}
-                    onChange={(event) => setPaymentDate(event.target.value)}
-                    disabled={saving}
-                  />
-                </Field>
-
-                <Field label="Class filter" htmlFor="collection-class" hint="Optional">
-                  <SearchableClassSelect
-                    classes={activeClasses}
-                    value={selectedClassId}
-                    onChange={handleClassChange}
-                    disabled={saving}
-                  />
-                </Field>
-              </div>
-
-              <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
-                <Field
-                  label="Student search"
-                  className="min-w-0"
-                  required
-                  htmlFor="student-autocomplete"
-                  hint={
-                    preloading
-                      ? 'Loading student…'
-                      : selectedClassId
-                        ? transportOnly
-                          ? 'Only transport students are listed — by name, reg. no, or father’s name'
-                          : 'Search by name, reg. no, or father’s name'
-                        : 'Tap to search all students by name or registration number'
-                  }
-                >
-                  <StudentPicker
-                    id="student-autocomplete"
-                    value={selected}
-                    onChange={(student) => {
-                      setSelected(student);
-                      setEditingTransport(false);
-                      setError(null);
-                      if (!student) {
-                        setAmount('');
-                        lastStudentRef.current = null;
-                      }
-                    }}
-                    classId={selectedClassId}
-                    sessionId={bootstrap?.currentSession?.id}
-                    fatherName={fatherFilter}
-                    activeSessionOnly
-                    transportOnly={transportOnly}
-                    disabled={saving}
-                    autoFocus
-                    focusKey={studentFocusKey}
-                    placeholder={
-                      selectedClassId
-                        ? transportOnly
-                          ? 'Search transport students…'
-                          : 'Type student name or registration no…'
-                        : 'Type student name or registration no…'
-                    }
-                  />
-                </Field>
-
-                <Field
-                  label="Father’s name"
-                  htmlFor="father-filter"
-                  hint="Optional filter"
-                >
-                  <Input
-                    id="father-filter"
-                    value={fatherFilter}
-                    onChange={(event) => setFatherFilter(event.target.value)}
-                    placeholder="Optional father’s name…"
-                    disabled={saving || Boolean(selected)}
-                  />
-                </Field>
-              </div>
+              {isPhone ? (
+                <>
+                  {studentSearchField}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileFiltersOpen((value) => !value)}
+                      aria-expanded={mobileFiltersOpen}
+                      className="flex min-h-14 w-full items-center justify-between gap-2 rounded-xl border border-line bg-slate-50 px-3.5 py-2.5 text-left"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <SlidersHorizontal className="h-4 w-4 shrink-0 text-muted" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-ink">
+                            Date &amp; class filters
+                          </span>
+                          <span className="block truncate text-sm text-muted">
+                            {filterSummary}
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={cx(
+                          'h-5 w-5 shrink-0 text-muted transition-transform',
+                          mobileFiltersOpen && 'rotate-180',
+                        )}
+                      />
+                    </button>
+                    {mobileFiltersOpen ? (
+                      <div className="mt-3 grid gap-4 rounded-xl border border-line bg-white p-3.5">
+                        {paymentDateField}
+                        {classFilterField}
+                        {fatherField}
+                      </div>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    {paymentDateField}
+                    {classFilterField}
+                  </div>
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
+                    {studentSearchField}
+                    {fatherField}
+                  </div>
+                </>
+              )}
 
               {!selected ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-slate-50 px-3.5 py-2.5">
@@ -667,13 +969,15 @@ export default function ContributionCollectionPage() {
                     <Bus className="h-4 w-4 text-sky-700" />
                     Transport students only
                   </label>
-                  <span className="text-sm text-muted">
-                    {transportOnly
-                      ? 'Listing only students who opted in to transport'
-                      : selectedClassId
-                        ? 'Showing all active students in the selected class'
-                        : 'Showing all active students'}
-                  </span>
+                  {!isPhone ? (
+                    <span className="text-sm text-muted">
+                      {transportOnly
+                        ? 'Listing only students who opted in to transport'
+                        : selectedClassId
+                          ? 'Showing all active students in the selected class'
+                          : 'Showing all active students'}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -684,7 +988,7 @@ export default function ContributionCollectionPage() {
               ) : null}
 
               {selected && financialData ? (
-                <div className="rounded-xl border border-primary/20 bg-primary-soft/40 p-4">
+                <div className="rounded-xl border border-primary/20 bg-primary-soft/40 p-3 sm:p-4">
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="break-words text-base font-semibold text-ink">
@@ -735,7 +1039,7 @@ export default function ContributionCollectionPage() {
                     </p>
                   ) : null}
 
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-4">
+                  <div className="mt-3 hidden grid-cols-2 gap-2.5 text-sm sm:grid sm:grid-cols-4">
                     {bootstrap?.tuitionFeeEnabled !== false ? (
                       <div className="rounded-xl border border-line/70 bg-white px-3 py-2.5">
                         <p className="text-sm font-medium text-muted">
@@ -786,11 +1090,20 @@ export default function ContributionCollectionPage() {
                     </div>
                   </div>
 
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-line/70 bg-white px-3 py-2.5 text-sm sm:hidden">
+                    <span className="font-medium text-muted">
+                      {hasMonthOverpayment ? 'Month overpayment' : 'Total remaining'}
+                    </span>
+                    <span className={cx('font-semibold tabular-nums', remainingToneClass)}>
+                      {formatMoney(remainingPaisa)}
+                    </span>
+                  </div>
+
                   {has('students.manage') ? (
                     <div className="mt-3 border-t border-primary/15 pt-3">
                       {!editingTransport ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span className="text-slate-600">
+                        <div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:justify-between">
+                          <span className="hidden text-slate-600 sm:inline">
                             {financialData.financials.transportConfig?.enabled
                               ? `Transport active (${
                                   financialData.financials.transportConfig.vanName
@@ -904,12 +1217,17 @@ export default function ContributionCollectionPage() {
             </div>
           </Panel>
 
+          {!isPhone || selected ? (
           <Panel
             title={<StepTitle step={2}>Enter payment</StepTitle>}
-            subtitle="Enter the amount and payment method. Reference and remarks are optional."
+            subtitle={
+              isPhone
+                ? undefined
+                : 'Enter the amount and payment method. Reference and remarks are optional.'
+            }
           >
             <div className="min-w-0 space-y-4">
-              {!selected ? (
+              {!isPhone && !selected ? (
                 <p className="rounded-xl border border-line bg-slate-50 px-3.5 py-3 text-sm text-muted">
                   Choose a student in step 1 to enable the amount field.
                 </p>
@@ -935,6 +1253,8 @@ export default function ContributionCollectionPage() {
                       ref={amountInputRef}
                       id="payment-amount"
                       type="number"
+                      inputMode="decimal"
+                      enterKeyHint="done"
                       min="0.01"
                       step="0.01"
                       value={amount}
@@ -1062,38 +1382,59 @@ export default function ContributionCollectionPage() {
                 </div>
               ) : null}
 
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <Field label="Reference (optional)" htmlFor="payment-reference">
-                  <Input
-                    id="payment-reference"
-                    value={reference}
-                    onChange={(event) => setReference(event.target.value)}
-                    placeholder="Cheque / bank transaction ref"
-                    disabled={saving}
-                  />
-                </Field>
-                <Field label="Remarks (optional)" htmlFor="payment-remarks">
-                  <Input
-                    id="payment-remarks"
-                    value={remarks}
-                    onChange={(event) => setRemarks(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && selected && !saving) {
-                        event.preventDefault();
-                        submit(false);
-                      }
-                    }}
-                    placeholder="Optional remarks"
-                    disabled={saving}
-                  />
-                </Field>
-              </div>
+              {isPhone ? (
+                <div className="overflow-hidden rounded-xl border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setMobileExtrasOpen((value) => !value)}
+                    aria-expanded={mobileExtrasOpen}
+                    className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">
+                        Reference &amp; remarks <span className="font-normal text-muted">(optional)</span>
+                      </span>
+                      {!mobileExtrasOpen && (reference.trim() || remarks.trim()) ? (
+                        <span className="mt-0.5 block truncate text-sm text-muted">
+                          {[
+                            reference.trim() ? `Ref: ${reference.trim()}` : '',
+                            remarks.trim() ? `Note: ${remarks.trim()}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : null}
+                    </span>
+                    <ChevronDown
+                      className={cx(
+                        'h-5 w-5 shrink-0 text-muted transition-transform',
+                        mobileExtrasOpen && 'rotate-180',
+                      )}
+                    />
+                  </button>
+                  {mobileExtrasOpen ? (
+                    <div className="grid gap-4 border-t border-line p-3.5">
+                      {referenceField}
+                      {remarksField}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  {referenceField}
+                  {remarksField}
+                </div>
+              )}
             </div>
           </Panel>
+          ) : null}
 
+          {!isPhone || selected ? (
           <Panel
             title={<StepTitle step={3}>Check balance &amp; save</StepTitle>}
-            subtitle="Review the balance, then confirm and submit the payment."
+            subtitle={
+              isPhone ? undefined : 'Review the balance, then confirm and submit the payment.'
+            }
           >
             <div className="min-w-0 space-y-4">
               {!selected ? (
@@ -1125,107 +1466,105 @@ export default function ContributionCollectionPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-line bg-slate-50 p-4">
+                  <div className="rounded-xl border border-line bg-slate-50 p-3.5 sm:p-4">
                     <div className="flex items-end justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-muted">
-                          {(financials.currentMonthOverpaidPaisa ?? 0) > 0
+                          {hasMonthOverpayment
                             ? 'Month overpayment'
                             : 'Total remaining balance'}
                         </p>
-                        <p
-                          className={`mt-1 text-2xl font-semibold tabular-nums ${
-                            (financials.currentMonthOverpaidPaisa ?? 0) <= 0 &&
-                            financials.outstandingPaisa > 0
-                              ? 'text-due'
-                              : 'text-emerald-700'
-                          }`}
-                        >
-                          {formatMoney(
-                            (financials.currentMonthOverpaidPaisa ?? 0) > 0
-                              ? financials.currentMonthOverpaidPaisa ?? 0
-                              : Math.max(0, financials.outstandingPaisa),
-                          )}
+                        <p className={cx('mt-1 text-2xl font-semibold tabular-nums', remainingToneClass)}>
+                          {formatMoney(remainingPaisa)}
                         </p>
                       </div>
                       <CircleDollarSign
-                        className={`h-9 w-9 shrink-0 ${
-                          (financials.currentMonthOverpaidPaisa ?? 0) <= 0 &&
-                          financials.outstandingPaisa > 0
-                            ? 'text-due/40'
-                            : 'text-emerald-600/40'
-                        }`}
+                        className={cx(
+                          'hidden h-9 w-9 shrink-0 sm:block',
+                          remainingIsDue ? 'text-due/40' : 'text-emerald-600/40',
+                        )}
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-xl border border-line bg-white p-3">
-                      <p className="text-sm font-medium text-muted">Total expected</p>
-                      <p className="mt-0.5 font-semibold text-ink">
-                        {formatMoney(financials.expectedPaisa)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-line bg-white p-3">
-                      <p className="text-sm font-medium text-muted">Previously paid</p>
-                      <p className="mt-0.5 font-semibold text-ink">
-                        {formatMoney(financials.paidPaisa)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-primary">
-                        {monthLabel(financialData.currentPeriod)} expected contribution
-                      </p>
-                      {financials.currentMonthStatus ? (
-                        <StatusBadge status={financials.currentMonthStatus} />
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 text-xl font-semibold text-ink">
-                      {formatMoney(financials.currentMonthExpectedPaisa)}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      {currentObligation
-                        ? currentObligation.method === 'class_day'
-                          ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
-                              currentObligation.detail?.ratePaisa ?? 0,
-                            )}`
-                          : 'Monthly contribution structure'
-                        : 'No contribution obligation configured for this month'}
-                      {financials.currentMonthPaidPaisa !== undefined
-                        ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
-                        : ''}
-                    </p>
-                    {(bootstrap?.tuitionFeeEnabled !== false &&
-                      (financials.tuitionPaisa ?? 0) > 0) ||
-                    (financials.transportPaisa ?? 0) > 0 ? (
-                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-primary/15 pt-2.5 text-sm">
-                        {bootstrap?.tuitionFeeEnabled !== false ? (
-                          <div>
-                            <span className="text-muted">Tuition due: </span>
-                            <span className="font-semibold text-ink">
-                              {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
-                            </span>
-                          </div>
-                        ) : null}
-                        <div>
-                          <span className="text-muted">Transport due: </span>
-                          <span className="font-semibold text-sky-700">
-                            {formatMoney(financials.transportRemainingPaisa ?? 0)}
-                          </span>
+                  <details
+                    open={!isPhone}
+                    className="group overflow-hidden rounded-xl border border-line bg-white sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent"
+                  >
+                    <summary className="flex min-h-12 cursor-pointer list-none select-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden sm:hidden">
+                      View full fee breakdown
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="space-y-3 border-t border-line p-3.5 sm:border-0 sm:p-0">
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div className="rounded-xl border border-line bg-white p-3">
+                          <p className="text-sm font-medium text-muted">Total expected</p>
+                          <p className="mt-0.5 font-semibold text-ink">
+                            {formatMoney(financials.expectedPaisa)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-line bg-white p-3">
+                          <p className="text-sm font-medium text-muted">Previously paid</p>
+                          <p className="mt-0.5 font-semibold text-ink">
+                            {formatMoney(financials.paidPaisa)}
+                          </p>
                         </div>
                       </div>
-                    ) : null}
-                  </div>
 
-                  <Link
-                    to={`/students/${financialData.student.id}`}
-                    className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
-                  >
-                    Open full student profile <ArrowRight className="h-4 w-4" />
-                  </Link>
+                      <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-primary">
+                            {monthLabel(financialData.currentPeriod)} expected contribution
+                          </p>
+                          {financials.currentMonthStatus ? (
+                            <StatusBadge status={financials.currentMonthStatus} />
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xl font-semibold text-ink">
+                          {formatMoney(financials.currentMonthExpectedPaisa)}
+                        </p>
+                        <p className="text-sm text-slate-600">
+                          {currentObligation
+                            ? currentObligation.method === 'class_day'
+                              ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
+                                  currentObligation.detail?.ratePaisa ?? 0,
+                                )}`
+                              : 'Monthly contribution structure'
+                            : 'No contribution obligation configured for this month'}
+                          {financials.currentMonthPaidPaisa !== undefined
+                            ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
+                            : ''}
+                        </p>
+                        {(bootstrap?.tuitionFeeEnabled !== false &&
+                          (financials.tuitionPaisa ?? 0) > 0) ||
+                        (financials.transportPaisa ?? 0) > 0 ? (
+                          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-primary/15 pt-2.5 text-sm">
+                            {bootstrap?.tuitionFeeEnabled !== false ? (
+                              <div>
+                                <span className="text-muted">Tuition due: </span>
+                                <span className="font-semibold text-ink">
+                                  {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
+                                </span>
+                              </div>
+                            ) : null}
+                            <div>
+                              <span className="text-muted">Transport due: </span>
+                              <span className="font-semibold text-sky-700">
+                                {formatMoney(financials.transportRemainingPaisa ?? 0)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <Link
+                        to={`/students/${financialData.student.id}`}
+                        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
+                      >
+                        Open full student profile <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </div>
+                  </details>
                 </div>
               ) : null}
 
@@ -1267,143 +1606,76 @@ export default function ContributionCollectionPage() {
               </div>
             </div>
           </Panel>
+          ) : null}
         </div>
 
         <div className="min-w-0 space-y-5">
-          <Panel
-            title="Recent collections"
-            subtitle={
-              paymentDate
-                ? `Payments recorded on ${formatDate(paymentDate)}`
-                : 'Latest recorded payments'
-            }
-            action={
-              has('receipts.view') ? (
-                <Link
-                  to="/receipts"
-                  className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
-                >
-                  All receipts <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : null
-            }
-            noPadding
-          >
-            {recentCollections.loading && !recentCollections.data ? (
-              <p className="px-5 py-6 text-center text-sm text-muted">
-                Loading recent collections…
-              </p>
-            ) : recentCollections.error ? (
-              <p className="px-5 py-6 text-center text-sm text-rose-600">
-                {recentCollections.error}
-              </p>
-            ) : recentCollections.data && recentCollections.data.rows.length > 0 ? (
-              <div className="divide-y divide-line">
-                {recentCollections.data.rows.map((payment) => (
-                  <div
-                    key={payment.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+          {isPhone ? (
+            <MobileCollapse
+              title="Recent collections"
+              subtitle={
+                paymentDate
+                  ? `Payments recorded on ${formatDate(paymentDate)}`
+                  : 'Latest recorded payments'
+              }
+            >
+              {recentCollectionsBody}
+              {has('receipts.view') ? (
+                <div className="border-t border-line px-4 py-1">
+                  <Link
+                    to="/receipts"
+                    className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-medium text-ink">
-                        {payment.studentName}
-                      </p>
-                      <p className="truncate text-sm text-muted">
-                        <span className="font-mono">{payment.registrationNo}</span> ·{' '}
-                        {payment.className} · {formatDateTime(payment.createdAt)}
-                      </p>
-                      <p className="truncate font-mono text-sm text-muted">
-                        {payment.transactionNo}
-                        {payment.receiptNo ? ` · ${payment.receiptNo}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <Money value={payment.amountPaisa} className="text-base" />
-                        <StatusBadge status={payment.status} />
-                      </div>
-                      {payment.receiptId && has('receipts.view') ? (
-                        <Link
-                          to={`/receipts/${payment.receiptId}`}
-                          className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
-                        >
-                          <ReceiptText className="h-4 w-4" /> Receipt
-                        </Link>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="px-5 py-6 text-center text-sm text-muted">
-                No payments recorded{paymentDate ? ` on ${formatDate(paymentDate)}` : ''} yet.
-              </p>
-            )}
-          </Panel>
+                    All receipts <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              ) : null}
+            </MobileCollapse>
+          ) : (
+            <Panel
+              title="Recent collections"
+              subtitle={
+                paymentDate
+                  ? `Payments recorded on ${formatDate(paymentDate)}`
+                  : 'Latest recorded payments'
+              }
+              action={
+                has('receipts.view') ? (
+                  <Link
+                    to="/receipts"
+                    className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
+                  >
+                    All receipts <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : null
+              }
+              noPadding
+            >
+              {recentCollectionsBody}
+            </Panel>
+          )}
 
           {selected && financialData ? (
-            <Panel title="Recent payments" subtitle="Latest entries for this student" noPadding>
-              {financialData.recentPayments.length === 0 ? (
-                <p className="px-5 py-6 text-center text-sm text-muted">
-                  No payments recorded yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-line">
-                  {financialData.recentPayments.map((payment) => (
-                    <div
-                      key={payment.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-mono text-sm font-medium text-slate-700">
-                          {payment.transactionNo}
-                          {payment.receiptNo ? (
-                            <span className="ml-1.5 font-normal text-muted">
-                              · {payment.receiptNo}
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="break-words text-sm text-muted">
-                          {formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)} ·{' '}
-                          {payment.enteredByName}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Money value={payment.amountPaisa} className="text-base" />
-                        <StatusBadge status={payment.status} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Panel>
+            isPhone ? (
+              <MobileCollapse title="Recent payments" subtitle="Latest entries for this student">
+                {recentPaymentsBody}
+              </MobileCollapse>
+            ) : (
+              <Panel title="Recent payments" subtitle="Latest entries for this student" noPadding>
+                {recentPaymentsBody}
+              </Panel>
+            )
           ) : null}
 
-          <Panel title="Fast collection tips" subtitle="Built for continuous counter entry">
-            <ul className="space-y-3 text-sm leading-relaxed text-slate-600">
-              <li className="flex gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                After submitting, the student &amp; amount clear automatically while keeping the
-                class and date ready for the next student.
-              </li>
-              <li className="flex gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                Multiple partial payments on the same day or across Monday/Thursday sessions are
-                stored as separate receipted transactions.
-              </li>
-              <li className="flex gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                Every transaction records your collector ID, payment date, entry timestamp, and
-                academic session.
-              </li>
-              {has('reports.export') ? (
-                <li className="flex gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  Daily, monthly, and class-wise reports update immediately after each payment.
-                </li>
-              ) : null}
-            </ul>
-          </Panel>
+          {isPhone ? (
+            <MobileCollapse title="Fast collection tips" subtitle="Built for continuous counter entry">
+              <div className="p-4">{fastTips}</div>
+            </MobileCollapse>
+          ) : (
+            <Panel title="Fast collection tips" subtitle="Built for continuous counter entry">
+              {fastTips}
+            </Panel>
+          )}
         </div>
       </div>
 
@@ -1474,36 +1746,36 @@ function SuccessPanel({
 
   return (
     <div className="mb-4 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 shadow-sm sm:px-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
             <CheckCircle2 className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-base font-semibold text-ink">
+            <p className="break-words text-base font-semibold text-ink">
               {result.duplicate ? 'Payment already recorded' : 'Payment recorded'}
               <span className="ml-1.5 font-normal text-muted">
                 {payment.studentName} ({payment.registrationNo}) · {formatMoney(payment.amountPaisa)}
               </span>
             </p>
-            <p className="mt-0.5 truncate text-sm text-muted">
+            <p className="mt-0.5 break-words text-sm text-muted">
               <span className="font-mono">{payment.transactionNo}</span> · Receipt{' '}
               <span className="font-mono">{receipt.receiptNo}</span> ·{' '}
               {paymentMethodLabel(payment.method)} · {formatDate(payment.paymentDate)}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex w-full shrink-0 items-center gap-1.5 sm:w-auto">
           <Link
             to={`/receipts/${receipt.id}`}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-slate-700 transition hover:border-primary/40 hover:text-primary"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-slate-700 transition hover:border-primary/40 hover:text-primary sm:flex-none"
           >
             <ReceiptText className="h-4 w-4" /> Receipt
           </Link>
           <button
             type="button"
             onClick={download}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-slate-700 transition hover:border-primary/40 hover:text-primary"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-slate-700 transition hover:border-primary/40 hover:text-primary sm:flex-none"
           >
             <Download className="h-4 w-4" /> PDF
           </button>
