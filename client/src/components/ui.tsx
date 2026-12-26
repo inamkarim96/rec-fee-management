@@ -662,14 +662,14 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cx('flex w-full max-w-full flex-wrap gap-1 rounded-xl border border-line bg-slate-100 p-1 sm:inline-flex sm:w-auto sm:flex-nowrap sm:overflow-x-auto no-scrollbar', className)}>
+    <div className={cx('no-scrollbar flex w-full max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-line bg-slate-100 p-1 sm:inline-flex sm:w-auto', className)}>
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           onClick={() => onChange(item.key)}
           className={cx(
-            'inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition sm:flex-none sm:shrink-0',
+            'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition',
             value === item.key
               ? 'bg-white font-semibold text-primary shadow-sm ring-1 ring-line'
               : 'text-muted hover:bg-white/70 hover:text-ink',
