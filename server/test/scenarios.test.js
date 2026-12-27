@@ -3241,3 +3241,101 @@ test('43 · Disabling transport waives only unpaid transport and preserves paid 
     await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
   }
 });
+
+/* -------------------------------------------------------------------------- */
+/* 44 - Default transport fee comes from admin settings and updates dues      */
+/* -------------------------------------------------------------------------- */
+test('44 - Default transport fee comes from admin settings and updates expected dues', async () => {
+  const { getDb } = await import('../src/db.js');
+  const db = getDb();
+  const settingsBefore = await state.admin.get('/settings');
+  assert.equal(settingsBefore.status, 200, settingsBefore.text);
+  const original = {
+    default_transport_fee_paisa: settingsBefore.json.settings.default_transport_fee_paisa,
+    tuition_fee_enabled: settingsBefore.json.settings.tuition_fee_enabled,
+    other_fee_enabled: settingsBefore.json.settings.other_fee_enabled,
+  };
+
+  try {
+    const first = await state.admin.put('/settings', {
+      tuition_fee_enabled: false,
+      other_fee_enabled: false,
+      default_transport_fee_paisa: 60000,
+    });
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.json.settings.default_transport_fee_paisa, 60000);
+
+    const created = await state.admin.post('/students', {
+      registrationNo: `DEFAULT-FEE-${Date.now()}`,
+      name: 'Admin Default Fee Student',
+      fatherName: 'Settings Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class2.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+    });
+    assert.equal(created.status, 201, created.text);
+    const studentId = created.json.student.id;
+
+    let fin = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+    assert.equal(fin.status, 200, fin.text);
+    assert.equal(fin.json.financials.transportConfig.source, 'institution_default');
+    assert.equal(fin.json.financials.transportConfig.defaultRatePaisa, 60000);
+    assert.equal(fin.json.financials.transportConfig.effectiveRatePaisa, 60000);
+    assert.equal(fin.json.financials.currentMonthTransportPaisa, 60000);
+    assert.equal(fin.json.financials.expectedPaisa, 60000);
+
+    const monthlyBefore = await state.admin.get(`/reports/monthly?month=${state.period}`);
+    const sessionBefore = await state.admin.get(`/sessions/${state.sessionId}`);
+    const sessionReportBefore = await state.admin.get(`/sessions/${state.sessionId}/report`);
+    for (const response of [monthlyBefore, sessionBefore, sessionReportBefore]) {
+      assert.equal(response.status, 200, response.text);
+    }
+
+    // Updating the dashboard setting must flow through obligations and reports,
+    // never a hardcoded default rate.
+    const second = await state.admin.put('/settings', { default_transport_fee_paisa: 75000 });
+    assert.equal(second.status, 200, second.text);
+    assert.equal(second.json.settings.default_transport_fee_paisa, 75000);
+
+    fin = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+    assert.equal(fin.status, 200, fin.text);
+    assert.equal(fin.json.financials.transportConfig.source, 'institution_default');
+    assert.equal(fin.json.financials.transportConfig.defaultRatePaisa, 75000);
+    assert.equal(fin.json.financials.transportConfig.effectiveRatePaisa, 75000);
+    assert.equal(fin.json.financials.currentMonthTransportPaisa, 75000);
+    assert.equal(fin.json.financials.expectedPaisa, 75000);
+
+    const monthlyAfter = await state.admin.get(`/reports/monthly?month=${state.period}`);
+    assert.equal(monthlyAfter.status, 200, monthlyAfter.text);
+    const monthlyRow = monthlyAfter.json.rows.find((row) => row.studentId === studentId);
+    assert.ok(monthlyRow);
+    assert.equal(monthlyRow.monthExpectedPaisa, 75000);
+    assert.equal(
+      monthlyAfter.json.summary.totalExpectedPaisa,
+      monthlyBefore.json.summary.totalExpectedPaisa + 15000,
+    );
+
+    const sessionAfter = await state.admin.get(`/sessions/${state.sessionId}`);
+    const sessionReportAfter = await state.admin.get(`/sessions/${state.sessionId}/report`);
+    assert.equal(sessionAfter.status, 200, sessionAfter.text);
+    assert.equal(sessionReportAfter.status, 200, sessionReportAfter.text);
+    assert.equal(sessionAfter.json.money.expectedPaisa, sessionBefore.json.money.expectedPaisa + 15000);
+    assert.equal(sessionReportAfter.json.money.expectedPaisa, sessionReportBefore.json.money.expectedPaisa + 15000);
+    assert.equal(sum(sessionReportAfter.json.months, 'expectedPaisa'), sessionReportAfter.json.money.expectedPaisa);
+
+    const obligation = await db.get(
+      'SELECT amount_due_paisa, transport_paisa, detail FROM fee_obligations WHERE student_id = $1 AND period = $2',
+      [studentId, state.period],
+    );
+    assert.ok(obligation);
+    assert.equal(obligation.amount_due_paisa, 75000);
+    assert.equal(obligation.transport_paisa, 75000);
+    const detail = JSON.parse(obligation.detail);
+    assert.equal(detail.transport.source, 'institution_default');
+    assert.equal(detail.transport.ratePaisa, 75000);
+  } finally {
+    const restored = await state.admin.put('/settings', original);
+    assert.equal(restored.status, 200, restored.text);
+  }
+});
