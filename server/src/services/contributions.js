@@ -1547,7 +1547,17 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
  */
 export async function feeComponentTotals(
   db,
-  { fromPeriod, toPeriod, fromDate, toDate, classId, studentId, sessionId, activeTransportOnly = false } = {},
+  {
+    fromPeriod,
+    toPeriod,
+    fromDate,
+    toDate,
+    classId,
+    studentId,
+    sessionId,
+    activeTransportOnly = false,
+    activeDuesOnly = false,
+  } = {},
 ) {
   const startPeriod = fromPeriod || (fromDate ? periodOf(fromDate) : null);
   const endPeriod = toPeriod || (toDate ? periodOf(toDate) : null);
@@ -1566,6 +1576,8 @@ export async function feeComponentTotals(
     where.push(
       "student_id IN (SELECT id FROM students WHERE status = 'active' AND transport_enabled = 1)",
     );
+  } else if (activeDuesOnly) {
+    where.push("student_id IN (SELECT id FROM students WHERE status = 'active')");
   }
   const payWhere = ["status = 'posted'"];
   const payParams = [];

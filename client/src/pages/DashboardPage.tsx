@@ -154,13 +154,13 @@ export default function DashboardPage() {
               tone={k.outstandingPaisa > 0 ? 'negative' : 'default'}
             />
           }
-          sub={`${monthLabel(data.month)} unpaid balance`}
+          sub={`${monthLabel(data.month)} unpaid balance for active transport students`}
           icon={AlertCircle}
           tone={k.outstandingPaisa > 0 ? 'due' : 'emerald'}
         />
         <StatCard
-          label="Active students"
-          value={k.activeStudents.toLocaleString()}
+          label="Active transport students"
+          value={(k.activeTransportStudents ?? k.activeStudents).toLocaleString()}
           sub={`${k.totalClasses} classes · ${k.totalStudents} total students`}
           icon={Users}
           tone="sky"
@@ -184,7 +184,7 @@ export default function DashboardPage() {
           <TrendChart data={data.last14Days} />
         </Panel>
 
-        <Panel title="Overall position" subtitle="Lifetime contribution position across all students">
+        <Panel title="Overall position" subtitle="Lifetime collection position for active transport students">
           <div className="space-y-4">
             <div>
               <div className="flex flex-wrap items-end justify-between gap-x-2">
@@ -272,7 +272,7 @@ export default function DashboardPage() {
                       {klass.className}
                     </p>
                     <p className="text-sm text-muted">
-                      {klass.totalStudents} students · {klass.monthTransactions} txns
+                      {klass.totalStudents} transport students · {klass.monthTransactions} txns
                     </p>
                   </div>
                   {klass.active ? null : (
@@ -328,7 +328,7 @@ export default function DashboardPage() {
               Transport students
             </span>
           }
-          subtitle={`Active students using transport for ${monthLabel(data.month)}${unassignedTransportStudents > 0
+          subtitle={`Active transport students for ${monthLabel(data.month)}${unassignedTransportStudents > 0
               ? ` · ${unassignedTransportStudents} without a van`
               : ''
             }.`}

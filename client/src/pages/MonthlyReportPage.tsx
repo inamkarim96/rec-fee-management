@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
+  Calculator,
   CalendarRange,
   ChevronDown,
   ChevronRight,
@@ -134,27 +135,27 @@ export default function MonthlyReportPage() {
         <div className="print-area space-y-5">
           {(data.reconciliation?.dayWiseDifferencePaisa !== 0 ||
             data.reconciliation?.classWiseDifferencePaisa !== 0) && data.reconciliation && (
-            <div
-              role="alert"
-              className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-            >
-              Collection totals differ. Day-wise difference{' '}
-              <Money value={data.reconciliation.dayWiseDifferencePaisa} /> · Class-wise difference{' '}
-              <Money value={data.reconciliation.classWiseDifferencePaisa} />
-            </div>
-          )}
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+              >
+                Collection totals differ. Day-wise difference{' '}
+                <Money value={data.reconciliation.dayWiseDifferencePaisa} /> · Class-wise difference{' '}
+                <Money value={data.reconciliation.classWiseDifferencePaisa} />
+              </div>
+            )}
           <div className="grid gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Collected"
               value={<Money value={data.summary.totalCollectionPaisa} />}
-              sub={`${formatMoney(data.summary.totalCollectionPaisa - data.summary.totalOverpaidPaisa)} + ${formatMoney(data.summary.totalOverpaidPaisa)} overpaid`}
+              sub={`All posted payments in ${monthLabel(data.month)} · includes ${formatMoney(data.summary.totalOverpaidPaisa)} overpaid`}
               icon={Wallet}
               tone="emerald"
             />
             <StatCard
               label="Expected"
               value={<Money value={data.summary.totalExpectedPaisa} />}
-              sub={`${data.summary.activeStudents} dues students`}
+              sub={`${data.summary.activeTransportStudents} active transport students`}
               icon={CircleDollarSign}
               tone="indigo"
             />
@@ -166,18 +167,20 @@ export default function MonthlyReportPage() {
                   tone={data.summary.totalOutstandingPaisa > 0 ? 'negative' : 'positive'}
                 />
               }
-              sub={`${data.summary.studentsNoPayment} students with no payment`}
+              sub={`Σ unpaid through ${monthLabel(data.month)} end · month unpaid ${formatMoney(data.summary.monthOutstandingPaisa)}`}
               icon={TrendingUp}
               tone={data.summary.totalOutstandingPaisa > 0 ? 'due' : 'emerald'}
             />
             <StatCard
               label="Collection rate"
               value={percent(data.summary.collectionRate)}
-              sub={`${data.summary.studentsPaid} paid · ${data.summary.studentsPartial} partial`}
+              sub={`Collected ÷ Expected × 100 · ${data.summary.studentsPaid} paid · ${data.summary.studentsPartial} partial`}
               icon={UserRound}
               tone="sky"
             />
           </div>
+
+          <CalculationPanel data={data} />
 
           <Panel
             title={`Class summary — ${monthLabel(data.month)}`}
@@ -248,29 +251,32 @@ export default function MonthlyReportPage() {
               )}
               onRowClick={(row) => toggle(row.studentId)}
               isExpanded={(row) => expanded.has(row.studentId)}
-              renderExpanded={(row) =>
-                row.paymentDates.length === 0 ? (
-                  <p className="text-sm text-muted">No payments recorded this month.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {row.paymentDates.map((payment) => (
-                      <span
-                        key={`${payment.transactionNo}-${payment.date}`}
-                        className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm shadow-sm"
-                      >
-                        <span className="font-semibold text-ink">
-                          {formatMoney(payment.amountPaisa)}
+              renderExpanded={(row) => (
+                <div className="space-y-3">
+                  <StudentFormula row={row} month={data.month} />
+                  {row.paymentDates.length === 0 ? (
+                    <p className="text-sm text-muted">No payments recorded this month.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {row.paymentDates.map((payment) => (
+                        <span
+                          key={`${payment.transactionNo}-${payment.date}`}
+                          className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm shadow-sm"
+                        >
+                          <span className="font-semibold text-ink">
+                            {formatMoney(payment.amountPaisa)}
+                          </span>
+                          <span className="text-muted">{formatDate(payment.date)}</span>
+                          <Badge tone="slate">{payment.methodLabel}</Badge>
+                          <span className="font-mono text-sm text-muted">
+                            {payment.receiptNo ?? payment.transactionNo}
+                          </span>
                         </span>
-                        <span className="text-muted">{formatDate(payment.date)}</span>
-                        <Badge tone="slate">{payment.methodLabel}</Badge>
-                        <span className="font-mono text-sm text-muted">
-                          {payment.receiptNo ?? payment.transactionNo}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )
-              }
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               empty={
                 <EmptyState
                   icon={CalendarRange}
@@ -281,10 +287,6 @@ export default function MonthlyReportPage() {
             />
           </Panel>
 
-          <p className="text-sm text-muted">
-            “Outstanding (as of month end)” is cumulative through the end of the selected month. Month
-            expected and paid figures relate only to {monthLabel(data.month)}.
-          </p>
         </div>
       ) : null}
     </div>
@@ -459,7 +461,7 @@ function studentDetailColumns({
         row.duesEligible ? (
           <Money value={row.monthExpectedPaisa} muted />
         ) : (
-          <span className="text-sm text-muted">Outside transport dues</span>
+          <span className="text-sm text-muted">Not in dues cohort</span>
         ),
     },
     {
@@ -533,7 +535,14 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
       <SummaryMetrics
         className="mt-2"
         items={[
-          { label: 'Expected', value: <Money value={row.monthExpectedPaisa} muted /> },
+          {
+            label: 'Expected',
+            value: row.duesEligible ? (
+              <Money value={row.monthExpectedPaisa} muted />
+            ) : (
+              'Not in dues cohort'
+            ),
+          },
           { label: 'Paid', value: <Money value={row.monthPaidPaisa} />, tone: 'strong' },
           {
             label: 'Month due',
@@ -558,5 +567,175 @@ function StudentDetailCard({ row, open }: { row: MonthlyRow; open: boolean }) {
         <Money value={row.outstandingPaisa} muted />
       </p>
     </>
+  );
+}
+
+function CalculationPanel({ data }: { data: MonthlyReport }) {
+  const { summary, month, from, to } = data;
+  const monthName = monthLabel(month);
+  const appliedToExpected = summary.totalCollectionPaisa - summary.totalOverpaidPaisa;
+  return (
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Calculator className="h-4 w-4 text-primary" />
+          How amounts are calculated
+        </span>
+      }
+      subtitle={`Live formulas using the figures on this screen for ${monthName}`}
+    >
+      <div className="grid gap-3 lg:grid-cols-2">
+        <FormulaItem
+          label="1 · Month expected (active transport students)"
+          formula={
+            <>
+              Tuition {formatMoney(summary.tuitionExpectedPaisa)} + Transport{' '}
+              {formatMoney(summary.transportExpectedPaisa)} + Other{' '}
+              {formatMoney(summary.otherExpectedPaisa)} − Discount{' '}
+              {formatMoney(summary.discountPaisa)} ={' '}
+              <strong className="text-ink">
+                {formatMoney(summary.totalExpectedPaisa)}
+              </strong>
+            </>
+          }
+          note={`Per student: Expected = Tuition + Transport + Other − Discount (never below ${formatMoney(0)}). Only active transport students in the dues cohort contribute to expected; inactive or out-of-cohort students show ${formatMoney(0)} expected.`}
+        />
+        <FormulaItem
+          label="2 · Collected (selected month)"
+          formula={
+            <>
+              All posted payments dated {formatDate(from)} to {formatDate(to)} ={' '}
+              <strong className="text-ink">
+                {formatMoney(summary.totalCollectionPaisa)}
+              </strong>
+            </>
+          }
+          note={`${formatMoney(appliedToExpected)} toward expected + ${formatMoney(summary.totalOverpaidPaisa)} overpaid = ${formatMoney(summary.totalCollectionPaisa)}. Payments from inactive students are still included, and any overpayment stays in the month it was paid.`}
+        />
+        <FormulaItem
+          label="3 · Month unpaid"
+          formula={
+            <>
+              Σ max(0, month expected − month paid) per student ={' '}
+              <strong className="text-ink">
+                {formatMoney(summary.monthOutstandingPaisa)}
+              </strong>
+            </>
+          }
+          note={`Unpaid balance for ${monthName} only, summed student by student. An earlier overpayment is not used to settle this month.`}
+        />
+        <FormulaItem
+          label="4 · Overall outstanding (as of month end)"
+          formula={
+            <>
+              Σ unpaid for every month up to {monthName} ={' '}
+              <strong className="text-ink">
+                {formatMoney(summary.totalOutstandingPaisa)}
+              </strong>
+            </>
+          }
+          note="Cumulative unpaid balance through the end of the selected month for active transport students. Each month is calculated separately per student, with no cross-month netting."
+        />
+        <FormulaItem
+          label="5 · Collection rate"
+          formula={
+            <>
+              Collected ÷ Expected × 100 = {formatMoney(summary.totalCollectionPaisa)} ÷{' '}
+              {formatMoney(summary.totalExpectedPaisa)} × 100 ={' '}
+              <strong className="text-ink">{percent(summary.collectionRate)}</strong>
+            </>
+          }
+          note="Collected in the selected month divided by month expected dues, shown as a percentage."
+        />
+        <FormulaItem
+          label="6 · Per-student calculation"
+          formula={
+            <>
+              Month unpaid = max(0, Expected − Paid) · Overpaid = max(0, Paid − Expected)
+            </>
+          }
+          note="Click any student row below to see these formulas with that student's actual tuition, transport, other charges, discount and payments."
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function FormulaItem({
+  label,
+  formula,
+  note,
+}: {
+  label: string;
+  formula: ReactNode;
+  note: ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-slate-50/70 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 break-words text-sm font-medium leading-relaxed text-slate-800 tabular-nums">
+        {formula}
+      </p>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">{note}</p>
+    </div>
+  );
+}
+
+function StudentFormula({ row, month }: { row: MonthlyRow; month: string }) {
+  if (!row.duesEligible) {
+    return (
+      <div className="rounded-xl border border-line bg-slate-50/70 p-3 text-sm">
+        <p className="font-medium text-ink">
+          Why expected is {formatMoney(0)} for this student
+        </p>
+        <p className="mt-1 leading-relaxed text-muted">
+          This student is{' '}
+          {row.studentStatus === 'active'
+            ? 'outside the active transport dues cohort'
+            : `marked ${row.studentStatus}`}
+          , so expected dues and outstanding are {formatMoney(0)}. Their posted payments (
+          {formatMoney(row.monthPaidPaisa)} in {monthLabel(month)}) are still included in
+          Collected.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-line bg-slate-50/70 p-3 text-sm">
+      <p className="font-medium text-ink">How this student's amounts are calculated</p>
+      <div className="mt-1.5 space-y-1 leading-relaxed text-slate-700">
+        <p>
+          <span className="font-medium">Month expected:</span> Tuition{' '}
+          {formatMoney(row.tuitionExpectedPaisa)} + Transport{' '}
+          {formatMoney(row.transportExpectedPaisa)} + Other{' '}
+          {formatMoney(row.otherExpectedPaisa)} − Discount {formatMoney(row.discountPaisa)} ={' '}
+          <span className="font-semibold text-ink tabular-nums">
+            {formatMoney(row.monthExpectedPaisa)}
+          </span>
+        </p>
+        <p>
+          <span className="font-medium">Month unpaid:</span> max(0,{' '}
+          {formatMoney(row.monthExpectedPaisa)} expected − {formatMoney(row.monthPaidPaisa)} paid)
+          ={' '}
+          <span className="font-semibold text-ink tabular-nums">
+            {formatMoney(row.monthOutstandingPaisa)}
+          </span>
+        </p>
+        <p>
+          <span className="font-medium">Overpaid:</span> max(0, {formatMoney(row.monthPaidPaisa)}{' '}
+          paid − {formatMoney(row.monthExpectedPaisa)} expected) ={' '}
+          <span className="font-semibold text-ink tabular-nums">
+            {formatMoney(row.monthOverpaidPaisa)}
+          </span>
+        </p>
+        <p>
+          <span className="font-medium">Overall outstanding:</span> Σ unpaid for every month up to{' '}
+          {monthLabel(month)} ={' '}
+          <span className="font-semibold text-ink tabular-nums">
+            {formatMoney(row.outstandingPaisa)}
+          </span>
+        </p>
+      </div>
+    </div>
   );
 }

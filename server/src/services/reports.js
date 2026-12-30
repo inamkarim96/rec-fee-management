@@ -538,6 +538,12 @@ async function buildMonthlyReportCore(db, { month, classId, search, sessionId })
     activeStudents: [...meta.values()].filter(
       (s) => isDuesMember(s) && (!classId || s.class_id === Number(classId)),
     ).length,
+    activeTransportStudents: [...meta.values()].filter(
+      (s) =>
+        s.status === 'active' &&
+        Number(s.transport_enabled) === 1 &&
+        (!classId || s.class_id === Number(classId)),
+    ).length,
     studentsPaid: rows.filter(
       (r) => paymentBucket(r.monthPaymentBasisPaisa, r.monthPaidPaisa) === 'paid',
     ).length,
@@ -1264,10 +1270,10 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
   const session = sessionId ? await sessionRow(db, sessionId) : null;
   const sessionParam = sessionId ? Number(sessionId) : null;
   const feeFlags = await loadFeeFlags(db);
-  const transportOnlyMode = !feeFlags.tuitionFeeEnabled && !feeFlags.otherFeeEnabled;
-  const studentDuesSql = transportOnlyMode
-    ? "s.status = 'active' AND s.transport_enabled = 1"
-    : '1 = 1';
+  const transportOnlyMode = isTransportOnlyMode(feeFlags);
+  // Expected dues and outstanding always belong to the active dues cohort,
+  // regardless of which fee categories are enabled.
+  const studentDuesSql = duesMemberSql('s', feeFlags);
   const studentScopeSql = transportOnlyMode
     ? "status = 'active' AND transport_enabled = 1"
     : '1 = 1';
@@ -1411,6 +1417,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     scalar(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
+              SUM(CASE WHEN status = 'active' AND transport_enabled = 1 THEN 1 ELSE 0 END) AS active_transport,
               SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) AS inactive,
               SUM(CASE WHEN status = 'transferred' THEN 1 ELSE 0 END) AS transferred,
               SUM(CASE WHEN status = 'graduated' THEN 1 ELSE 0 END) AS graduated,
@@ -1438,6 +1445,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
       toPeriod: period,
       sessionId: sessionParam,
       activeTransportOnly: transportOnlyMode,
+      activeDuesOnly: true,
     }),
     db.all(
       `SELECT p.payment_date, SUM(p.amount_paisa) AS total, COUNT(*) AS transactions
@@ -1496,7 +1504,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
     ),
     db.all(
       `SELECT class_id, COUNT(*) AS c FROM students
-       WHERE status = 'active'${transportOnlyMode ? ' AND transport_enabled = 1' : ''} AND class_id IS NOT NULL
+       WHERE status = 'active' AND transport_enabled = 1 AND class_id IS NOT NULL
        GROUP BY class_id`,
     ),
     db.all(
@@ -1531,7 +1539,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
               s.transport_enabled, s.van_id
        FROM fee_obligations o
        JOIN students s ON s.id = o.student_id
-       WHERE o.period = $1${vanObsFilter}`,
+       WHERE o.period = $1 AND ${duesMemberSql('s', feeFlags)}${vanObsFilter}`,
       vanObsParams,
     ),
     db.all(
@@ -1773,6 +1781,7 @@ export async function buildDashboardOverview(db, { date, month, sessionId }) {
       netOutstandingPaisa: expectedTotal - (allStats.total ?? 0),
       totalStudents: studentStats.total ?? 0,
       activeStudents: studentStats.active ?? 0,
+      activeTransportStudents: studentStats.active_transport ?? 0,
       inactiveStudents: studentStats.inactive ?? 0,
       transferredStudents: studentStats.transferred ?? 0,
       graduatedStudents: studentStats.graduated ?? 0,

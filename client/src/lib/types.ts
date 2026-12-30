@@ -417,6 +417,7 @@ export interface DashboardData {
     netOutstandingPaisa: number;
     totalStudents: number;
     activeStudents: number;
+    activeTransportStudents: number;
     inactiveStudents: number;
     transferredStudents: number;
     graduatedStudents: number;
@@ -586,6 +587,10 @@ export interface MonthlyRow {
   monthOverpaidPaisa: number;
   monthPaymentBasisPaisa: number;
   monthOutstandingPaisa: number;
+  tuitionExpectedPaisa: number;
+  transportExpectedPaisa: number;
+  otherExpectedPaisa: number;
+  discountPaisa: number;
   paymentDates: {
     date: string;
     amountPaisa: number;
@@ -630,6 +635,7 @@ export interface MonthlyReport {
   summary: {
     totalStudents: number;
     activeStudents: number;
+    activeTransportStudents: number;
     studentsPaid: number;
     studentsPartial: number;
     studentsNoPayment: number;
@@ -638,10 +644,18 @@ export interface MonthlyReport {
     totalCollection: string;
     totalExpectedPaisa: number;
     totalExpected: string;
+    monthOutstandingPaisa: number;
     totalOutstandingPaisa: number;
     totalOutstanding: string;
     totalOverpaidPaisa: number;
     collectionRate: number;
+    tuitionExpectedPaisa: number;
+    transportExpectedPaisa: number;
+    otherExpectedPaisa: number;
+    discountPaisa: number;
+    tuitionCollectedPaisa: number;
+    transportCollectedPaisa: number;
+    otherCollectedPaisa: number;
   };
   rows: MonthlyRow[];
   classSummary: MonthlyClassSummary[];

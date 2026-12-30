@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ReceiptText, TrendingUp, UserRound, Wallet } from 'lucide-react';
+import {
+  Calculator,
+  CalendarDays,
+  ReceiptText,
+  TrendingUp,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
 import { qs, useApi, useDebounced } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatMoney, paymentMethodLabel, percent } from '../lib/format';
@@ -146,14 +153,14 @@ export default function DailyReportPage() {
             <StatCard
               label="Total collection"
               value={<Money value={data.summary.totalCollectionPaisa} />}
-              sub={`${data.summary.totalTransactions} transactions`}
+              sub={`Σ posted payments on ${formatDate(data.date)} · ${data.summary.totalTransactions} transactions`}
               icon={Wallet}
               tone="emerald"
             />
             <StatCard
               label="Students paid"
               value={data.summary.totalStudents}
-              sub={data.filters.className}
+              sub={`Distinct students with posted payments · ${data.filters.className}`}
               icon={UserRound}
               tone="indigo"
             />
@@ -168,18 +175,20 @@ export default function DailyReportPage() {
                   }
                 />
               }
-              sub={data.filters.methodLabel}
+              sub={`Collection ÷ Transactions · ${data.filters.methodLabel}`}
               icon={TrendingUp}
               tone="sky"
             />
             <StatCard
               label="Excluded (non-posted)"
               value={data.summary.excludedTransactions}
-              sub={`${formatMoney(data.summary.excludedAmountPaisa)} reversed/corrected`}
+              sub={`${formatMoney(data.summary.excludedAmountPaisa)} reversed/corrected · not in total`}
               icon={ReceiptText}
               tone={data.summary.excludedTransactions ? 'amber' : 'slate'}
             />
           </div>
+
+          <DailyCalculationPanel data={data} />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="By class" subtitle="Collection distribution for the day" noPadding>
@@ -275,12 +284,119 @@ export default function DailyReportPage() {
             />
           </Panel>
 
-          <p className="text-sm text-muted">
-            Includes posted payments only. Reversed and corrected entries are excluded from the total
-            but retained in the audit trail.
-          </p>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function DailyCalculationPanel({ data }: { data: DailyReport }) {
+  const { summary, filters } = data;
+  const averagePaisa = summary.totalTransactions
+    ? Math.round(summary.totalCollectionPaisa / summary.totalTransactions)
+    : 0;
+  const classBreakdownTotal = data.classBreakdown.reduce((sum, row) => sum + row.totalPaisa, 0);
+  const methodBreakdownTotal = data.methodBreakdown.reduce((sum, row) => sum + row.totalPaisa, 0);
+  const filterSummary =
+    filters.search || filters.sessionId || filters.classId || filters.method
+      ? `matching the active filters (${filters.className}, ${filters.methodLabel}${filters.search ? `, search “${filters.search}”` : ''})`
+      : 'with no extra filters';
+  return (
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Calculator className="h-4 w-4 text-primary" />
+          How amounts are calculated
+        </span>
+      }
+      subtitle={`Live formulas using the figures on this screen for ${formatDate(data.date)}`}
+    >
+      <div className="grid gap-3 lg:grid-cols-2">
+        <DailyFormulaItem
+          label="1 · Total collection"
+          formula={
+            <>
+              Σ posted payment amounts on {formatDate(data.date)} ={' '}
+              <strong className="text-ink">{formatMoney(summary.totalCollectionPaisa)}</strong>
+            </>
+          }
+          note={`Includes every payment dated ${formatDate(data.date)} with status “posted” ${filterSummary}. Reversed and corrected payments are excluded.`}
+        />
+        <DailyFormulaItem
+          label="2 · Transactions"
+          formula={
+            <>
+              Count of posted payment rows ={' '}
+              <strong className="text-ink">{summary.totalTransactions}</strong>
+            </>
+          }
+          note="One transaction is one posted payment row. Multiple payments by the same student in a day each count as a separate transaction."
+        />
+        <DailyFormulaItem
+          label="3 · Average payment"
+          formula={
+            <>
+              Total collection ÷ Transactions = {formatMoney(summary.totalCollectionPaisa)} ÷{' '}
+              {summary.totalTransactions} ={' '}
+              <strong className="text-ink">{formatMoney(averagePaisa)}</strong>
+            </>
+          }
+          note="Average amount per posted transaction for the selected date and filters."
+        />
+        <DailyFormulaItem
+          label="4 · Students paid"
+          formula={
+            <>
+              Count of distinct students with a posted payment ={' '}
+              <strong className="text-ink">{summary.totalStudents}</strong>
+            </>
+          }
+          note="A student who makes more than one payment on the same day is counted once."
+        />
+        <DailyFormulaItem
+          label="5 · Breakdown reconciliation"
+          formula={
+            <>
+              Σ class totals = {formatMoney(classBreakdownTotal)} · Σ method totals ={' '}
+              {formatMoney(methodBreakdownTotal)}
+            </>
+          }
+          note={`Both breakdowns must equal Total collection (${formatMoney(summary.totalCollectionPaisa)}). Each percentage in the breakdowns is that group's total ÷ Total collection × 100.`}
+        />
+        <DailyFormulaItem
+          label="6 · Excluded (non-posted)"
+          formula={
+            <>
+              Reversed/corrected payments dated {formatDate(data.date)} ={' '}
+              <strong className="text-ink">
+                {formatMoney(summary.excludedAmountPaisa)}
+              </strong>{' '}
+              ({summary.excludedTransactions} transactions)
+            </>
+          }
+          note="These entries are not included in Total collection, but remain visible in the audit trail."
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function DailyFormulaItem({
+  label,
+  formula,
+  note,
+}: {
+  label: string;
+  formula: ReactNode;
+  note: ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-slate-50/70 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 break-words text-sm font-medium leading-relaxed text-slate-800 tabular-nums">
+        {formula}
+      </p>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">{note}</p>
     </div>
   );
 }

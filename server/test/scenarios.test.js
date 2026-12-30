@@ -3242,6 +3242,86 @@ test('43 · Disabling transport waives only unpaid transport and preserves paid 
   }
 });
 
+test('dashboard expected and outstanding exclude inactive students with all fee categories enabled', async () => {
+  await state.admin.put('/settings', { tuition_fee_enabled: true, other_fee_enabled: true });
+  let studentId = null;
+  try {
+    const created = await state.admin.post('/students', {
+      registrationNo: `DASH-INACTIVE-${Date.now()}`,
+      name: 'Dashboard Inactive Cohort Student',
+      fatherName: 'Dashboard Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class1.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+      transportFee: '800.00',
+    });
+    assert.equal(created.status, 201, created.text);
+    studentId = created.json.student.id;
+
+    const payment = await state.admin.post('/payments', {
+      studentId,
+      classId: state.class1.id,
+      paymentDate: state.today,
+      amount: '600.00',
+      idempotencyKey: `dash-inactive-${Date.now()}`,
+    });
+    assert.equal(payment.status, 201, payment.text);
+
+    const dashboardUrl = `/dashboard/overview?date=${state.today}&month=${state.period}`;
+    const monthlyUrl = `/reports/monthly?month=${state.period}`;
+    const [dashboardBefore, monthlyBefore] = await Promise.all([
+      state.admin.get(dashboardUrl),
+      state.admin.get(monthlyUrl),
+    ]);
+    assert.equal(dashboardBefore.status, 200, dashboardBefore.text);
+    assert.equal(monthlyBefore.status, 200, monthlyBefore.text);
+
+    const deactivated = await state.admin.post(`/students/${studentId}/status`, {
+      status: 'inactive',
+      date: state.today,
+      reason: 'Dashboard cohort regression',
+    });
+    assert.equal(deactivated.status, 200, deactivated.text);
+
+    const [dashboardAfter, monthlyAfter] = await Promise.all([
+      state.admin.get(dashboardUrl),
+      state.admin.get(monthlyUrl),
+    ]);
+    assert.equal(dashboardAfter.status, 200, dashboardAfter.text);
+    assert.equal(monthlyAfter.status, 200, monthlyAfter.text);
+
+    const { getDb } = await import('../src/db.js');
+    const db = getDb();
+    const activeExpected = await db.get(
+      `SELECT COALESCE(SUM(o.amount_due_paisa), 0) AS total
+       FROM fee_obligations o JOIN students s ON s.id = o.student_id
+       WHERE o.period = $1 AND s.status = 'active'`,
+      [state.period],
+    );
+    assert.equal(dashboardAfter.json.kpis.monthExpectedPaisa, Number(activeExpected.total));
+    assert.ok(dashboardAfter.json.kpis.monthExpectedPaisa < dashboardBefore.json.kpis.monthExpectedPaisa);
+    assert.ok(dashboardAfter.json.kpis.outstandingPaisa < dashboardBefore.json.kpis.outstandingPaisa);
+    assert.equal(
+      dashboardAfter.json.kpis.monthCollectionPaisa,
+      dashboardBefore.json.kpis.monthCollectionPaisa,
+    );
+    const inactiveRow = monthlyAfter.json.rows.find((item) => item.studentId === studentId);
+    assert.ok(inactiveRow);
+    assert.equal(inactiveRow.duesEligible, false);
+    assert.equal(dashboardAfter.json.kpis.monthExpectedPaisa, monthlyAfter.json.summary.totalExpectedPaisa);
+    assert.equal(dashboardAfter.json.kpis.outstandingPaisa, monthlyAfter.json.summary.monthOutstandingPaisa);
+  } finally {
+    if (studentId) {
+      await state.admin.post(`/students/${studentId}/status`, {
+        status: 'active',
+        date: state.today,
+        reason: 'Restore dashboard cohort fixture',
+      });
+    }
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 /* 44 - Default transport fee comes from admin settings and updates dues      */
 /* -------------------------------------------------------------------------- */
