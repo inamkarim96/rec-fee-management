@@ -516,6 +516,67 @@ const migrations = [
       $$;
     `,
   },
+  {
+    version: 10,
+    sql: `
+      CREATE TABLE IF NOT EXISTS default_transport_rates (
+        id SERIAL PRIMARY KEY,
+        effective_from TEXT NOT NULL UNIQUE,
+        amount_paisa INTEGER NOT NULL DEFAULT 0 CHECK (amount_paisa >= 0),
+        note TEXT,
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_default_transport_rates_effective
+        ON default_transport_rates(effective_from DESC);
+
+      INSERT INTO default_transport_rates
+        (effective_from, amount_paisa, note, created_at, updated_at)
+      SELECT
+        COALESCE(
+          NULLIF(MAX(CASE WHEN key = 'default_transport_effective_from' THEN value END), ''),
+          to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi', 'YYYY-MM')
+        ),
+        MAX(
+          CASE
+            WHEN key = 'default_transport_fee_paisa' AND value ~ '^[0-9]+$'
+              THEN value::integer
+            ELSE 0
+          END
+        ),
+        'Migrated from institution defaults',
+        to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      FROM system_settings
+      WHERE key IN ('default_transport_fee_paisa', 'default_transport_effective_from')
+      HAVING MAX(
+        CASE
+          WHEN key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+            THEN value::integer
+          ELSE 0
+        END
+      ) > 0
+      ON CONFLICT (effective_from) DO NOTHING;
+    `,
+  },
+  {
+    version: 11,
+    sql: `
+      ALTER TABLE default_transport_rates
+        ADD COLUMN IF NOT EXISTS applies_mode TEXT NOT NULL DEFAULT 'from';
+    `,
+  },
+  {
+    version: 12,
+    sql: `
+      ALTER TABLE default_transport_rates
+        DROP CONSTRAINT IF EXISTS default_transport_rates_effective_from_key;
+      DROP INDEX IF EXISTS default_transport_rates_effective_from_key;
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_default_transport_rates_month_mode
+        ON default_transport_rates(effective_from, applies_mode);
+    `,
+  },
 ];
 
 export async function migrate(db) {

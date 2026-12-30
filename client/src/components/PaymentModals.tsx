@@ -21,6 +21,7 @@ import {
   Input,
   Modal,
   Money,
+  NumericInput,
   Select,
   StatusBadge,
   Textarea,
@@ -430,13 +431,11 @@ export function CorrectPaymentModal({
             />
           </Field>
           <Field label="Amount (Rs)" required htmlFor="correct-amount">
-            <Input
+            <NumericInput
               id="correct-amount"
-              type="number"
-              min="0.01"
-              step="0.01"
+              maxDigits={8}
               value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              onValueChange={setAmount}
             />
           </Field>
           <Field label="Method" htmlFor="correct-method">

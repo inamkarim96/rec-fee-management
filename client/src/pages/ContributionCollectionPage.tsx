@@ -43,6 +43,7 @@ import {
   Field,
   Input,
   Money,
+  NumericInput,
   PageHeader,
   Panel,
   Select,
@@ -491,10 +492,10 @@ export default function ContributionCollectionPage() {
       setSelected((prev) =>
         prev
           ? {
-              ...prev,
-              transportEnabled: transportEnabledDraft,
-              transportFeePaisa: feeValue ? Math.round(Number(feeValue) * 100) : null,
-            }
+            ...prev,
+            transportEnabled: transportEnabledDraft,
+            transportFeePaisa: feeValue ? Math.round(Number(feeValue) * 100) : null,
+          }
           : prev,
       );
       setEditingTransport(false);
@@ -1008,7 +1009,7 @@ export default function ContributionCollectionPage() {
                         <Badge
                           tone={
                             financialData.financials.transportConfig.enabled &&
-                            !financialData.financials.transportConfig.isExempt
+                              !financialData.financials.transportConfig.isExempt
                               ? 'sky'
                               : 'slate'
                           }
@@ -1017,11 +1018,10 @@ export default function ContributionCollectionPage() {
                           {financialData.financials.transportConfig.isExempt
                             ? 'Transport exempt'
                             : financialData.financials.transportConfig.enabled
-                              ? `${
-                                  financialData.financials.transportConfig.vanCode
-                                    ? `${financialData.financials.transportConfig.vanCode} · `
-                                    : ''
-                                }Transport ${formatMoney(financialData.financials.transportConfig.effectiveRatePaisa)}/mo`
+                              ? `${financialData.financials.transportConfig.vanCode
+                                ? `${financialData.financials.transportConfig.vanCode} · `
+                                : ''
+                              }Transport ${formatMoney(financialData.financials.transportConfig.effectiveRatePaisa)}/mo`
                               : 'No transport'}
                         </Badge>
                       ) : null}
@@ -1030,8 +1030,8 @@ export default function ContributionCollectionPage() {
                   </div>
 
                   {financialData.classOnDate &&
-                  financialData.student.classId &&
-                  financialData.classOnDate.id !== financialData.student.classId ? (
+                    financialData.student.classId &&
+                    financialData.classOnDate.id !== financialData.student.classId ? (
                     <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                       On {formatDate(paymentDate)}, this student was enrolled in{' '}
                       <strong>{financialData.classOnDate.name}</strong>. The payment will be recorded
@@ -1048,7 +1048,7 @@ export default function ContributionCollectionPage() {
                         <p className="mt-0.5 font-semibold text-ink">
                           {formatMoney(
                             financialData.financials.currentMonthTuitionPaisa ??
-                              financialData.financials.currentMonthExpectedPaisa,
+                            financialData.financials.currentMonthExpectedPaisa,
                           )}
                         </p>
                       </div>
@@ -1074,12 +1074,11 @@ export default function ContributionCollectionPage() {
                           : 'Total remaining'}
                       </p>
                       <p
-                        className={`mt-0.5 font-semibold ${
-                          (financialData.financials.currentMonthOverpaidPaisa ?? 0) <= 0 &&
-                          financialData.financials.outstandingPaisa > 0
+                        className={`mt-0.5 font-semibold ${(financialData.financials.currentMonthOverpaidPaisa ?? 0) <= 0 &&
+                            financialData.financials.outstandingPaisa > 0
                             ? 'text-due'
                             : 'text-emerald-700'
-                        }`}
+                          }`}
                       >
                         {formatMoney(
                           (financialData.financials.currentMonthOverpaidPaisa ?? 0) > 0
@@ -1105,21 +1104,19 @@ export default function ContributionCollectionPage() {
                         <div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:justify-between">
                           <span className="hidden text-slate-600 sm:inline">
                             {financialData.financials.transportConfig?.enabled
-                              ? `Transport active (${
-                                  financialData.financials.transportConfig.vanName
-                                    ? `${financialData.financials.transportConfig.vanCode} ${financialData.financials.transportConfig.vanName} · `
-                                    : ''
-                                }${
-                                  financialData.financials.transportConfig.source === 'student_default'
-                                    ? 'custom student rate'
-                                    : financialData.financials.transportConfig.source === 'van'
-                                      ? 'van rate'
-                                      : financialData.financials.transportConfig.source === 'class'
-                                        ? 'class rate'
-                                        : financialData.financials.transportConfig.source === 'student'
-                                          ? 'student override'
-                                          : 'institution default'
-                                })`
+                              ? `Transport active (${financialData.financials.transportConfig.vanName
+                                ? `${financialData.financials.transportConfig.vanCode} ${financialData.financials.transportConfig.vanName} · `
+                                : ''
+                              }${financialData.financials.transportConfig.source === 'student_default'
+                                ? 'custom student rate'
+                                : financialData.financials.transportConfig.source === 'van'
+                                  ? 'van rate'
+                                  : financialData.financials.transportConfig.source === 'class'
+                                    ? 'class rate'
+                                    : financialData.financials.transportConfig.source === 'student'
+                                      ? 'student override'
+                                      : 'institution default'
+                              })`
                               : 'Student does not use transport (not included in transport totals)'}
                           </span>
                           {has('students.manage') ? (
@@ -1179,12 +1176,10 @@ export default function ContributionCollectionPage() {
                                   </option>
                                 ))}
                             </Select>
-                            <Input
-                              type="number"
-                              min="0"
-                              step="0.01"
+                            <NumericInput
+                              maxDigits={8}
                               value={transportFeeDraft}
-                              onChange={(event) => setTransportFeeDraft(event.target.value)}
+                              onValueChange={setTransportFeeDraft}
                               disabled={!transportEnabledDraft || savingTransport}
                               placeholder="Custom Rs (blank = van/default)"
                               className="min-w-0"
@@ -1218,155 +1213,94 @@ export default function ContributionCollectionPage() {
           </Panel>
 
           {!isPhone || selected ? (
-          <Panel
-            title={<StepTitle step={2}>Enter payment</StepTitle>}
-            subtitle={
-              isPhone
-                ? undefined
-                : 'Enter the amount and payment method. Reference and remarks are optional.'
-            }
-          >
-            <div className="min-w-0 space-y-4">
-              {!isPhone && !selected ? (
-                <p className="rounded-xl border border-line bg-slate-50 px-3.5 py-3 text-sm text-muted">
-                  Choose a student in step 1 to enable the amount field.
-                </p>
-              ) : null}
+            <Panel
+              title={<StepTitle step={2}>Enter payment</StepTitle>}
+              subtitle={
+                isPhone
+                  ? undefined
+                  : 'Enter the amount and payment method. Reference and remarks are optional.'
+              }
+            >
+              <div className="min-w-0 space-y-4">
+                {!isPhone && !selected ? (
+                  <p className="rounded-xl border border-line bg-slate-50 px-3.5 py-3 text-sm text-muted">
+                    Choose a student in step 1 to enable the amount field.
+                  </p>
+                ) : null}
 
-              <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-                <Field
-                  label="Amount received (Rs)"
-                  required
-                  error={error}
-                  hint={
-                    amount && Number(amount) > 0
-                      ? amountInWords(Math.round(Number(amount) * 100))
-                      : undefined
-                  }
-                  htmlFor="payment-amount"
-                >
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-medium text-muted">
-                      Rs
-                    </span>
-                    <input
-                      ref={amountInputRef}
-                      id="payment-amount"
-                      type="number"
-                      inputMode="decimal"
-                      enterKeyHint="done"
-                      min="0.01"
-                      step="0.01"
-                      value={amount}
-                      onChange={(event) => {
-                        setAmount(event.target.value);
-                        if (error) setError(null);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' && selected && !saving) {
-                          event.preventDefault();
-                          submit(false);
-                        }
-                      }}
-                      className={cx('input pl-10 text-lg font-semibold', error && 'input-error')}
-                      placeholder="Enter amount collected"
-                      disabled={saving || !selected}
-                    />
-                  </div>
-                </Field>
-
-                <Field label="Payment method" htmlFor="payment-method">
-                  <Select
-                    id="payment-method"
-                    value={method}
-                    onChange={(event) => setMethod(event.target.value)}
-                    disabled={saving}
+                <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+                  <Field
+                    label="Amount received (Rs)"
+                    required
+                    error={error}
+                    hint={
+                      amount && Number(amount) > 0
+                        ? amountInWords(Math.round(Number(amount) * 100))
+                        : undefined
+                    }
+                    htmlFor="payment-amount"
                   >
-                    {activeMethods.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-
-              {financials ? (
-                <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAmount(
-                        financials.outstandingPaisa > 0
-                          ? (financials.outstandingPaisa / 100).toFixed(2)
-                          : '',
-                      );
-                      if (
-                        remarks === 'Transport contribution' ||
-                        remarks === 'Tuition contribution'
-                      )
-                        setRemarks('');
-                    }}
-                    className="chip shrink-0"
-                  >
-                    <CircleDollarSign className="h-4 w-4" />
-                    Use total remaining · {formatMoney(Math.max(0, financials.outstandingPaisa))}
-                  </button>
-                  {(financials.currentMonthTransportRemainingPaisa ?? 0) > 0 ||
-                  (financials.transportRemainingPaisa ?? 0) > 0 ||
-                  (financials.transportConfig?.enabled &&
-                    (financials.transportConfig.effectiveRatePaisa ?? 0) > 0) ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const transportDue =
-                          (financials.transportRemainingPaisa ?? 0) > 0
-                            ? financials.transportRemainingPaisa!
-                            : (financials.currentMonthTransportPaisa ?? 0) > 0
-                              ? financials.currentMonthTransportPaisa!
-                              : financials.transportConfig?.effectiveRatePaisa ?? 0;
-                        if (transportDue > 0) {
-                          setAmount((transportDue / 100).toFixed(2));
-                          if (!remarks.trim() || remarks === 'Tuition contribution') {
-                            setRemarks('Transport contribution');
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-medium text-muted">
+                        Rs
+                      </span>
+                      <input
+                        ref={amountInputRef}
+                        id="payment-amount"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        enterKeyHint="done"
+                        autoComplete="off"
+                        value={amount}
+                        onFocus={(event) => event.currentTarget.select()}
+                        onChange={(event) => {
+                          const digits = event.target.value
+                            .replace(/[^0-9]/g, '')
+                            .replace(/^0+(?=\d)/, '')
+                            .slice(0, 8);
+                          setAmount(digits);
+                          if (error) setError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && selected && !saving) {
+                            event.preventDefault();
+                            submit(false);
                           }
-                        }
-                      }}
-                      className="chip shrink-0 border-sky-200 bg-sky-50 text-sky-800 hover:border-sky-300 hover:text-sky-900"
+                        }}
+                        className={cx('input pl-10 text-lg font-semibold', error && 'input-error')}
+                        placeholder="Enter amount collected"
+                        disabled={saving || !selected}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Payment method" htmlFor="payment-method">
+                    <Select
+                      id="payment-method"
+                      value={method}
+                      onChange={(event) => setMethod(event.target.value)}
+                      disabled={saving}
                     >
-                      <Bus className="h-4 w-4 text-sky-700" />
-                      Use transport due{' '}
-                      {formatMoney(
-                        (financials.transportRemainingPaisa ?? 0) > 0
-                          ? financials.transportRemainingPaisa!
-                          : (financials.currentMonthTransportPaisa ?? 0) > 0
-                            ? financials.currentMonthTransportPaisa!
-                            : financials.transportConfig?.effectiveRatePaisa ?? 0,
-                      )}
-                    </button>
-                  ) : null}
-                  {bootstrap?.tuitionFeeEnabled !== false &&
-                  (financials.tuitionRemainingPaisa ?? 0) > 0 ? (
+                      {activeMethods.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+
+                {financials ? (
+                  <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
                     <button
                       type="button"
                       onClick={() => {
-                        setAmount((financials.tuitionRemainingPaisa! / 100).toFixed(2));
-                        if (!remarks.trim() || remarks === 'Transport contribution') {
-                          setRemarks('Tuition contribution');
-                        }
-                      }}
-                      className="chip shrink-0"
-                    >
-                      <GraduationCap className="h-4 w-4" />
-                      Use tuition due · {formatMoney(financials.tuitionRemainingPaisa!)}
-                    </button>
-                  ) : null}
-                  {financials.currentMonthRemainingPaisa !== undefined &&
-                  financials.currentMonthRemainingPaisa > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
+                        setAmount(
+                          financials.outstandingPaisa > 0
+                            ? (financials.outstandingPaisa / 100).toFixed(2)
+                            : '',
+                        );
                         if (
                           remarks === 'Transport contribution' ||
                           remarks === 'Tuition contribution'
@@ -1375,237 +1309,303 @@ export default function ContributionCollectionPage() {
                       }}
                       className="chip shrink-0"
                     >
-                      <CalendarDays className="h-4 w-4" />
-                      Use this month due · {formatMoney(financials.currentMonthRemainingPaisa)}
+                      <CircleDollarSign className="h-4 w-4" />
+                      Use total remaining · {formatMoney(Math.max(0, financials.outstandingPaisa))}
                     </button>
-                  ) : null}
-                </div>
-              ) : null}
+                    {(financials.currentMonthTransportRemainingPaisa ?? 0) > 0 ||
+                      (financials.transportRemainingPaisa ?? 0) > 0 ||
+                      (financials.transportConfig?.enabled &&
+                        (financials.transportConfig.effectiveRatePaisa ?? 0) > 0) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const transportDue =
+                            (financials.transportRemainingPaisa ?? 0) > 0
+                              ? financials.transportRemainingPaisa!
+                              : (financials.currentMonthTransportPaisa ?? 0) > 0
+                                ? financials.currentMonthTransportPaisa!
+                                : financials.transportConfig?.effectiveRatePaisa ?? 0;
+                          if (transportDue > 0) {
+                            setAmount((transportDue / 100).toFixed(2));
+                            if (!remarks.trim() || remarks === 'Tuition contribution') {
+                              setRemarks('Transport contribution');
+                            }
+                          }
+                        }}
+                        className="chip shrink-0 border-sky-200 bg-sky-50 text-sky-800 hover:border-sky-300 hover:text-sky-900"
+                      >
+                        <Bus className="h-4 w-4 text-sky-700" />
+                        Use transport due{' '}
+                        {formatMoney(
+                          (financials.transportRemainingPaisa ?? 0) > 0
+                            ? financials.transportRemainingPaisa!
+                            : (financials.currentMonthTransportPaisa ?? 0) > 0
+                              ? financials.currentMonthTransportPaisa!
+                              : financials.transportConfig?.effectiveRatePaisa ?? 0,
+                        )}
+                      </button>
+                    ) : null}
+                    {bootstrap?.tuitionFeeEnabled !== false &&
+                      (financials.tuitionRemainingPaisa ?? 0) > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAmount((financials.tuitionRemainingPaisa! / 100).toFixed(2));
+                          if (!remarks.trim() || remarks === 'Transport contribution') {
+                            setRemarks('Tuition contribution');
+                          }
+                        }}
+                        className="chip shrink-0"
+                      >
+                        <GraduationCap className="h-4 w-4" />
+                        Use tuition due · {formatMoney(financials.tuitionRemainingPaisa!)}
+                      </button>
+                    ) : null}
+                    {financials.currentMonthRemainingPaisa !== undefined &&
+                      financials.currentMonthRemainingPaisa > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAmount((financials.currentMonthRemainingPaisa! / 100).toFixed(2));
+                          if (
+                            remarks === 'Transport contribution' ||
+                            remarks === 'Tuition contribution'
+                          )
+                            setRemarks('');
+                        }}
+                        className="chip shrink-0"
+                      >
+                        <CalendarDays className="h-4 w-4" />
+                        Use this month due · {formatMoney(financials.currentMonthRemainingPaisa)}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
 
-              {isPhone ? (
-                <div className="overflow-hidden rounded-xl border border-line">
-                  <button
-                    type="button"
-                    onClick={() => setMobileExtrasOpen((value) => !value)}
-                    aria-expanded={mobileExtrasOpen}
-                    className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-ink">
-                        Reference &amp; remarks <span className="font-normal text-muted">(optional)</span>
-                      </span>
-                      {!mobileExtrasOpen && (reference.trim() || remarks.trim()) ? (
-                        <span className="mt-0.5 block truncate text-sm text-muted">
-                          {[
-                            reference.trim() ? `Ref: ${reference.trim()}` : '',
-                            remarks.trim() ? `Note: ${remarks.trim()}` : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                {isPhone ? (
+                  <div className="overflow-hidden rounded-xl border border-line">
+                    <button
+                      type="button"
+                      onClick={() => setMobileExtrasOpen((value) => !value)}
+                      aria-expanded={mobileExtrasOpen}
+                      className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-ink">
+                          Reference &amp; remarks <span className="font-normal text-muted">(optional)</span>
                         </span>
-                      ) : null}
-                    </span>
-                    <ChevronDown
-                      className={cx(
-                        'h-5 w-5 shrink-0 text-muted transition-transform',
-                        mobileExtrasOpen && 'rotate-180',
-                      )}
-                    />
-                  </button>
-                  {mobileExtrasOpen ? (
-                    <div className="grid gap-4 border-t border-line p-3.5">
-                      {referenceField}
-                      {remarksField}
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                  {referenceField}
-                  {remarksField}
-                </div>
-              )}
-            </div>
-          </Panel>
+                        {!mobileExtrasOpen && (reference.trim() || remarks.trim()) ? (
+                          <span className="mt-0.5 block truncate text-sm text-muted">
+                            {[
+                              reference.trim() ? `Ref: ${reference.trim()}` : '',
+                              remarks.trim() ? `Note: ${remarks.trim()}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        ) : null}
+                      </span>
+                      <ChevronDown
+                        className={cx(
+                          'h-5 w-5 shrink-0 text-muted transition-transform',
+                          mobileExtrasOpen && 'rotate-180',
+                        )}
+                      />
+                    </button>
+                    {mobileExtrasOpen ? (
+                      <div className="grid gap-4 border-t border-line p-3.5">
+                        {referenceField}
+                        {remarksField}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    {referenceField}
+                    {remarksField}
+                  </div>
+                )}
+              </div>
+            </Panel>
           ) : null}
 
           {!isPhone || selected ? (
-          <Panel
-            title={<StepTitle step={3}>Check balance &amp; save</StepTitle>}
-            subtitle={
-              isPhone ? undefined : 'Review the balance, then confirm and submit the payment.'
-            }
-          >
-            <div className="min-w-0 space-y-4">
-              {!selected ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-slate-50 px-4 py-8 text-center">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-500 ring-1 ring-line">
-                    <UserRound className="h-6 w-6" />
-                  </span>
-                  <p className="mt-3 text-base font-medium text-ink">No student selected</p>
-                  <p className="mt-1 max-w-sm text-sm text-muted">
-                    Search in step 1 by name, registration number, or father&apos;s name to load the
-                    contribution balance.
-                  </p>
-                </div>
-              ) : financialLoading && !financialData ? (
-                <p className="rounded-xl border border-line bg-slate-50 py-8 text-center text-sm text-muted">
-                  Loading student record…
-                </p>
-              ) : financials && financialData ? (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-muted">
-                      {activeSessionName} · As of {formatDate(financialData.financials.asOfDate)}
+            <Panel
+              title={<StepTitle step={3}>Check balance &amp; save</StepTitle>}
+              subtitle={
+                isPhone ? undefined : 'Review the balance, then confirm and submit the payment.'
+              }
+            >
+              <div className="min-w-0 space-y-4">
+                {!selected ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-slate-50 px-4 py-8 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-500 ring-1 ring-line">
+                      <UserRound className="h-6 w-6" />
+                    </span>
+                    <p className="mt-3 text-base font-medium text-ink">No student selected</p>
+                    <p className="mt-1 max-w-sm text-sm text-muted">
+                      Search in step 1 by name, registration number, or father&apos;s name to load the
+                      contribution balance.
                     </p>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-muted">Month status</span>
-                      <StatusBadge
-                        status={financials.currentMonthStatus ?? financials.status}
-                      />
-                    </div>
                   </div>
-
-                  <div className="rounded-xl border border-line bg-slate-50 p-3.5 sm:p-4">
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-muted">
-                          {hasMonthOverpayment
-                            ? 'Month overpayment'
-                            : 'Total remaining balance'}
-                        </p>
-                        <p className={cx('mt-1 text-2xl font-semibold tabular-nums', remainingToneClass)}>
-                          {formatMoney(remainingPaisa)}
-                        </p>
+                ) : financialLoading && !financialData ? (
+                  <p className="rounded-xl border border-line bg-slate-50 py-8 text-center text-sm text-muted">
+                    Loading student record…
+                  </p>
+                ) : financials && financialData ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm text-muted">
+                        {activeSessionName} · As of {formatDate(financialData.financials.asOfDate)}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-muted">Month status</span>
+                        <StatusBadge
+                          status={financials.currentMonthStatus ?? financials.status}
+                        />
                       </div>
-                      <CircleDollarSign
-                        className={cx(
-                          'hidden h-9 w-9 shrink-0 sm:block',
-                          remainingIsDue ? 'text-due/40' : 'text-emerald-600/40',
-                        )}
-                      />
                     </div>
-                  </div>
 
-                  <details
-                    open={!isPhone}
-                    className="group overflow-hidden rounded-xl border border-line bg-white sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent"
-                  >
-                    <summary className="flex min-h-12 cursor-pointer list-none select-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden sm:hidden">
-                      View full fee breakdown
-                      <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-                    </summary>
-                    <div className="space-y-3 border-t border-line p-3.5 sm:border-0 sm:p-0">
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div className="rounded-xl border border-line bg-white p-3">
-                          <p className="text-sm font-medium text-muted">Total expected</p>
-                          <p className="mt-0.5 font-semibold text-ink">
-                            {formatMoney(financials.expectedPaisa)}
+                    <div className="rounded-xl border border-line bg-slate-50 p-3.5 sm:p-4">
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-muted">
+                            {hasMonthOverpayment
+                              ? 'Month overpayment'
+                              : 'Total remaining balance'}
+                          </p>
+                          <p className={cx('mt-1 text-2xl font-semibold tabular-nums', remainingToneClass)}>
+                            {formatMoney(remainingPaisa)}
                           </p>
                         </div>
-                        <div className="rounded-xl border border-line bg-white p-3">
-                          <p className="text-sm font-medium text-muted">Previously paid</p>
-                          <p className="mt-0.5 font-semibold text-ink">
-                            {formatMoney(financials.paidPaisa)}
-                          </p>
-                        </div>
+                        <CircleDollarSign
+                          className={cx(
+                            'hidden h-9 w-9 shrink-0 sm:block',
+                            remainingIsDue ? 'text-due/40' : 'text-emerald-600/40',
+                          )}
+                        />
                       </div>
+                    </div>
 
-                      <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-primary">
-                            {monthLabel(financialData.currentPeriod)} expected contribution
-                          </p>
-                          {financials.currentMonthStatus ? (
-                            <StatusBadge status={financials.currentMonthStatus} />
-                          ) : null}
+                    <details
+                      open={!isPhone}
+                      className="group overflow-hidden rounded-xl border border-line bg-white sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent"
+                    >
+                      <summary className="flex min-h-12 cursor-pointer list-none select-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden sm:hidden">
+                        View full fee breakdown
+                        <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="space-y-3 border-t border-line p-3.5 sm:border-0 sm:p-0">
+                        <div className="grid grid-cols-2 gap-3 text-sm">
+                          <div className="rounded-xl border border-line bg-white p-3">
+                            <p className="text-sm font-medium text-muted">Total expected</p>
+                            <p className="mt-0.5 font-semibold text-ink">
+                              {formatMoney(financials.expectedPaisa)}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-line bg-white p-3">
+                            <p className="text-sm font-medium text-muted">Previously paid</p>
+                            <p className="mt-0.5 font-semibold text-ink">
+                              {formatMoney(financials.paidPaisa)}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-0.5 text-xl font-semibold text-ink">
-                          {formatMoney(financials.currentMonthExpectedPaisa)}
-                        </p>
-                        <p className="text-sm text-slate-600">
-                          {currentObligation
-                            ? currentObligation.method === 'class_day'
-                              ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
+
+                        <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-primary">
+                              {monthLabel(financialData.currentPeriod)} expected contribution
+                            </p>
+                            {financials.currentMonthStatus ? (
+                              <StatusBadge status={financials.currentMonthStatus} />
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-xl font-semibold text-ink">
+                            {formatMoney(financials.currentMonthExpectedPaisa)}
+                          </p>
+                          <p className="text-sm text-slate-600">
+                            {currentObligation
+                              ? currentObligation.method === 'class_day'
+                                ? `${currentObligation.detail?.classDays ?? 0} class days × ${formatMoney(
                                   currentObligation.detail?.ratePaisa ?? 0,
                                 )}`
-                              : 'Monthly contribution structure'
-                            : 'No contribution obligation configured for this month'}
-                          {financials.currentMonthPaidPaisa !== undefined
-                            ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
-                            : ''}
-                        </p>
-                        {(bootstrap?.tuitionFeeEnabled !== false &&
-                          (financials.tuitionPaisa ?? 0) > 0) ||
-                        (financials.transportPaisa ?? 0) > 0 ? (
-                          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-primary/15 pt-2.5 text-sm">
-                            {bootstrap?.tuitionFeeEnabled !== false ? (
+                                : 'Monthly contribution structure'
+                              : 'No contribution obligation configured for this month'}
+                            {financials.currentMonthPaidPaisa !== undefined
+                              ? ` · Paid this month: ${formatMoney(financials.currentMonthPaidPaisa)}`
+                              : ''}
+                          </p>
+                          {(bootstrap?.tuitionFeeEnabled !== false &&
+                            (financials.tuitionPaisa ?? 0) > 0) ||
+                            (financials.transportPaisa ?? 0) > 0 ? (
+                            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-primary/15 pt-2.5 text-sm">
+                              {bootstrap?.tuitionFeeEnabled !== false ? (
+                                <div>
+                                  <span className="text-muted">Tuition due: </span>
+                                  <span className="font-semibold text-ink">
+                                    {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
+                                  </span>
+                                </div>
+                              ) : null}
                               <div>
-                                <span className="text-muted">Tuition due: </span>
-                                <span className="font-semibold text-ink">
-                                  {formatMoney(financials.tuitionRemainingPaisa ?? 0)}
+                                <span className="text-muted">Transport due: </span>
+                                <span className="font-semibold text-sky-700">
+                                  {formatMoney(financials.transportRemainingPaisa ?? 0)}
                                 </span>
                               </div>
-                            ) : null}
-                            <div>
-                              <span className="text-muted">Transport due: </span>
-                              <span className="font-semibold text-sky-700">
-                                {formatMoney(financials.transportRemainingPaisa ?? 0)}
-                              </span>
                             </div>
-                          </div>
-                        ) : null}
+                          ) : null}
+                        </div>
+
+                        <Link
+                          to={`/students/${financialData.student.id}`}
+                          className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
+                        >
+                          Open full student profile <ArrowRight className="h-4 w-4" />
+                        </Link>
                       </div>
+                    </details>
+                  </div>
+                ) : null}
 
-                      <Link
-                        to={`/students/${financialData.student.id}`}
-                        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
-                      >
-                        Open full student profile <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </div>
-                  </details>
-                </div>
-              ) : null}
+                <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <label className="flex min-h-12 cursor-pointer items-center gap-2.5 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={requireConfirm}
+                      onChange={(event) => setRequireConfirm(event.target.checked)}
+                      className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary"
+                    />
+                    Confirm before submitting
+                  </label>
 
-              <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <label className="flex min-h-12 cursor-pointer items-center gap-2.5 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={requireConfirm}
-                    onChange={(event) => setRequireConfirm(event.target.checked)}
-                    className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary"
-                  />
-                  Confirm before submitting
-                </label>
-
-                <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setResult(null);
-                      prepareNextEntry(false);
-                    }}
-                    disabled={saving}
-                    className="w-full sm:w-auto"
-                  >
-                    Reset all
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    onClick={() => submit(false)}
-                    loading={saving}
-                    disabled={!selected}
-                    className="w-full sm:w-auto"
-                    icon={<Wallet className="h-5 w-5" />}
-                  >
-                    Submit payment
-                  </Button>
+                  <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setResult(null);
+                        prepareNextEntry(false);
+                      }}
+                      disabled={saving}
+                      className="w-full sm:w-auto"
+                    >
+                      Reset all
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      onClick={() => submit(false)}
+                      loading={saving}
+                      disabled={!selected}
+                      className="w-full sm:w-auto"
+                      icon={<Wallet className="h-5 w-5" />}
+                    >
+                      Submit payment
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </Panel>
+            </Panel>
           ) : null}
         </div>
 

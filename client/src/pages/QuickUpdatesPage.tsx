@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   Money,
+  NumericInput,
   PageHeader,
   Pagination,
   Panel,
@@ -413,14 +414,12 @@ function TransportModal({
             hint="Leave blank to use the configured rate."
             htmlFor="quick-fee"
           >
-            <Input
+            <NumericInput
               id="quick-fee"
-              type="number"
-              min="0"
-              step="0.01"
+              maxDigits={8}
               disabled={!enabled}
               value={fee}
-              onChange={(event) => setFee(event.target.value)}
+              onValueChange={setFee}
             />
           </Field>
           <Field label="Reason" required htmlFor="quick-reason">

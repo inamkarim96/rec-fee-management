@@ -346,7 +346,7 @@ test('monthly expected and outstanding exclude inactive or out-of-cohort student
     const activeRow = seeded.json.rows.find((item) => item.studentId === studentId);
     assert.ok(activeRow);
     assert.equal(activeRow.duesEligible, true);
-    assert.equal(activeRow.monthExpectedPaisa, 80000);
+    assert.equal(activeRow.monthExpectedPaisa, 80000); 1
 
     const payment = await state.admin.post('/payments', {
       studentId,
@@ -2817,11 +2817,11 @@ test('41 · Super Admin can promote a member to Administrator and grant users.ma
       const rolesRes = await state.admin.get('/roles');
       const accountant = rolesRes.json?.roles?.find((role) => role.name === 'accountant');
       if (accountant) {
-        await state.admin.put(`/users/${createdIds[1] ?? 0}`, { roleId: accountant.id, active: false }).catch(() => {});
+        await state.admin.put(`/users/${createdIds[1] ?? 0}`, { roleId: accountant.id, active: false }).catch(() => { });
       }
     }
     for (const id of createdIds) {
-      await state.admin.del(`/users/${id}`).catch(() => {});
+      await state.admin.del(`/users/${id}`).catch(() => { });
     }
   }
 });
@@ -3335,6 +3335,472 @@ test('44 - Default transport fee comes from admin settings and updates expected 
     assert.equal(detail.transport.source, 'institution_default');
     assert.equal(detail.transport.ratePaisa, 75000);
   } finally {
+    const restored = await state.admin.put('/settings', original);
+    assert.equal(restored.status, 200, restored.text);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* 45 - Transport default impact preview, effective month & bulk apply        */
+/* -------------------------------------------------------------------------- */
+test('45 - Transport default impact preview, effective month and bulk apply', async () => {
+  const before = await state.admin.get('/settings');
+  assert.equal(before.status, 200, before.text);
+  const original = {
+    default_transport_fee_paisa: before.json.settings.default_transport_fee_paisa,
+    default_transport_effective_from: before.json.settings.default_transport_effective_from || '',
+    tuition_fee_enabled: before.json.settings.tuition_fee_enabled,
+    other_fee_enabled: before.json.settings.other_fee_enabled,
+  };
+
+  let customStudentId = null;
+  let defaultStudentId = null;
+  try {
+    const saved = await state.admin.put('/settings', {
+      tuition_fee_enabled: false,
+      other_fee_enabled: false,
+      default_transport_fee_paisa: 70000,
+      default_transport_effective_from: state.period,
+    });
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal(saved.json.settings.default_transport_effective_from, state.period);
+
+    const defCreated = await state.admin.post('/students', {
+      registrationNo: `DEF-IMP-${Date.now()}`,
+      name: 'Impact Default Student',
+      fatherName: 'Impact Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class2.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+    });
+    assert.equal(defCreated.status, 201, defCreated.text);
+    defaultStudentId = defCreated.json.student.id;
+
+    const custCreated = await state.admin.post('/students', {
+      registrationNo: `CUS-IMP-${Date.now()}`,
+      name: 'Impact Custom Student',
+      fatherName: 'Impact Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class2.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+      transportFee: '950.00',
+    });
+    assert.equal(custCreated.status, 201, custCreated.text);
+    customStudentId = custCreated.json.student.id;
+
+    const impactBefore = await state.admin.get(
+      `/settings/transport-default-impact?month=${state.period}`,
+    );
+    assert.equal(impactBefore.status, 200, impactBefore.text);
+    assert.equal(impactBefore.json.effectiveForMonth, true);
+    assert.ok(impactBefore.json.affectedCount >= 1);
+    assert.ok(impactBefore.json.overriddenCounts.studentCustom >= 1);
+
+    const applied = await state.admin.post('/settings/transport-default/apply', {
+      confirm: true,
+      effectiveFrom: state.period,
+    });
+    assert.equal(applied.status, 200, applied.text);
+    assert.ok(applied.json.updatedStudents >= 1);
+    assert.equal(applied.json.impact.overriddenCounts.studentCustom, 0);
+
+    const customFin = await state.admin.get(`/students/${customStudentId}/financials?date=${state.today}`);
+    assert.equal(customFin.status, 200, customFin.text);
+    assert.equal(customFin.json.financials.transportConfig.source, 'institution_default');
+    assert.equal(customFin.json.financials.currentMonthTransportPaisa, 70000);
+
+    const zeroed = await state.admin.put('/settings', { default_transport_fee_paisa: 0 });
+    assert.equal(zeroed.status, 200, zeroed.text);
+    assert.equal(zeroed.json.settings.default_transport_effective_from, '');
+  } finally {
+    if (defaultStudentId) {
+      await state.admin.post(`/students/${defaultStudentId}/status`, {
+        status: 'inactive',
+        date: state.today,
+        reason: 'cleanup',
+      });
+    }
+    if (customStudentId) {
+      await state.admin.post(`/students/${customStudentId}/status`, {
+        status: 'inactive',
+        date: state.today,
+        reason: 'cleanup',
+      });
+    }
+    const restored = await state.admin.put('/settings', original);
+    assert.equal(restored.status, 200, restored.text);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* 46 - Effective-dated institution default transport rates                   */
+/* -------------------------------------------------------------------------- */
+test('46 - Default transport fee can be scheduled by month and deleted', async () => {
+  const { getDb } = await import('../src/db.js');
+  const { feeComponentsFor } = await import('../src/services/contributions.js');
+  const db = getDb();
+  const before = await state.admin.get('/settings');
+  assert.equal(before.status, 200, before.text);
+  const original = {
+    default_transport_fee_paisa: before.json.settings.default_transport_fee_paisa,
+    default_transport_effective_from: before.json.settings.default_transport_effective_from || '',
+    tuition_fee_enabled: before.json.settings.tuition_fee_enabled,
+    other_fee_enabled: before.json.settings.other_fee_enabled,
+  };
+  const nextPeriod = util.addMonths(state.period, 1);
+  const monthAfterNext = util.addMonths(state.period, 2);
+  let studentId = null;
+
+  try {
+    const savedCurrent = await state.admin.put('/settings', {
+      tuition_fee_enabled: false,
+      other_fee_enabled: false,
+      default_transport_fee_paisa: 70000,
+      default_transport_effective_from: state.period,
+    });
+    assert.equal(savedCurrent.status, 200, savedCurrent.text);
+    assert.equal(savedCurrent.json.settings.default_transport_current_fee_paisa, 70000);
+
+    const savedNext = await state.admin.put('/settings', {
+      default_transport_fee_paisa: 85000,
+      default_transport_effective_from: nextPeriod,
+    });
+    assert.equal(savedNext.status, 200, savedNext.text);
+    assert.equal(savedNext.json.settings.default_transport_fee_paisa, 85000);
+    assert.equal(savedNext.json.settings.default_transport_effective_from, nextPeriod);
+    assert.equal(savedNext.json.settings.default_transport_current_fee_paisa, 70000);
+    assert.ok(
+      savedNext.json.settings.default_transport_rates.some(
+        (rate) => rate.effectiveFrom === state.period && rate.amountPaisa === 70000,
+      ),
+    );
+    assert.ok(
+      savedNext.json.settings.default_transport_rates.some(
+        (rate) => rate.effectiveFrom === nextPeriod && rate.amountPaisa === 85000,
+      ),
+    );
+
+    const impactCurrent = await state.admin.get(
+      `/settings/transport-default-impact?month=${state.period}`,
+    );
+    assert.equal(impactCurrent.status, 200, impactCurrent.text);
+    assert.equal(impactCurrent.json.defaultRatePaisa, 70000);
+
+    const impactNext = await state.admin.get(
+      `/settings/transport-default-impact?month=${nextPeriod}`,
+    );
+    assert.equal(impactNext.status, 200, impactNext.text);
+    assert.equal(impactNext.json.defaultRatePaisa, 85000);
+
+    const created = await state.admin.post('/students', {
+      registrationNo: `SCHED-IMP-${Date.now()}`,
+      name: 'Scheduled Default Student',
+      fatherName: 'Schedule Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class2.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+    });
+    assert.equal(created.status, 201, created.text);
+    studentId = created.json.student.id;
+
+    const fin = await state.admin.get(`/students/${studentId}/financials?date=${state.today}`);
+    assert.equal(fin.status, 200, fin.text);
+    assert.equal(fin.json.financials.currentMonthTransportPaisa, 70000);
+
+    const studentRow = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
+    const currentComponents = await feeComponentsFor(
+      db,
+      { ...studentRow, transport_enabled: 1, transport_fee_paisa: null },
+      state.class2.id,
+      state.period,
+    );
+    assert.equal(currentComponents.transportPaisa, 70000);
+    const nextComponents = await feeComponentsFor(
+      db,
+      { ...studentRow, transport_enabled: 1, transport_fee_paisa: null },
+      state.class2.id,
+      nextPeriod,
+    );
+    assert.equal(nextComponents.transportPaisa, 85000);
+
+    const stopped = await state.admin.put('/settings', {
+      default_transport_fee_paisa: 0,
+      default_transport_effective_from: monthAfterNext,
+    });
+    assert.equal(stopped.status, 200, stopped.text);
+    const impactAfter = await state.admin.get(
+      `/settings/transport-default-impact?month=${monthAfterNext}`,
+    );
+    assert.equal(impactAfter.status, 200, impactAfter.text);
+    assert.equal(impactAfter.json.defaultRatePaisa, 0);
+    assert.equal(impactAfter.json.effectiveForMonth, false);
+
+    const impactNextStill = await state.admin.get(
+      `/settings/transport-default-impact?month=${nextPeriod}`,
+    );
+    assert.equal(impactNextStill.status, 200, impactNextStill.text);
+    assert.equal(impactNextStill.json.defaultRatePaisa, 85000);
+
+    const deletedStop = await state.admin.del(
+      `/settings/transport-default-rates/${monthAfterNext}`,
+    );
+    assert.equal(deletedStop.status, 200, deletedStop.text);
+    assert.ok(
+      !deletedStop.json.settings.default_transport_rates.some(
+        (rate) => rate.effectiveFrom === monthAfterNext,
+      ),
+    );
+
+    const deletedNext = await state.admin.del(`/settings/transport-default-rates/${nextPeriod}`);
+    assert.equal(deletedNext.status, 200, deletedNext.text);
+    const impactFallback = await state.admin.get(
+      `/settings/transport-default-impact?month=${nextPeriod}`,
+    );
+    assert.equal(impactFallback.status, 200, impactFallback.text);
+    assert.equal(impactFallback.json.defaultRatePaisa, 70000);
+
+    const missing = await state.admin.del(`/settings/transport-default-rates/${nextPeriod}`);
+    assert.equal(missing.status, 404, missing.text);
+  } finally {
+    if (studentId) {
+      await state.admin.post(`/students/${studentId}/status`, {
+        status: 'inactive',
+        date: state.today,
+        reason: 'cleanup',
+      });
+    }
+    for (const month of [nextPeriod, monthAfterNext]) {
+      await state.admin.del(`/settings/transport-default-rates/${month}`);
+    }
+    const restored = await state.admin.put('/settings', original);
+    assert.equal(restored.status, 200, restored.text);
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* 47 - Month-only transport default override                                 */
+/* -------------------------------------------------------------------------- */
+test('47 - Month-specific transport price overrides exact month without deleting continuing default', async () => {
+  const { getDb } = await import('../src/db.js');
+  const { feeComponentsFor } = await import('../src/services/contributions.js');
+  const db = getDb();
+  const before = await state.admin.get('/settings');
+  assert.equal(before.status, 200, before.text);
+  const original = {
+    default_transport_fee_paisa: before.json.settings.default_transport_fee_paisa,
+    default_transport_effective_from: before.json.settings.default_transport_effective_from || '',
+    default_transport_applies_mode: before.json.settings.default_transport_applies_mode || 'from',
+    tuition_fee_enabled: before.json.settings.tuition_fee_enabled,
+    other_fee_enabled: before.json.settings.other_fee_enabled,
+  };
+  const nextPeriod = util.addMonths(state.period, 1);
+  const monthAfterNext = util.addMonths(state.period, 2);
+  let studentId = null;
+
+  try {
+    const base = await state.admin.put('/settings', {
+      tuition_fee_enabled: false,
+      other_fee_enabled: false,
+      default_transport_fee_paisa: 60000,
+      default_transport_effective_from: state.period,
+      default_transport_applies_mode: 'from',
+    });
+    assert.equal(base.status, 200, base.text);
+    assert.equal(base.json.settings.default_transport_current_fee_paisa, 60000);
+
+    // A month-specific price for the same month as the continuing default must
+    // coexist with it, override that exact month, and preserve the default.
+    const sameMonth = await state.admin.put(
+      `/settings/transport-default-month-rates/${state.period}`,
+      { amountPaisa: 90000 },
+    );
+    assert.equal(sameMonth.status, 200, sameMonth.text);
+    const sameMonthRates = sameMonth.json.settings.default_transport_rates.filter(
+      (rate) => rate.effectiveFrom === state.period,
+    );
+    assert.ok(
+      sameMonthRates.some(
+        (rate) => rate.appliesMode === 'from' && rate.amountPaisa === 60000,
+      ),
+    );
+    assert.ok(
+      sameMonthRates.some(
+        (rate) => rate.appliesMode === 'only' && rate.amountPaisa === 90000,
+      ),
+    );
+    assert.equal(sameMonth.json.settings.default_transport_fee_paisa, 60000);
+    assert.equal(sameMonth.json.settings.default_transport_effective_from, state.period);
+    assert.equal(sameMonth.json.settings.default_transport_current_fee_paisa, 90000);
+    assert.equal(sameMonth.json.settings.default_transport_current_applies_mode, 'only');
+    // The legacy whole-default settings must not absorb the month-only price.
+    const legacyWholeDefault = await db.all(
+      `SELECT key, value FROM system_settings
+       WHERE key IN ('default_transport_fee_paisa', 'default_transport_effective_from')`,
+    );
+    const legacyMap = new Map(legacyWholeDefault.map((row) => [row.key, row.value]));
+    assert.equal(legacyMap.get('default_transport_fee_paisa'), '60000');
+    assert.equal(legacyMap.get('default_transport_effective_from'), state.period);
+
+    const impactSameMonth = await state.admin.get(
+      `/settings/transport-default-impact?month=${state.period}`,
+    );
+    assert.equal(impactSameMonth.status, 200, impactSameMonth.text);
+    assert.equal(impactSameMonth.json.defaultRatePaisa, 90000);
+    assert.equal(impactSameMonth.json.appliesMode, 'only');
+
+    // Deleting the month-specific price must leave the continuing default intact.
+    const removedSameMonth = await state.admin.del(
+      `/settings/transport-default-rates/${state.period}?mode=only`,
+    );
+    assert.equal(removedSameMonth.status, 200, removedSameMonth.text);
+    assert.ok(
+      removedSameMonth.json.settings.default_transport_rates.some(
+        (rate) =>
+          rate.effectiveFrom === state.period &&
+          rate.appliesMode === 'from' &&
+          rate.amountPaisa === 60000,
+      ),
+    );
+    assert.ok(
+      !removedSameMonth.json.settings.default_transport_rates.some(
+        (rate) => rate.effectiveFrom === state.period && rate.appliesMode === 'only',
+      ),
+    );
+    assert.equal(removedSameMonth.json.settings.default_transport_current_fee_paisa, 60000);
+    assert.equal(removedSameMonth.json.settings.default_transport_current_applies_mode, 'from');
+
+    const only = await state.admin.put(
+      `/settings/transport-default-month-rates/${nextPeriod}`,
+      { amountPaisa: 95000 },
+    );
+    assert.equal(only.status, 200, only.text);
+    const onlyRate = only.json.settings.default_transport_rates.find(
+      (rate) => rate.effectiveFrom === nextPeriod && rate.appliesMode === 'only',
+    );
+    assert.ok(onlyRate);
+    assert.equal(onlyRate.appliesMode, 'only');
+    assert.equal(onlyRate.amountPaisa, 95000);
+    assert.ok(
+      only.json.settings.default_transport_rates.some(
+        (rate) =>
+          rate.effectiveFrom === state.period &&
+          rate.appliesMode === 'from' &&
+          rate.amountPaisa === 60000,
+      ),
+    );
+    assert.equal(only.json.settings.default_transport_current_fee_paisa, 60000);
+    // Updating a specific month must not change the whole institution default.
+    assert.equal(only.json.settings.default_transport_fee_paisa, 60000);
+    assert.equal(only.json.settings.default_transport_effective_from, state.period);
+
+    const impactOnly = await state.admin.get(
+      `/settings/transport-default-impact?month=${nextPeriod}`,
+    );
+    assert.equal(impactOnly.status, 200, impactOnly.text);
+    assert.equal(impactOnly.json.defaultRatePaisa, 95000);
+    assert.equal(impactOnly.json.appliesMode, 'only');
+
+    const impactAfter = await state.admin.get(
+      `/settings/transport-default-impact?month=${monthAfterNext}`,
+    );
+    assert.equal(impactAfter.status, 200, impactAfter.text);
+    assert.equal(impactAfter.json.defaultRatePaisa, 60000);
+    assert.equal(impactAfter.json.appliesMode, 'from');
+
+    const created = await state.admin.post('/students', {
+      registrationNo: `MONTH-ONLY-${Date.now()}`,
+      name: 'Month Only Default Student',
+      fatherName: 'Month Only Father',
+      admissionDate: `${state.period}-01`,
+      classId: state.class2.id,
+      feeMethod: 'monthly',
+      transportEnabled: true,
+    });
+    assert.equal(created.status, 201, created.text);
+    studentId = created.json.student.id;
+    const studentRow = await db.get('SELECT * FROM students WHERE id = $1', [studentId]);
+    const componentsFor = (period) =>
+      feeComponentsFor(
+        db,
+        { ...studentRow, transport_enabled: 1, transport_fee_paisa: null },
+        state.class2.id,
+        period,
+      );
+
+    assert.equal((await componentsFor(state.period)).transportPaisa, 60000);
+    assert.equal((await componentsFor(nextPeriod)).transportPaisa, 95000);
+    assert.equal((await componentsFor(monthAfterNext)).transportPaisa, 60000);
+
+    // Updating the continuing default from nextPeriod must coexist with the
+    // existing nextPeriod month-specific price; the exact month still wins.
+    const updatedContinuing = await state.admin.put('/settings', {
+      default_transport_fee_paisa: 100000,
+      default_transport_effective_from: nextPeriod,
+      default_transport_applies_mode: 'from',
+    });
+    assert.equal(updatedContinuing.status, 200, updatedContinuing.text);
+    const nextRates = updatedContinuing.json.settings.default_transport_rates.filter(
+      (rate) => rate.effectiveFrom === nextPeriod,
+    );
+    assert.ok(
+      nextRates.some((rate) => rate.appliesMode === 'from' && rate.amountPaisa === 100000),
+    );
+    assert.ok(
+      nextRates.some((rate) => rate.appliesMode === 'only' && rate.amountPaisa === 95000),
+    );
+    assert.equal(updatedContinuing.json.settings.default_transport_fee_paisa, 100000);
+    assert.equal(updatedContinuing.json.settings.default_transport_effective_from, nextPeriod);
+
+    const impactNextOverridden = await state.admin.get(
+      `/settings/transport-default-impact?month=${nextPeriod}`,
+    );
+    assert.equal(impactNextOverridden.status, 200, impactNextOverridden.text);
+    assert.equal(impactNextOverridden.json.defaultRatePaisa, 95000);
+    assert.equal(impactNextOverridden.json.appliesMode, 'only');
+
+    const impactAfterUpdated = await state.admin.get(
+      `/settings/transport-default-impact?month=${monthAfterNext}`,
+    );
+    assert.equal(impactAfterUpdated.status, 200, impactAfterUpdated.text);
+    assert.equal(impactAfterUpdated.json.defaultRatePaisa, 100000);
+    assert.equal(impactAfterUpdated.json.appliesMode, 'from');
+    assert.equal((await componentsFor(nextPeriod)).transportPaisa, 95000);
+    assert.equal((await componentsFor(monthAfterNext)).transportPaisa, 100000);
+
+    // Deleting the continuing rate for a month must keep that month's override.
+    const deletedContinuing = await state.admin.del(
+      `/settings/transport-default-rates/${nextPeriod}?mode=from`,
+    );
+    assert.equal(deletedContinuing.status, 200, deletedContinuing.text);
+    assert.ok(
+      deletedContinuing.json.settings.default_transport_rates.some(
+        (rate) =>
+          rate.effectiveFrom === nextPeriod &&
+          rate.appliesMode === 'only' &&
+          rate.amountPaisa === 95000,
+      ),
+    );
+    const impactAfterDelete = await state.admin.get(
+      `/settings/transport-default-impact?month=${monthAfterNext}`,
+    );
+    assert.equal(impactAfterDelete.status, 200, impactAfterDelete.text);
+    assert.equal(impactAfterDelete.json.defaultRatePaisa, 60000);
+    assert.equal(impactAfterDelete.json.appliesMode, 'from');
+  } finally {
+    if (studentId) {
+      await state.admin.post(`/students/${studentId}/status`, {
+        status: 'inactive',
+        date: state.today,
+        reason: 'cleanup',
+      });
+    }
+    for (const month of [state.period, nextPeriod, monthAfterNext]) {
+      await state.admin.del(`/settings/transport-default-rates/${month}?mode=only`);
+      await state.admin.del(`/settings/transport-default-rates/${month}?mode=from`);
+    }
     const restored = await state.admin.put('/settings', original);
     assert.equal(restored.status, 200, restored.text);
   }

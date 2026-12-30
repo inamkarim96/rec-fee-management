@@ -23,6 +23,7 @@ import {
   Input,
   Modal,
   Money,
+  NumericInput,
   Panel,
   Select,
   TableSkeleton,
@@ -434,27 +435,23 @@ export function FeeStructureModal({
             required={!isExempt}
             htmlFor="contribution-amount"
           >
-            <Input
+            <NumericInput
               id="contribution-amount"
-              type="number"
-              min="0"
-              step="0.01"
+              maxDigits={8}
               value={amount}
               disabled={isExempt}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="0.00"
+              onValueChange={setAmount}
+              placeholder="0"
             />
           </Field>
           <Field label="Discount (Rs)" hint="Applied to the selected contribution category." htmlFor="contribution-discount">
-            <Input
+            <NumericInput
               id="contribution-discount"
-              type="number"
-              min="0"
-              step="0.01"
+              maxDigits={8}
               value={discount}
               disabled={isExempt}
-              onChange={(event) => setDiscount(event.target.value)}
-              placeholder="0.00"
+              onValueChange={setDiscount}
+              placeholder="0"
             />
           </Field>
           <Field label="Effective from" required htmlFor="contribution-from">

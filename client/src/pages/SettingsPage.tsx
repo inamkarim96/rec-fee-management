@@ -23,7 +23,7 @@ import {
 import { api, errorDetails, useApi } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatDateTime, monthLabel, sortClassesBySchoolSequence } from '../lib/format';
+import { currentPeriod, formatDate, formatDateTime, formatMoney, monthLabel, sortClassesBySchoolSequence } from '../lib/format';
 import type { AcademicSession, ClassInfo, PaymentMethodConfig, PermissionInfo, VanInfo } from '../lib/types';
 import {
   Badge,
@@ -36,6 +36,7 @@ import {
   Input,
   Modal,
   Money,
+  NumericInput,
   PageHeader,
   PageLoader,
   Panel,
@@ -59,6 +60,14 @@ interface SettingsShape {
   report_footer: string;
   default_tuition_fee_paisa: number;
   default_transport_fee_paisa: number;
+  default_transport_effective_from?: string;
+  default_transport_applies_mode?: 'from' | 'only';
+  default_transport_current_fee_paisa?: number;
+  default_transport_current_effective_from?: string;
+  default_transport_current_applies_mode?: 'from' | 'only';
+  default_transport_rates?: TransportDefaultRate[];
+  default_transport_continuing_rates?: TransportDefaultRate[];
+  default_transport_month_rates?: TransportDefaultRate[];
   tuition_fee_enabled: boolean;
   other_fee_enabled: boolean;
   proration_policy: string;
@@ -77,6 +86,37 @@ const FALLBACK_PAYMENT_METHODS: PaymentMethodConfig[] = [
   { value: 'online', label: 'Online', active: true },
   { value: 'other', label: 'Other', active: true },
 ];
+
+interface TransportDefaultRate {
+  effectiveFrom: string;
+  amountPaisa: number;
+  appliesMode: 'from' | 'only';
+  note?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+interface TransportDefaultImpact {
+  month: string;
+  defaultRatePaisa: number;
+  effectiveFrom: string;
+  appliesMode?: 'from' | 'only';
+  effectiveForMonth: boolean;
+  nextScheduledRate?: {
+    effectiveFrom: string;
+    amountPaisa: number;
+    appliesMode?: 'from' | 'only';
+  } | null;
+  totalActiveTransportStudents: number;
+  affectedCount: number;
+  overriddenTotal: number;
+  overriddenCounts: {
+    studentRule: number;
+    studentCustom: number;
+    vanRate: number;
+    classRule: number;
+  };
+}
 
 interface GenerationRun {
   id: number;
@@ -189,6 +229,40 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
 
   useEffect(() => setForm(settings), [settings]);
 
+  const [maxGoogleDraft, setMaxGoogleDraft] = useState(String(settings.max_google_users));
+  const [loginAttemptsDraft, setLoginAttemptsDraft] = useState(String(settings.login_max_attempts));
+  const [loginLockMinutesDraft, setLoginLockMinutesDraft] = useState(String(settings.login_lock_minutes));
+
+  useEffect(() => setMaxGoogleDraft(String(settings.max_google_users)), [settings.max_google_users]);
+  useEffect(() => setLoginAttemptsDraft(String(settings.login_max_attempts)), [settings.login_max_attempts]);
+  useEffect(() => setLoginLockMinutesDraft(String(settings.login_lock_minutes)), [settings.login_lock_minutes]);
+
+  const integerDraftChange = (
+    raw: string,
+    setDraft: (value: string) => void,
+    apply: (value: number) => void,
+    min: number,
+    max: number,
+  ) => {
+    const digits = raw.replace(/[^0-9]/g, '');
+    setDraft(digits);
+    if (!digits) return;
+    const parsed = Math.min(max, Math.max(min, Number.parseInt(digits, 10)));
+    apply(parsed);
+  };
+
+  const integerDraftBlur = (
+    draft: string,
+    setDraft: (value: string) => void,
+    apply: (value: number) => void,
+    min: number,
+    max: number,
+  ) => {
+    const parsed = draft ? Math.min(max, Math.max(min, Number.parseInt(draft, 10))) : min;
+    setDraft(String(parsed));
+    apply(parsed);
+  };
+
   const set = <K extends keyof SettingsShape>(key: K, value: SettingsShape[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -250,7 +324,19 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
   const save = async () => {
     setSaving(true);
     try {
-      await api('/settings', { method: 'PUT', body: JSON.stringify(form) });
+      // Transport defaults are saved separately from general settings so month
+      // prices and the whole institution default never overwrite each other.
+      const payload: Record<string, unknown> = { ...form };
+      delete payload.default_transport_fee_paisa;
+      delete payload.default_transport_effective_from;
+      delete payload.default_transport_applies_mode;
+      delete payload.default_transport_current_fee_paisa;
+      delete payload.default_transport_current_effective_from;
+      delete payload.default_transport_current_applies_mode;
+      delete payload.default_transport_rates;
+      delete payload.default_transport_continuing_rates;
+      delete payload.default_transport_month_rates;
+      await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
       toast.success('Settings saved', 'Changes are reflected across receipts and reports.');
       await onSaved();
     } catch (err) {
@@ -301,28 +387,7 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
           </div>
         </Panel>
 
-        <Panel title="Institution-wide transport default" subtitle="Applied only to opted-in transport students with no van, class or student rate">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Default transport contribution (Rs / month)"
-              hint="Applied only to opted-in transport students with no van/class/student rate."
-              htmlFor="default-transport"
-            >
-              <Input
-                id="default-transport"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.default_transport_fee_paisa / 100}
-                onChange={(event) => set('default_transport_fee_paisa', Math.round(Number(event.target.value || 0) * 100))}
-              />
-            </Field>
-          </div>
-          <p className="mt-3 rounded-xl bg-sky-50 px-3.5 py-3 text-sm leading-relaxed text-sky-900">
-            Only students marked <strong className="font-semibold">Student uses transport</strong> are charged monthly transport contributions and
-            included in transport totals. Students who do not use transport are excluded automatically.
-          </p>
-        </Panel>
+        <TransportDefaultsPanels settings={settings} onSaved={onSaved} />
 
         {canManageGmailLimit ? (
           <Panel
@@ -336,14 +401,28 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
                 hint="Includes the Super Admin Gmail. This limit blocks new accounts when reached; it does not disable existing users."
                 htmlFor="max-google-users"
               >
-                <Input
+                <NumericInput
                   id="max-google-users"
-                  type="number"
-                  min="1"
-                  max="1000000"
-                  step="1"
-                  value={form.max_google_users}
-                  onChange={(event) => set('max_google_users', Math.max(1, Math.floor(Number(event.target.value || 1))))}
+                  maxDigits={7}
+                  value={maxGoogleDraft}
+                  onValueChange={(value) =>
+                    integerDraftChange(
+                      value,
+                      setMaxGoogleDraft,
+                      (val) => set('max_google_users', val),
+                      1,
+                      1000000,
+                    )
+                  }
+                  onBlur={() =>
+                    integerDraftBlur(
+                      maxGoogleDraft,
+                      setMaxGoogleDraft,
+                      (val) => set('max_google_users', val),
+                      1,
+                      1000000,
+                    )
+                  }
                 />
               </Field>
             </div>
@@ -382,15 +461,27 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
               hint="Applies per username/email and unauthorized Google sign-in attempts. IP addresses use a 4× higher threshold to avoid locking shared school networks."
               htmlFor="login-max-attempts"
             >
-              <Input
+              <NumericInput
                 id="login-max-attempts"
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                value={form.login_max_attempts}
-                onChange={(event) =>
-                  set('login_max_attempts', Math.max(1, Math.floor(Number(event.target.value || 1))))
+                maxDigits={3}
+                value={loginAttemptsDraft}
+                onValueChange={(value) =>
+                  integerDraftChange(
+                    value,
+                    setLoginAttemptsDraft,
+                    (val) => set('login_max_attempts', val),
+                    1,
+                    100,
+                  )
+                }
+                onBlur={() =>
+                  integerDraftBlur(
+                    loginAttemptsDraft,
+                    setLoginAttemptsDraft,
+                    (val) => set('login_max_attempts', val),
+                    1,
+                    100,
+                  )
                 }
               />
             </Field>
@@ -400,15 +491,27 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
               hint="Repeat blocks escalate automatically, capped at 24 hours."
               htmlFor="login-lock-minutes"
             >
-              <Input
+              <NumericInput
                 id="login-lock-minutes"
-                type="number"
-                min="1"
-                max="1440"
-                step="1"
-                value={form.login_lock_minutes}
-                onChange={(event) =>
-                  set('login_lock_minutes', Math.max(1, Math.floor(Number(event.target.value || 1))))
+                maxDigits={4}
+                value={loginLockMinutesDraft}
+                onValueChange={(value) =>
+                  integerDraftChange(
+                    value,
+                    setLoginLockMinutesDraft,
+                    (val) => set('login_lock_minutes', val),
+                    1,
+                    1440,
+                  )
+                }
+                onBlur={() =>
+                  integerDraftBlur(
+                    loginLockMinutesDraft,
+                    setLoginLockMinutesDraft,
+                    (val) => set('login_lock_minutes', val),
+                    1,
+                    1440,
+                  )
                 }
               />
             </Field>
@@ -543,6 +646,545 @@ function GeneralTab({ settings, onSaved, canManageGmailLimit }: { settings: Sett
         </Panel>
       </div>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transport default + month-specific transport price                         */
+/* -------------------------------------------------------------------------- */
+
+function TransportDefaultsPanels({
+  settings,
+  onSaved,
+}: {
+  settings: SettingsShape;
+  onSaved: () => Promise<void> | void;
+}) {
+  const toast = useToast();
+
+  const continuingRates =
+    settings.default_transport_continuing_rates ??
+    (settings.default_transport_rates ?? []).filter((rate) => rate.appliesMode !== 'only');
+  const monthRates =
+    settings.default_transport_month_rates ??
+    (settings.default_transport_rates ?? []).filter((rate) => rate.appliesMode === 'only');
+
+  const [continuingFeeDraft, setContinuingFeeDraft] = useState(
+    String(Math.round((settings.default_transport_fee_paisa || 0) / 100)),
+  );
+  const [continuingFromDraft, setContinuingFromDraft] = useState(
+    settings.default_transport_effective_from || currentPeriod(),
+  );
+  const [savingContinuing, setSavingContinuing] = useState(false);
+
+  useEffect(() => {
+    setContinuingFeeDraft(String(Math.round((settings.default_transport_fee_paisa || 0) / 100)));
+  }, [settings.default_transport_fee_paisa]);
+
+  useEffect(() => {
+    setContinuingFromDraft(settings.default_transport_effective_from || currentPeriod());
+  }, [settings.default_transport_effective_from]);
+
+  const initialMonth = currentPeriod();
+  const initialMonthRate = monthRates.find((rate) => rate.effectiveFrom === initialMonth);
+  const [monthDraft, setMonthDraft] = useState(initialMonth);
+  const [monthFeeDraft, setMonthFeeDraft] = useState(
+    initialMonthRate ? String(Math.round(initialMonthRate.amountPaisa / 100)) : '',
+  );
+  const [savingMonth, setSavingMonth] = useState(false);
+
+  const selectMonth = (value: string) => {
+    const next = value || currentPeriod();
+    setMonthDraft(next);
+    const saved = monthRates.find((rate) => rate.effectiveFrom === next);
+    setMonthFeeDraft(saved ? String(Math.round(saved.amountPaisa / 100)) : '');
+  };
+
+  const [impactRefresh, setImpactRefresh] = useState(0);
+  const impactMonth = continuingFromDraft || undefined;
+  const impact = useApi<TransportDefaultImpact>(
+    `/settings/transport-default-impact${impactMonth ? `?month=${encodeURIComponent(impactMonth)}` : ''}`,
+    [
+      impactMonth,
+      impactRefresh,
+      settings.default_transport_fee_paisa,
+      settings.default_transport_effective_from,
+      settings.default_transport_current_fee_paisa,
+      settings.default_transport_current_effective_from,
+    ],
+  );
+
+  const [confirmApplyDefault, setConfirmApplyDefault] = useState(false);
+  const [applyingDefault, setApplyingDefault] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    month: string;
+    mode: 'from' | 'only';
+  } | null>(null);
+  const [deletingRate, setDeletingRate] = useState(false);
+
+  const parsedRupees = (digits: string) =>
+    digits ? Math.min(10_000_000, Number.parseInt(digits, 10)) : 0;
+
+  const useContinuingRate = (rate: TransportDefaultRate) => {
+    setContinuingFeeDraft(String(Math.round(rate.amountPaisa / 100)));
+    setContinuingFromDraft(rate.effectiveFrom);
+  };
+
+  const editMonthRate = (rate: TransportDefaultRate) => {
+    setMonthDraft(rate.effectiveFrom);
+    setMonthFeeDraft(String(Math.round(rate.amountPaisa / 100)));
+  };
+
+  const saveContinuingDefault = async () => {
+    setSavingContinuing(true);
+    try {
+      const response = await api<{ settings: SettingsShape }>('/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          default_transport_fee_paisa: parsedRupees(continuingFeeDraft) * 100,
+          default_transport_effective_from: continuingFromDraft.trim(),
+          default_transport_applies_mode: 'from',
+        }),
+      });
+      const savedFrom =
+        response.settings.default_transport_effective_from ||
+        continuingFromDraft.trim() ||
+        currentPeriod();
+      toast.success(
+        'Whole institution default saved',
+        `Continuing default from ${monthLabel(savedFrom)}. Month-specific prices were not changed.`,
+      );
+      setImpactRefresh((value) => value + 1);
+      await onSaved();
+    } catch (err) {
+      toast.error('Could not save whole institution default', errorDetails(err));
+    } finally {
+      setSavingContinuing(false);
+    }
+  };
+
+  const saveMonthPrice = async () => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthDraft)) {
+      toast.error('Select a month', 'Choose the month this price applies to.');
+      return;
+    }
+    setSavingMonth(true);
+    try {
+      await api(`/settings/transport-default-month-rates/${monthDraft}`, {
+        method: 'PUT',
+        body: JSON.stringify({ amountPaisa: parsedRupees(monthFeeDraft) * 100 }),
+      });
+      toast.success(
+        'Month-specific price saved',
+        `${monthLabel(monthDraft)} has its own transport price. The whole institution default was not changed.`,
+      );
+      setImpactRefresh((value) => value + 1);
+      await onSaved();
+    } catch (err) {
+      toast.error('Could not save month-specific price', errorDetails(err));
+    } finally {
+      setSavingMonth(false);
+    }
+  };
+
+  const deleteScheduledRate = async () => {
+    if (!deleteTarget) return;
+    setDeletingRate(true);
+    try {
+      await api(
+        `/settings/transport-default-rates/${deleteTarget.month}?mode=${deleteTarget.mode}`,
+        { method: 'DELETE' },
+      );
+      toast.success(
+        deleteTarget.mode === 'only' ? 'Month-specific price removed' : 'Continuing default removed',
+        deleteTarget.mode === 'only'
+          ? `${monthLabel(deleteTarget.month)} will use the whole institution default again.`
+          : `The continuing default starting ${monthLabel(deleteTarget.month)} was deleted.`,
+      );
+      if (deleteTarget.mode === 'only' && monthDraft === deleteTarget.month) {
+        setMonthFeeDraft('');
+      }
+      setDeleteTarget(null);
+      setImpactRefresh((value) => value + 1);
+      await onSaved();
+    } catch (err) {
+      toast.error('Could not remove transport rate', errorDetails(err));
+    } finally {
+      setDeletingRate(false);
+    }
+  };
+
+  const applyDefaultToCustomStudents = async () => {
+    setApplyingDefault(true);
+    try {
+      const result = await api<{ updatedStudents: number; effectiveFrom: string }>(
+        '/settings/transport-default/apply',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            confirm: true,
+            effectiveFrom: continuingFromDraft || undefined,
+          }),
+        },
+      );
+      toast.success(
+        'Default rate applied',
+        `Updated ${result.updatedStudents} student${result.updatedStudents === 1 ? '' : 's'} starting ${monthLabel(result.effectiveFrom)}.`,
+      );
+      setConfirmApplyDefault(false);
+      setImpactRefresh((value) => value + 1);
+      await onSaved();
+    } catch (err) {
+      toast.error('Could not apply default rate', errorDetails(err));
+    } finally {
+      setApplyingDefault(false);
+    }
+  };
+
+  const currentMode = settings.default_transport_current_applies_mode ?? 'from';
+  const currentFrom = settings.default_transport_current_effective_from ?? '';
+  const currentFee = settings.default_transport_current_fee_paisa ?? 0;
+
+  // Whole-default panel only ever reflects continuing ("from") rates; any
+  // month-specific override is shown only in its own panel.
+  const thisMonth = currentPeriod();
+  const activeContinuingRate =
+    continuingRates.find((rate) => rate.effectiveFrom <= thisMonth) ?? null;
+  const isContinuingActive = (rate: TransportDefaultRate) =>
+    activeContinuingRate?.effectiveFrom === rate.effectiveFrom &&
+    activeContinuingRate?.amountPaisa === rate.amountPaisa;
+  const isMonthActive = (rate: TransportDefaultRate) =>
+    currentMode === 'only' && rate.effectiveFrom === currentFrom && rate.amountPaisa === currentFee;
+
+  const overrideSummary = impact.data
+    ? [
+        [impact.data.overriddenCounts.vanRate, 'van rate', 'van rates'] as const,
+        [impact.data.overriddenCounts.studentCustom, 'custom student rate', 'custom student rates'] as const,
+        [impact.data.overriddenCounts.classRule, 'class rate', 'class rates'] as const,
+        [impact.data.overriddenCounts.studentRule, 'student rate', 'student rates'] as const,
+      ]
+        .filter(([count]) => count > 0)
+        .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
+        .join(', ')
+    : '';
+  const editingExistingMonth = monthRates.some((rate) => rate.effectiveFrom === monthDraft);
+
+  return (
+    <>
+      <Panel
+        title="Institution-wide transport default"
+        subtitle="The standard monthly transport fee used when no van, class or student rate applies."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Monthly amount (Rs)"
+            hint="Charged only to students who use transport."
+            htmlFor="default-transport"
+          >
+            <NumericInput
+              id="default-transport"
+              maxDigits={8}
+              autoComplete="off"
+              value={continuingFeeDraft}
+              placeholder="e.g. 800"
+              onValueChange={setContinuingFeeDraft}
+              onBlur={() => {
+                if (!continuingFeeDraft) setContinuingFeeDraft('0');
+              }}
+            />
+          </Field>
+          <Field
+            label="Starts from month"
+            hint="Applies from this month onward until a newer default is saved."
+            htmlFor="default-transport-effective-from"
+          >
+            <Input
+              id="default-transport-effective-from"
+              type="month"
+              value={continuingFromDraft || currentPeriod()}
+              onChange={(event) =>
+                setContinuingFromDraft(event.target.value || currentPeriod())
+              }
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-line bg-slate-50 px-4 py-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">
+                Whole default · {monthLabel(thisMonth)}
+              </p>
+              <p className="mt-1 text-sm text-slate-700">
+                {activeContinuingRate && activeContinuingRate.amountPaisa > 0 ? (
+                  <>
+                    Default transport fee:{' '}
+                    <strong className="text-base font-semibold text-ink">
+                      {formatMoney(activeContinuingRate.amountPaisa)}
+                    </strong>{' '}
+                    per month
+                  </>
+                ) : (
+                  'No whole institution default is set for this month.'
+                )}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Month-specific prices are separate and are never changed when you save this default.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Save className="h-4 w-4" />}
+              onClick={saveContinuingDefault}
+              loading={savingContinuing}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              Save default
+            </Button>
+          </div>
+        </div>
+
+        {continuingRates.length > 0 ? (
+          <div className="mt-4">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-sm font-semibold text-ink">Saved default schedule</p>
+              <p className="text-xs text-muted">
+                Each default applies until the next saved default starts.
+              </p>
+            </div>
+            <div className="divide-y divide-line rounded-xl border border-line">
+              {continuingRates.map((rate) => (
+                <div
+                  key={rate.effectiveFrom}
+                  className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="font-medium text-ink">{monthLabel(rate.effectiveFrom)}</span>
+                    {isContinuingActive(rate) ? <Badge tone="emerald">Current default</Badge> : null}
+                    <Badge tone="sky">Continues</Badge>
+                    {rate.amountPaisa === 0 ? <Badge tone="slate">No default</Badge> : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums text-sm font-semibold text-ink">
+                      {formatMoney(rate.amountPaisa)}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={() => useContinuingRate(rate)}>
+                      Use
+                    </Button>
+                    <IconButton
+                      label={`Delete continuing default from ${rate.effectiveFrom}`}
+                      icon={Trash2}
+                      variant="danger"
+                      onClick={() => setDeleteTarget({ month: rate.effectiveFrom, mode: 'from' })}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {impact.data ? (
+          <div className="mt-4 rounded-xl border border-line bg-slate-50 px-4 py-3 text-sm text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium text-ink">
+                  {monthLabel(impact.data.month)}
+                  {impact.data.appliesMode === 'only' ? ' · month-specific price' : ''}
+                </p>
+                <p className="mt-0.5">
+                  {impact.data.defaultRatePaisa > 0 ? (
+                    <>
+                      <strong className="font-semibold text-ink">
+                        {formatMoney(impact.data.defaultRatePaisa)}
+                      </strong>{' '}
+                      will apply to{' '}
+                      <strong className="font-semibold text-ink">
+                        {impact.data.affectedCount}
+                      </strong>{' '}
+                      of {impact.data.totalActiveTransportStudents} active transport student
+                      {impact.data.totalActiveTransportStudents === 1 ? '' : 's'}.
+                    </>
+                  ) : (
+                    <>
+                      No default transport fee is set for this month.{' '}
+                      {impact.data.affectedCount > 0
+                        ? `${impact.data.affectedCount} of ${impact.data.totalActiveTransportStudents} active transport students will be charged Rs 0 unless another rate applies.`
+                        : 'All active transport students already have another rate.'}
+                    </>
+                  )}
+                </p>
+              </div>
+              {impact.data.overriddenCounts.studentCustom > 0 && impact.data.defaultRatePaisa > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConfirmApplyDefault(true)}
+                  className="w-full shrink-0 sm:w-auto"
+                >
+                  Apply to {impact.data.overriddenCounts.studentCustom} custom rate
+                  {impact.data.overriddenCounts.studentCustom === 1 ? '' : 's'}
+                </Button>
+              ) : null}
+            </div>
+            {impact.data.overriddenTotal > 0 ? (
+              <p className="mt-1.5 text-sm text-muted">
+                Using another rate instead: {overrideSummary}.
+              </p>
+            ) : null}
+            {!impact.data.effectiveForMonth && impact.data.nextScheduledRate ? (
+              <p className="mt-1.5 font-medium text-due">
+                {impact.data.nextScheduledRate.appliesMode === 'only'
+                  ? `${monthLabel(impact.data.nextScheduledRate.effectiveFrom)} has a month-specific price of ${formatMoney(impact.data.nextScheduledRate.amountPaisa)}.`
+                  : `Next default: ${formatMoney(impact.data.nextScheduledRate.amountPaisa)} starting ${monthLabel(impact.data.nextScheduledRate.effectiveFrom)}.`}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Only students marked as using transport are charged transport fees.
+        </p>
+      </Panel>
+
+      <Panel
+        title="Specific month transport price"
+        subtitle="Set a different transport fee for one month only. Other months continue using the institution default."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Month"
+            hint="Applies to this month only."
+            htmlFor="month-specific-price-month"
+          >
+            <Input
+              id="month-specific-price-month"
+              type="month"
+              value={monthDraft}
+              onChange={(event) => selectMonth(event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Amount for this month (Rs)"
+            hint="Enter 0 to charge no default transport fee for this month."
+            htmlFor="month-specific-price-amount"
+          >
+            <NumericInput
+              id="month-specific-price-amount"
+              maxDigits={8}
+              autoComplete="off"
+              value={monthFeeDraft}
+              placeholder="e.g. 950"
+              onValueChange={setMonthFeeDraft}
+              onBlur={() => {
+                if (!monthFeeDraft) setMonthFeeDraft('0');
+              }}
+            />
+          </Field>
+        </div>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-slate-600">
+            {editingExistingMonth ? 'Updating' : 'Saving'}{' '}
+            <strong className="font-semibold text-ink">
+              {monthDraft ? monthLabel(monthDraft) : 'the selected month'}
+            </strong>
+            . The institution default will not change.
+          </p>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Save className="h-4 w-4" />}
+            onClick={saveMonthPrice}
+            loading={savingMonth}
+            className="w-full shrink-0 sm:w-auto"
+          >
+            Save month price
+          </Button>
+        </div>
+        {monthRates.length > 0 ? (
+          <div className="mt-4">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-sm font-semibold text-ink">Saved month-specific prices</p>
+              <p className="text-xs text-muted">
+                These override the institution default only for their month.
+              </p>
+            </div>
+            <div className="divide-y divide-line rounded-xl border border-line">
+              {monthRates.map((rate) => (
+                <div
+                  key={rate.effectiveFrom}
+                  className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="font-medium text-ink">{monthLabel(rate.effectiveFrom)}</span>
+                    {isMonthActive(rate) ? <Badge tone="emerald">Active this month</Badge> : null}
+                    <Badge tone="violet">Only this month</Badge>
+                    {rate.amountPaisa === 0 ? <Badge tone="slate">No default</Badge> : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums text-sm font-semibold text-ink">
+                      {formatMoney(rate.amountPaisa)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Pencil className="h-3.5 w-3.5" />}
+                      onClick={() => editMonthRate(rate)}
+                    >
+                      Edit
+                    </Button>
+                    <IconButton
+                      label={`Delete month-specific price for ${rate.effectiveFrom}`}
+                      icon={Trash2}
+                      variant="danger"
+                      onClick={() => setDeleteTarget({ month: rate.effectiveFrom, mode: 'only' })}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="mt-4 rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-muted">
+            No month-specific prices yet. Every month uses the institution default.
+          </p>
+        )}
+      </Panel>
+
+      <ConfirmDialog
+        open={confirmApplyDefault}
+        title="Apply default transport rate?"
+        description={
+          impact.data
+            ? `This clears custom monthly transport fees on ${impact.data.overriddenCounts.studentCustom} active transport student${impact.data.overriddenCounts.studentCustom === 1 ? '' : 's'} starting ${monthLabel(continuingFromDraft || impact.data.month)} so they use the scheduled default rate (Rs ${((impact.data.defaultRatePaisa || 0) / 100).toLocaleString()}). Prior months and van/class/student rules are preserved.`
+            : ''
+        }
+        confirmLabel="Apply default rate"
+        loading={applyingDefault}
+        onClose={() => setConfirmApplyDefault(false)}
+        onConfirm={applyDefaultToCustomStudents}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.mode === 'only'
+            ? 'Delete month-specific transport price?'
+            : 'Delete continuing transport default?'
+        }
+        description={
+          deleteTarget
+            ? deleteTarget.mode === 'only'
+              ? `Remove the month-specific transport price for ${monthLabel(deleteTarget.month)}? That month will return to using the institution default.`
+              : `Remove the institution default starting ${monthLabel(deleteTarget.month)}? Earlier months and their frozen obligations are not changed.`
+            : ''
+        }
+        confirmLabel="Delete price"
+        loading={deletingRate}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={deleteScheduledRate}
+      />
+    </>
   );
 }
 
@@ -936,7 +1578,7 @@ function ClassModal({
             <Input id="class-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Optional" />
           </Field>
           <Field label="Sort order" htmlFor="class-order">
-            <Input id="class-order" type="number" min="0" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} />
+            <NumericInput id="class-order" maxDigits={3} value={sortOrder} onValueChange={setSortOrder} />
           </Field>
           <Field label="Next class" hint="Leave blank to use the next class by order." htmlFor="class-next">
             <Select
@@ -1454,10 +2096,10 @@ function VansPanel({ onSaved }: { onSaved: () => Promise<void> | void }) {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Monthly rate (Rs)" hint="Leave 0/blank to use class or default rate." htmlFor="van-fee">
-              <Input id="van-fee" type="number" min="0" step="0.01" value={monthlyFee} onChange={(e) => setMonthlyFee(e.target.value)} placeholder="0.00" />
+              <NumericInput id="van-fee" maxDigits={7} value={monthlyFee} onValueChange={setMonthlyFee} placeholder="0" />
             </Field>
             <Field label="Seating capacity" htmlFor="van-capacity">
-              <Input id="van-capacity" type="number" min="1" value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Optional" />
+              <NumericInput id="van-capacity" maxDigits={3} value={capacity} onValueChange={setCapacity} placeholder="Optional" />
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

@@ -13,6 +13,7 @@ import {
 } from '../util.js';
 import { sessionForPeriod } from './sessions.js';
 import { isFeeCategoryEnabled, loadFeeFlags, normalizeFeeFlag } from './feeSettings.js';
+import { resolveDefaultTransportRate } from './transportRates.js';
 
 /**
  * ============================================================================
@@ -120,6 +121,34 @@ async function settingValue(db, key, fallback, ctx) {
   return getSetting(db, key, fallback);
 }
 
+function defaultTransportRateFromContext(ctx, period) {
+  const legacy = {
+    amountPaisa: Number(ctx.settings.get('default_transport_fee_paisa') || 0) || 0,
+    effectiveFrom: String(ctx.settings.get('default_transport_effective_from') || ''),
+  };
+  return resolveDefaultTransportRate(ctx.defaultTransportRates ?? [], period, legacy);
+}
+
+async function defaultTransportRateForPeriod(db, period, ctx = null) {
+  if (ctx && ctx.settings) return defaultTransportRateFromContext(ctx, period);
+  const rows = await db.all(
+    `SELECT id, effective_from, amount_paisa, applies_mode
+     FROM default_transport_rates
+     ORDER BY effective_from DESC, id DESC`,
+  );
+  const rates = rows.map((row) => ({
+    id: row.id,
+    effectiveFrom: row.effective_from,
+    amountPaisa: Number(row.amount_paisa) || 0,
+    appliesMode: row.applies_mode === 'only' ? 'only' : 'from',
+  }));
+  const legacy = {
+    amountPaisa: Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0,
+    effectiveFrom: String((await getSetting(db, 'default_transport_effective_from', '')) || ''),
+  };
+  return resolveDefaultTransportRate(rates, period, legacy);
+}
+
 async function categoryEnabled(db, category, ctx) {
   if (category !== 'tuition' && category !== 'other') return true;
   const key = category === 'tuition' ? 'tuition_fee_enabled' : 'other_fee_enabled';
@@ -164,6 +193,7 @@ async function loadObligationContext(db, studentIds = null) {
     vanRows,
     classDayRows,
     transportRows,
+    defaultTransportRateRows,
   ] = await Promise.all([
     db.all('SELECT key, value FROM system_settings'),
     db.all('SELECT * FROM academic_sessions ORDER BY is_current DESC, start_date DESC, id DESC'),
@@ -181,6 +211,11 @@ async function loadObligationContext(db, studentIds = null) {
        ${studentIds?.length ? 'WHERE student_id = ANY($1::int[])' : ''}
        ORDER BY effective_period DESC`,
       studentIds?.length ? [studentIds] : [],
+    ),
+    db.all(
+      `SELECT id, effective_from, amount_paisa, applies_mode
+       FROM default_transport_rates
+       ORDER BY effective_from DESC, id DESC`,
     ),
   ]);
 
@@ -231,6 +266,12 @@ async function loadObligationContext(db, studentIds = null) {
     transportHistory,
     feeStructuresByKey,
     vans: new Map(vanRows.map((row) => [row.id, row])),
+    defaultTransportRates: defaultTransportRateRows.map((row) => ({
+      id: row.id,
+      effectiveFrom: row.effective_from,
+      amountPaisa: Number(row.amount_paisa) || 0,
+      appliesMode: row.applies_mode === 'only' ? 'only' : 'from',
+    })),
     classDayCounts: new Map(
       classDayRows.map((row) => [`${row.class_id}:${row.period}`, Number(row.c) || 0]),
     ),
@@ -560,11 +601,8 @@ async function transportResolution(db, student, classId, period, ctx = null, { i
       structureId: classRule.id,
     };
   }
-  const rawFallback = Number(await settingValue(db, 'default_transport_fee_paisa', '0', ctx)) || 0;
-  const fallbackFrom = String(
-    (await settingValue(db, 'default_transport_effective_from', '', ctx)) || '',
-  );
-  const fallback = rawFallback > 0 && (!fallbackFrom || period >= fallbackFrom) ? rawFallback : 0;
+  const defaultRate = await defaultTransportRateForPeriod(db, period, ctx);
+  const fallback = defaultRate.amountPaisa > 0 ? defaultRate.amountPaisa : 0;
   return {
     applicable: fallback > 0,
     ratePaisa: fallback,
@@ -923,8 +961,34 @@ export async function ensureAllObligations(db) {
                       WHERE v.id = s.van_id AND v.monthly_fee_paisa > 0
                     )
                     OR EXISTS (
-                      SELECT 1 FROM system_settings
-                      WHERE key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                      SELECT 1 FROM default_transport_rates r
+                      WHERE r.effective_from = $1
+                        AND r.applies_mode = 'only'
+                        AND r.amount_paisa > 0
+                    )
+                    OR (
+                      NOT EXISTS (
+                        SELECT 1 FROM default_transport_rates r
+                        WHERE r.effective_from = $1 AND r.applies_mode = 'only'
+                      )
+                      AND EXISTS (
+                        SELECT 1 FROM default_transport_rates r
+                        WHERE r.effective_from <= $1
+                          AND r.applies_mode = 'from'
+                          AND r.amount_paisa > 0
+                          AND r.effective_from = (
+                            SELECT MAX(r2.effective_from)
+                            FROM default_transport_rates r2
+                            WHERE r2.effective_from <= $1 AND r2.applies_mode = 'from'
+                          )
+                      )
+                    )
+                    OR (
+                      NOT EXISTS (SELECT 1 FROM default_transport_rates)
+                      AND EXISTS (
+                        SELECT 1 FROM system_settings
+                        WHERE key = 'default_transport_fee_paisa' AND value ~ '^[1-9][0-9]*$'
+                      )
                     )
                   )
                 )
@@ -1415,12 +1479,9 @@ export async function studentFinancials(db, studentId, { asOfDate = todayPKT() }
         student.van_id,
       ])
     : null;
-  const rawDefaultTransportPaisa = Number(await getSetting(db, 'default_transport_fee_paisa', '0')) || 0;
-  const defaultTransportFrom = String((await getSetting(db, 'default_transport_effective_from', '')) || '');
+  const resolvedDefaultTransport = await defaultTransportRateForPeriod(db, currentPeriod);
   const defaultTransportPaisa =
-    rawDefaultTransportPaisa > 0 && (!defaultTransportFrom || currentPeriod >= defaultTransportFrom)
-      ? rawDefaultTransportPaisa
-      : 0;
+    resolvedDefaultTransport.amountPaisa > 0 ? resolvedDefaultTransport.amountPaisa : 0;
   const transportAppliesToAll = false;
 
   return {
@@ -1597,6 +1658,64 @@ export async function feeComponentTotals(
   totals.students = studentSet.size;
   totals.outstandingPaisa = perStudentOutstanding;
   return totals;
+}
+
+export async function summarizeTransportDefaultImpact(db, month = null) {
+  const period = isValidPeriod(month) ? month : currentPeriodPKT();
+  const [students, ctx] = await Promise.all([
+    db.all(
+      `SELECT id, class_id, transport_enabled, van_id, transport_fee_paisa
+       FROM students
+       WHERE status = 'active' AND transport_enabled = 1`,
+    ),
+    loadObligationContext(db),
+  ]);
+  const resolvedDefault = defaultTransportRateFromContext(ctx, period);
+  const defaultRatePaisa = resolvedDefault.amountPaisa;
+  const effectiveFrom = defaultRatePaisa > 0 ? resolvedDefault.effectiveFrom : '';
+  const nextScheduled = (ctx.defaultTransportRates ?? [])
+    .filter((rate) => rate.effectiveFrom > period)
+    .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1))[0] ?? null;
+  const overriddenCounts = {
+    studentRule: 0,
+    studentCustom: 0,
+    vanRate: 0,
+    classRule: 0,
+  };
+  let affectedCount = 0;
+  for (const student of students) {
+    const resolved = await transportResolution(db, student, student.class_id, period, ctx);
+    if (resolved.source === 'student') overriddenCounts.studentRule += 1;
+    else if (resolved.source === 'student_default') overriddenCounts.studentCustom += 1;
+    else if (resolved.source === 'van') overriddenCounts.vanRate += 1;
+    else if (resolved.source === 'class') overriddenCounts.classRule += 1;
+    else if (resolved.source === 'institution_default' || resolved.source === 'none') {
+      affectedCount += 1;
+    }
+  }
+  const overriddenTotal =
+    overriddenCounts.studentRule +
+    overriddenCounts.studentCustom +
+    overriddenCounts.vanRate +
+    overriddenCounts.classRule;
+  return {
+    month: period,
+    defaultRatePaisa,
+    effectiveFrom,
+    appliesMode: resolvedDefault.appliesMode ?? 'from',
+    effectiveForMonth: defaultRatePaisa > 0,
+    nextScheduledRate: nextScheduled
+      ? {
+          effectiveFrom: nextScheduled.effectiveFrom,
+          amountPaisa: nextScheduled.amountPaisa,
+          appliesMode: nextScheduled.appliesMode ?? 'from',
+        }
+      : null,
+    totalActiveTransportStudents: students.length,
+    affectedCount,
+    overriddenTotal,
+    overriddenCounts,
+  };
 }
 
 export async function generateMonthlyObligations(db, { period, user, notes } = {}) {

@@ -4,7 +4,7 @@ import { api, errorDetails } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { ClassHistoryRow, Student } from '../lib/types';
-import { Button, Field, Input, Modal, Select, Textarea } from './ui';
+import { Button, Field, Input, Modal, NumericInput, Select, Textarea } from './ui';
 
 interface FormState {
   registrationNo: string;
@@ -320,15 +320,13 @@ export default function StudentFormModal({
               hint="Leave blank to use the class contribution structure."
               htmlFor="monthly-contribution"
             >
-              <Input
+              <NumericInput
                 id="monthly-contribution"
-                type="number"
-                min="0"
-                step="0.01"
+                maxDigits={8}
                 value={form.monthlyFee}
-                onChange={(event) => set('monthlyFee', event.target.value)}
+                onValueChange={(value) => set('monthlyFee', value)}
                 disabled={form.feeMethod !== 'monthly'}
-                placeholder="0.00"
+                placeholder="0"
               />
             </Field>
             <Field
@@ -336,15 +334,13 @@ export default function StudentFormModal({
               hint="Leave blank to use the class rate."
               htmlFor="class-day-rate"
             >
-              <Input
+              <NumericInput
                 id="class-day-rate"
-                type="number"
-                min="0"
-                step="0.01"
+                maxDigits={8}
                 value={form.classDayRate}
-                onChange={(event) => set('classDayRate', event.target.value)}
+                onValueChange={(value) => set('classDayRate', value)}
                 disabled={form.feeMethod !== 'class_day'}
-                placeholder="0.00"
+                placeholder="0"
               />
             </Field>
             </> : null}
@@ -353,15 +349,13 @@ export default function StudentFormModal({
               hint="Leave blank to use van / class contribution."
               htmlFor="transport-contribution"
             >
-              <Input
+              <NumericInput
                 id="transport-contribution"
-                type="number"
-                min="0"
-                step="0.01"
+                maxDigits={8}
                 value={form.transportFee}
-                onChange={(event) => set('transportFee', event.target.value)}
+                onValueChange={(value) => set('transportFee', value)}
                 disabled={!form.transportEnabled}
-                placeholder="0.00"
+                placeholder="0"
               />
             </Field>
           </div>

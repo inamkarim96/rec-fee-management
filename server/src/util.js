@@ -243,12 +243,38 @@ export async function getSetting(db, key, fallback = null) {
   return row ? row.value : fallback;
 }
 
+export async function getSettingsMap(db, keys) {
+  if (!keys.length) return new Map();
+  const rows = await db.all(
+    'SELECT key, value FROM system_settings WHERE key = ANY($1::text[])',
+    [keys],
+  );
+  return new Map(rows.map((row) => [row.key, row.value]));
+}
+
 export async function setSetting(db, key, value, userId = null) {
   await db.run(
     `INSERT INTO system_settings (key, value, updated_at, updated_by)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
     [key, String(value), nowIso(), userId],
+  );
+}
+
+/** Upsert many settings in a single round trip. */
+export async function setSettings(db, values, userId = null) {
+  const entries = Object.entries(values);
+  if (entries.length === 0) return;
+  const keys = entries.map(([key]) => key);
+  const vals = entries.map(([, value]) => String(value));
+  await db.run(
+    `INSERT INTO system_settings (key, value, updated_at, updated_by)
+     SELECT k, v, $3, $4 FROM unnest($1::text[], $2::text[]) AS t(k, v)
+     ON CONFLICT(key) DO UPDATE SET
+       value = excluded.value,
+       updated_at = excluded.updated_at,
+       updated_by = excluded.updated_by`,
+    [keys, vals, nowIso(), userId],
   );
 }
 

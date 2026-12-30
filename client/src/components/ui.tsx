@@ -295,6 +295,40 @@ export function Input({
   return <input className={cx('input', invalid && 'input-error', className)} {...props} />;
 }
 
+export function NumericInput({
+  value,
+  onValueChange,
+  maxDigits,
+  onFocus,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'inputMode'> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  maxDigits?: number;
+}) {
+  return (
+    <Input
+      {...props}
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      value={value}
+      maxLength={maxDigits}
+      onFocus={(event) => {
+        event.currentTarget.select();
+        onFocus?.(event);
+      }}
+      onChange={(event) => {
+        let digits = event.target.value
+          .replace(/[^0-9]/g, '')
+          .replace(/^0+(?=\d)/, '');
+        if (maxDigits) digits = digits.slice(0, maxDigits);
+        onValueChange(digits);
+      }}
+    />
+  );
+}
+
 export function Select({
   className,
   invalid,

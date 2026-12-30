@@ -27,6 +27,7 @@ import {
   Input,
   Modal,
   Money,
+  NumericInput,
   PageHeader,
   PageLoader,
   ProgressBar,
@@ -386,7 +387,7 @@ function ClassFormModal({
             <Input id="class-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="e.g. C10" />
           </Field>
           <Field label="Sort order" hint="Lower numbers appear first." htmlFor="class-sort">
-            <Input id="class-sort" type="number" min="0" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} />
+            <NumericInput id="class-sort" maxDigits={3} value={sortOrder} onValueChange={setSortOrder} />
           </Field>
         </div>
         <Field label="Description" htmlFor="class-description">
